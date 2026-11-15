@@ -4,7 +4,8 @@ import LogoMark, { Wordmark } from "./Logo";
 import SetupBusiness from "./SetupBusiness";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import AccountDialog from "./AccountDialog";
+import { useNavigate } from "react-router";
+import { useSignOut } from "../lib/useSignOut";
 import Button from "./Button";
 
 /** First screen on a new device: look around a sample bakery, or set up your own business. */
@@ -12,7 +13,8 @@ export default function Welcome() {
   const { loadDemo, startOwnBusiness, cloud } = useInventory();
   const auth = useAuth();
   const [settingUp, setSettingUp] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
+  const navigate = useNavigate();
+  const signOut = useSignOut();
   const signedIn = auth.status === "signedIn";
 
   return (
@@ -88,15 +90,19 @@ export default function Welcome() {
                   <>
                     Signed in as <strong>{auth.user?.email}</strong>.{" "}
                     {cloud.businesses?.length === 0 && "Set up your business to start syncing. "}
-                    <button type="button" onClick={() => auth.signOut()} className="font-semibold text-navy-700 hover:underline cursor-pointer">
+                    <button type="button" onClick={() => void signOut()} className="font-semibold text-navy-700 hover:underline cursor-pointer">
                       Sign out
                     </button>
                   </>
                 ) : (
                   <>
                     Already use Stavoz?{" "}
-                    <button type="button" onClick={() => setSigningIn(true)} className="font-semibold text-navy-700 hover:underline cursor-pointer">
+                    <button type="button" onClick={() => navigate("/login")} className="font-semibold text-navy-700 hover:underline cursor-pointer">
                       Sign in
+                    </button>{" "}
+                    or{" "}
+                    <button type="button" onClick={() => navigate("/signup")} className="font-semibold text-navy-700 hover:underline cursor-pointer">
+                      create an account
                     </button>
                   </>
                 )}
@@ -108,7 +114,6 @@ export default function Welcome() {
           </>
         )}
       </div>
-      {signingIn && <AccountDialog onClose={() => setSigningIn(false)} />}
     </main>
   );
 }

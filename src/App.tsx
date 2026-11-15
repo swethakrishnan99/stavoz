@@ -20,6 +20,8 @@ import OrderBySupplier from "./components/OrderBySupplier";
 import DemoBanner from "./components/DemoBanner";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
+import AuthPage from "./components/AuthPage";
+import { isAuthPath } from "./lib/authPaths";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
 import { ALL_LOCATIONS, DEFAULT_SCAN_ID } from "./lib/sampleData";
@@ -157,6 +159,13 @@ export default function App() {
     });
   }
 
+  if (isAuthPath(location.pathname))
+    return (
+      <>
+        <AuthPage />
+        <AuthGate />
+      </>
+    );
   if (mode === null)
     return (
       <>

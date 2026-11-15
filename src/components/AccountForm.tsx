@@ -1,16 +1,20 @@
 import { useState, type FormEvent } from "react";
-import Modal from "./Modal";
 import Button from "./Button";
 import { useAuth } from "../state/authContext";
+import type { AccountStep } from "../lib/authPaths";
 
 const inputClass = "h-11 w-full px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink";
 
-type Step = "signIn" | "signUp" | "forgot";
+interface AccountFormProps {
+  step: AccountStep;
+  onStep: (next: AccountStep) => void;
+  /** Signed in (or signed up without needing to confirm the email) */
+  onDone: () => void;
+}
 
-/** Sign in, create an account, or get a password-reset email */
-export default function AccountDialog({ start = "signIn", onClose }: { start?: Step; onClose: () => void }) {
+/** Sign in, create an account, or get a password-reset email. The sign-in page shows it. */
+export default function AccountForm({ step, onStep, onDone }: AccountFormProps) {
   const auth = useAuth();
-  const [step, setStep] = useState<Step>(start);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,8 +22,8 @@ export default function AccountDialog({ start = "signIn", onClose }: { start?: S
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
 
-  const go = (next: Step) => {
-    setStep(next);
+  const go = (next: AccountStep) => {
+    onStep(next);
     setError("");
     setSent("");
   };
@@ -33,11 +37,11 @@ export default function AccountDialog({ start = "signIn", onClose }: { start?: S
     try {
       if (step === "signIn") {
         await auth.signIn(email.trim(), password);
-        onClose();
+        onDone();
       } else if (step === "signUp") {
         const { needsConfirmation } = await auth.signUp(email.trim(), password, name.trim());
         if (needsConfirmation) setSent(`We sent a link to ${email.trim()}. Open it to confirm your email, then sign in.`);
-        else onClose();
+        else onDone();
       } else {
         await auth.sendPasswordReset(email.trim());
         setSent(`If there's an account for ${email.trim()}, we've sent a link to choose a new password.`);
@@ -49,13 +53,8 @@ export default function AccountDialog({ start = "signIn", onClose }: { start?: S
     }
   }
 
-  const title = step === "signIn" ? "Sign in" : step === "signUp" ? "Create your account" : "Reset your password";
-  const subtitle =
-    step === "signUp" ? "Your products and stock sync across your devices and team" : step === "forgot" ? "We'll email you a link" : "Use your Stavoz account";
-
   return (
-    <Modal title={title} subtitle={subtitle} onClose={onClose}>
-      <form noValidate onSubmit={submit} className="px-5 py-5 flex flex-col gap-4">
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         {sent ? (
           <p role="status" className="p-3 rounded-xl bg-success-100 text-success text-sm font-semibold">
             {sent}
@@ -112,6 +111,5 @@ export default function AccountDialog({ start = "signIn", onClose }: { start?: S
           )}
         </div>
       </form>
-    </Modal>
   );
 }
