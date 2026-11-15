@@ -170,7 +170,7 @@ export default function AccountCard() {
   const others = cloud.businesses ?? [];
 
   return (
-    <section aria-labelledby="acct-h" className="bg-white border border-line rounded-[14px] p-5">
+    <section aria-labelledby="acct-h" className="bg-card border border-card rounded-[14px] p-5">
       <h2 id="acct-h" className="text-lg font-bold flex items-center gap-2">
         <Cloud className="w-5 h-5 text-navy-700" aria-hidden="true" />
         Account and sync

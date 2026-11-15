@@ -14,7 +14,7 @@ const short = (n: number) => money(n).replace(/\.\d\d$/, ""); // whole dollars f
 
 function Stat({ label, value, note, tone = "" }: { label: string; value: string; note: string; tone?: string }) {
   return (
-    <div className="bg-white border border-line rounded-[14px] p-5">
+    <div className="bg-card border border-card rounded-[14px] p-5">
       <div className="text-sm text-muted">{label}</div>
       <div className={`font-display text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>{value}</div>
       <div className="text-[13px] text-muted mt-1">{note}</div>
@@ -33,7 +33,7 @@ interface CardProps {
 
 function Card({ id, title, subtitle, action, children, className = "" }: CardProps) {
   return (
-    <section aria-labelledby={id} className={`bg-white border border-line rounded-[14px] p-5 ${className}`}>
+    <section aria-labelledby={id} className={`bg-card border border-card rounded-[14px] p-5 ${className}`}>
       <div className="flex justify-between items-start gap-3 mb-4">
         <div>
           <h2 id={id} className="text-lg font-bold">{title}</h2>

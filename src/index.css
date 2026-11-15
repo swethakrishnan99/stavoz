@@ -13,13 +13,15 @@
   --color-accent: #c93d31;
   --color-accent-800: #9e2c22;
 
-  --color-page: #f5f6fa;
+  /* Warm neutrals, as on the landing page: white pages with cream boxes */
+  --color-page: #ffffff;
+  --color-card: #f6f4f1;
   --color-ink: #0f1e3d;
-  --color-muted: #5b6478;
-  --color-line: #e3e6ee;
-  --color-line-soft: #eef0f5;
-  --color-input: #d8dce6;
-  --color-table-head: #f8f9fc;
+  --color-muted: #5f5b66;
+  --color-line: #eae4de;
+  --color-line-soft: #ece6e0;
+  --color-input: #dcd4cc;
+  --color-table-head: #f6f4f1;
 
   --color-success: #1f6f4a;
   --color-success-100: #e3f3ea;
@@ -131,4 +133,34 @@ body {
   .reveal { opacity: 1; transform: none; transition: none; }
   .feature-card, .feature-icon { transition: none; }
   .feature-card:hover, .feature-card:hover .feature-icon { transform: none; }
+}
+
+/* Dashboard: boxes rise in, rows slide in, numbers count up (see CountUp). Plays once. */
+@keyframes dash-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dash-slide {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dash-urgent {
+  0% { box-shadow: 0 0 0 0 rgba(201, 61, 49, 0.35); }
+  100% { box-shadow: 0 0 0 12px rgba(201, 61, 49, 0); }
+}
+@keyframes dash-shine {
+  0% { left: -40%; }
+  60%, 100% { left: 120%; }
+}
+.dash-rise { animation: dash-rise 0.6s cubic-bezier(.2, .8, .2, 1) both; }
+.dash-slide { animation: dash-slide 0.45s ease both; }
+.dash-urgent { animation: dash-rise 0.6s cubic-bezier(.2, .8, .2, 1) both, dash-urgent 1.8s 1.4s ease-out 3; }
+.dash-lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.dash-lift:hover { transform: translateY(-4px); box-shadow: 0 18px 36px -22px rgba(15, 30, 61, 0.35); }
+.dash-shine { position: relative; overflow: hidden; }
+.dash-shine::after { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent); animation: dash-shine 3.2s 1.6s ease-in-out infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dash-rise, .dash-slide, .dash-urgent { animation: none; }
+  .dash-shine::after { animation: none; display: none; }
+  .dash-lift, .dash-lift:hover { transition: none; transform: none; }
 }

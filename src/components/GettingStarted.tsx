@@ -49,7 +49,7 @@ export default function GettingStarted({ onNavigate, onAddProduct }: { onNavigat
   ];
 
   return (
-    <section aria-labelledby="start-h" className="bg-white border border-line rounded-[14px] p-5 md:p-6 flex flex-col gap-5">
+    <section aria-labelledby="start-h" className="bg-card border border-card rounded-[14px] p-5 md:p-6 flex flex-col gap-5">
       <div>
         <h2 id="start-h" className="font-display text-2xl font-bold">
           Welcome to {business.name}

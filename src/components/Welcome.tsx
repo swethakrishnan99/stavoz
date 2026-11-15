@@ -33,7 +33,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
         </div>
 
         {settingUp ? (
-          <section aria-labelledby="setup-h" className="bg-white border border-line rounded-2xl p-5 sm:p-7 flex flex-col gap-5">
+          <section aria-labelledby="setup-h" className="bg-card border border-card rounded-2xl p-5 sm:p-7 flex flex-col gap-5">
             <div>
               <h1 id="setup-h" className="font-display text-[28px] font-bold leading-tight">
                 Set up your business
@@ -69,7 +69,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
               <button
                 type="button"
                 onClick={loadDemo}
-                className="text-left p-5 rounded-2xl bg-white border border-line hover:bg-line-soft cursor-pointer flex flex-col gap-2"
+                className="text-left p-5 rounded-2xl bg-card border border-card hover:bg-line-soft cursor-pointer flex flex-col gap-2"
               >
                 <Sparkles className="w-7 h-7 text-accent" aria-hidden="true" />
                 <span className="text-lg font-bold">Try the demo bakery</span>
@@ -77,7 +77,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
               </button>
             </div>
             {signedIn && cloud.businesses && cloud.businesses.length > 0 && (
-              <section aria-labelledby="yours-h" className="bg-white border border-line rounded-2xl p-5 flex flex-col gap-3">
+              <section aria-labelledby="yours-h" className="bg-card border border-card rounded-2xl p-5 flex flex-col gap-3">
                 <h2 id="yours-h" className="font-semibold">Your businesses</h2>
                 {cloud.businesses.map((b) => (
                   <div key={b.id} className="flex flex-wrap items-center gap-3">
