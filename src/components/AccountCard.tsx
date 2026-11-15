@@ -101,7 +101,7 @@ export default function AccountCard() {
   const { cloud, mode, business, can } = useInventory();
   const [dialog, setDialog] = useState<"twoStep" | null>(null);
   const navigate = useNavigate();
-  const signOut = useSignOut();
+  const { signOut, dialog: signOutDialog } = useSignOut();
   const [confirmJoin, setConfirmJoin] = useState<{ id: string; name: string } | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -234,7 +234,10 @@ export default function AccountCard() {
             >
               Sign out
             </Button>
-            <p className="mt-2 text-[13px] text-muted">Signing out stops syncing on this device. What's here stays on this device.</p>
+            <p className="mt-2 text-[13px] text-muted">
+              Signing out erases everything Stavoz saved in this browser.{" "}
+              {cloud.linked ? `${business.name} stays safe in the cloud; sign in again to open it.` : "Download a backup first if you need this data (Your data, below)."}
+            </p>
           </div>
         </div>
       )}
@@ -261,6 +264,7 @@ export default function AccountCard() {
         </Modal>
       )}
       {dialog === "twoStep" && <TwoStepSetup onClose={() => setDialog(null)} />}
+      {signOutDialog}
     </section>
   );
 }

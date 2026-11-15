@@ -1,4 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { savingAllowed } from "../lib/browserData";
 
 // v2: movements have real dates (`at`) and the sample has six weeks of history. Data saved by v1 is
 // dropped once, so everyone starts from the new sample.
@@ -33,6 +34,7 @@ export default function usePersistentState<T>(key: string, initial: T | (() => T
   });
 
   useEffect(() => {
+    if (!savingAllowed()) return; // signing out: the data was just erased
     try {
       localStorage.setItem(PREFIX + key, JSON.stringify(value));
     } catch {

@@ -1,12 +1,16 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MemoryRouter } from "react-router";
 import App from "../App";
 import InventoryProvider from "../state/InventoryProvider";
 import { AuthContext, type Auth } from "../state/authContext";
 import { memoryBackend } from "../lib/cloud/memoryBackend";
+import { allowSavingAgain, reloadAt } from "../lib/browserData";
+
+// Reloading isn't possible in tests; check where it would go instead
+vi.mock("../lib/browserData", async (original) => ({ ...(await original<typeof import("../lib/browserData")>()), reloadAt: vi.fn() }));
 
 function fakeAuth(over: Partial<Auth> = {}): Auth {
   const backend = memoryBackend({ id: "u1", email: "rosie@example.com", name: "Rosie Lee" });
@@ -43,14 +47,16 @@ function renderWith(auth: Auth, route = "/settings", mode: string | null = "own"
 }
 
 /** Signed in, and signing out really signs out, like the real auth does */
-function renderSigningOut(route: string) {
+function renderSigningOut(route: string, mode: "own" | "demo" = "own", base: Auth = fakeAuth()) {
   const signOut = vi.fn();
   function Harness() {
     const [signedIn, setSignedIn] = useState(true);
-    const auth = fakeAuth(
-      signedIn
-        ? { signOut: vi.fn(async () => { signOut(); setSignedIn(false); }) }
-        : { status: "signedOut", user: null }
+    const auth = useMemo(
+      () =>
+        signedIn
+          ? { ...base, signOut: vi.fn(async () => { signOut(); setSignedIn(false); }) }
+          : { ...base, status: "signedOut" as const, user: null },
+      [signedIn]
     );
     return (
       <AuthContext.Provider value={auth}>
@@ -60,7 +66,7 @@ function renderSigningOut(route: string) {
       </AuthContext.Provider>
     );
   }
-  localStorage.setItem("stocknest:v2:mode", JSON.stringify("own"));
+  localStorage.setItem("stocknest:v2:mode", JSON.stringify(mode));
   render(
     <MemoryRouter initialEntries={[route]}>
       <Harness />
@@ -70,6 +76,11 @@ function renderSigningOut(route: string) {
 }
 
 describe("account and sync", () => {
+  afterEach(() => {
+    allowSavingAgain();
+    vi.mocked(reloadAt).mockClear();
+  });
+
   it("is hidden when the build has no cloud", () => {
     renderWith(fakeAuth({ status: "off", enabled: false, backend: null, user: null }));
     expect(screen.queryByRole("heading", { name: "Account and sync" })).not.toBeInTheDocument();
@@ -102,6 +113,15 @@ describe("account and sync", () => {
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
+  it("goes back to the home page from the sign-in and sign-up pages", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/signup");
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Sign in" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Stavoz home page" }));
+    expect(screen.getByRole("button", { name: "See the demo" })).toBeInTheDocument();
+  });
+
   it("moves between sign in, create account and forgot password", async () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/login");
     await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
@@ -112,19 +132,19 @@ describe("account and sync", () => {
   });
 
   it("signs out from the sidebar and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/dashboard");
+    const signOut = renderSigningOut("/dashboard", "demo");
     const sidebar = screen.getByRole("complementary");
     await userEvent.click(within(sidebar).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
     expect(signOut).toHaveBeenCalled();
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("signs out from Settings and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/settings");
+    const signOut = renderSigningOut("/settings", "demo");
     const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
     expect(signOut).toHaveBeenCalled();
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("goes from the home page straight to the app when signed in", () => {
@@ -188,5 +208,53 @@ describe("account and sync", () => {
     expect(await screen.findByText("Neon tetra", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(/demo bakery/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Green Water Aquatics").length).toBeGreaterThan(0);
+  });
+
+  it("erases everything saved in the browser on sign-out", async () => {
+    const base = fakeAuth();
+    const backend = base.backend as ReturnType<typeof memoryBackend>;
+    const id = await backend.createBusiness("Green Water Aquatics", "Swetha");
+    await backend.push(id, [
+      { collection: "settings", id: "business", data: { name: "Green Water Aquatics", currency: "CAD · Canadian dollar", timeZone: "", defaultReorder: "5", type: "retail", categories: ["Fish"] } },
+      { collection: "products", id: "FIS-0001", data: { id: "FIS-0001", name: "Neon tetra", initial: "N", tint: "#fff", cat: "Fish", loc: "Tank 1", qty: 30, unit: "fish", reorder: 10, unitCost: 1 } },
+    ]);
+    localStorage.setItem("sb-test-auth-token", "session");
+    renderSigningOut("/settings", "demo", base);
+    const account = await screen.findByRole("region", { name: "Account and sync" });
+    expect(await within(account).findByText(/Green Water Aquatics stays safe in the cloud/, {}, { timeout: 4000 })).toBeInTheDocument();
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:") || k.startsWith("sb-"))).toEqual([]);
+  });
+
+  it("offers to upload a business that's only on this device before signing out", async () => {
+    const base = fakeAuth();
+    renderSigningOut("/settings", "own", base);
+    const account = screen.getByRole("region", { name: "Account and sync" });
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    const ask = screen.getByRole("dialog", { name: "Upload before signing out?" });
+    expect(reloadAt).not.toHaveBeenCalled();
+
+    // Cancel keeps everything
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(localStorage.getItem("stocknest:v2:mode")).toBe(JSON.stringify("own"));
+
+    // Upload, then sign out
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Upload before signing out?" })).getByRole("button", { name: "Upload and sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    const backend = base.backend as ReturnType<typeof memoryBackend>;
+    expect([...backend.businesses.values()].map((b) => b.name)).toEqual(["Maple Street Bakery"]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:"))).toEqual([]);
+  });
+
+  it("can sign out without uploading", async () => {
+    const base = fakeAuth();
+    renderSigningOut("/settings", "own", base);
+    await userEvent.click(within(screen.getByRole("region", { name: "Account and sync" })).getByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Upload before signing out?" })).getByRole("button", { name: "Sign out without uploading" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    expect((base.backend as ReturnType<typeof memoryBackend>).businesses.size).toBe(0);
   });
 });

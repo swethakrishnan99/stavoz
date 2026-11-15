@@ -12,7 +12,7 @@ const inputClass = "h-12 w-full px-3 rounded-[10px] border border-input bg-white
  */
 export default function AuthGate() {
   const auth = useAuth();
-  const signOut = useSignOut();
+  const { signOut, dialog: signOutDialog } = useSignOut();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,6 +85,7 @@ export default function AuthGate() {
         </button>
         {needsCode && <p className="text-[13px] text-muted">Lost your phone? Contact Stavoz support to reset two-step login on your account.</p>}
       </form>
+      {signOutDialog}
     </div>
   );
 }

@@ -14,7 +14,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
   const auth = useAuth();
   const [settingUp, setSettingUp] = useState(startWithSetup);
   const navigate = useNavigate();
-  const signOut = useSignOut();
+  const { signOut, dialog: signOutDialog } = useSignOut();
   const signedIn = auth.status === "signedIn";
 
   return (
@@ -114,6 +114,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
           </>
         )}
       </div>
+      {signOutDialog}
     </main>
   );
 }

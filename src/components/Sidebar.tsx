@@ -20,7 +20,7 @@ const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[]
 export default function Sidebar({ active, onNavigate, businessName }: { active: Screen; onNavigate: Navigate; businessName: string }) {
   const { can, currentUser, products, cloud } = useInventory();
   const auth = useAuth();
-  const signOut = useSignOut();
+  const { signOut, dialog: signOutDialog } = useSignOut();
   const routerNavigate = useNavigate();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
@@ -79,6 +79,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
           </button>
         )}
       </div>
+      {signOutDialog}
     </aside>
   );
 }
