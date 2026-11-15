@@ -16,7 +16,7 @@ const DAYS_PER_PAGE = 7;
 
 function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="bg-white border border-line rounded-[14px] p-5">
+    <div className="bg-card border border-card rounded-[14px] p-5">
       <div className="text-sm text-muted">{label}</div>
       <div className={`font-display text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>{value}</div>
     </div>

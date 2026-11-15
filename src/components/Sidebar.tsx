@@ -24,7 +24,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const routerNavigate = useNavigate();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
-    <aside className="hidden md:flex w-[220px] shrink-0 bg-navy text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
+    <aside className="hidden md:flex w-[220px] shrink-0 bg-navy bg-[radial-gradient(260px_300px_at_20%_105%,rgba(242,103,90,.22),transparent_70%),linear-gradient(170deg,#13244A,#0A1428)] text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
       <button type="button" onClick={() => routerNavigate("/")} aria-label="Stavoz home page" className="flex items-center gap-2.5 px-2 pb-6 cursor-pointer text-left">
         <LogoMark className="w-11 h-11" />
         <Wordmark />
@@ -40,7 +40,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
               onClick={() => onNavigate(key)}
               aria-current={isActive ? "page" : undefined}
               className={`flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-left cursor-pointer transition-colors ${
-                isActive ? "bg-navy-700 text-white font-semibold" : "text-navy-text hover:bg-navy-700/60 hover:text-white"
+                isActive ? "bg-white/[.09] text-white font-semibold shadow-[inset_3px_0_0_#F2675A]" : "text-navy-text hover:bg-white/[.06] hover:text-white"
               }`}
             >
               <Icon className="w-[18px] h-[18px]" />

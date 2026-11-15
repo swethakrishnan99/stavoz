@@ -79,7 +79,7 @@ describe("roles", () => {
 describe("ordering several items at once", () => {
   it("puts everything from one supplier on one purchase order", async () => {
     renderApp(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Order by supplier" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Order by supplier: \d+ items to reorder$/ }));
     const dialog = screen.getByRole("dialog", { name: "Order by supplier" });
     await userEvent.click(within(dialog).getByRole("tab", { name: "Dairyland Foods (1)" }));
     await userEvent.click(within(dialog).getByRole("tab", { name: "PackRight (2)" }));

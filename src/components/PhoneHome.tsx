@@ -83,7 +83,7 @@ export default function PhoneHome({ onNavigate, onSearch }: { onNavigate: Naviga
               key={key}
               type="button"
               onClick={() => onNavigate(key)}
-              className="flex flex-col items-center justify-center gap-1.5 min-h-[72px] rounded-2xl bg-white border border-line text-[13px] font-semibold hover:bg-line-soft cursor-pointer"
+              className="flex flex-col items-center justify-center gap-1.5 min-h-[72px] rounded-2xl bg-card border border-card text-[13px] font-semibold hover:bg-line-soft cursor-pointer"
             >
               <Icon className="w-5 h-5 text-navy-700" />
               {label}
@@ -91,7 +91,7 @@ export default function PhoneHome({ onNavigate, onSearch }: { onNavigate: Naviga
           ))}
         </nav>
 
-        <section aria-labelledby="m-low" className="bg-white border border-line rounded-2xl px-4 pt-4 pb-1">
+        <section aria-labelledby="m-low" className="bg-card border border-card rounded-2xl px-4 pt-4 pb-1">
           <div className="flex justify-between items-center">
             <h2 id="m-low" className="text-base font-bold">Needs reordering</h2>
             <button
@@ -119,7 +119,7 @@ export default function PhoneHome({ onNavigate, onSearch }: { onNavigate: Naviga
           ))}
         </section>
 
-        <section aria-labelledby="m-act" className="bg-white border border-line rounded-2xl px-4 pt-4 pb-1">
+        <section aria-labelledby="m-act" className="bg-card border border-card rounded-2xl px-4 pt-4 pb-1">
           <div className="flex justify-between items-center">
             <h2 id="m-act" className="text-base font-bold">Latest movements</h2>
             <button
