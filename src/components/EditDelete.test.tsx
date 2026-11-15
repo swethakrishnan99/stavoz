@@ -1,0 +1,80 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "../App";
+import { renderApp } from "../test/render";
+
+describe("editing and deleting products from the list", () => {
+  it("edits a product from its row", async () => {
+    renderApp(<App />, { route: "/products" });
+    const row = screen.getAllByRole("row")[1];
+    const name = within(row).getAllByRole("button")[0].textContent!;
+    await userEvent.click(within(row).getByRole("button", { name: `Edit ${name}` }));
+    const dialog = screen.getByRole("dialog");
+    const field = within(dialog).getByLabelText(/^Product name/);
+    await userEvent.clear(field);
+    await userEvent.type(field, "Renamed flour");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Save changes/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Renamed flour" })).toBeInTheDocument();
+  });
+
+  it("deletes a product from its row after asking, with Undo", async () => {
+    renderApp(<App />, { route: "/products" });
+    const row = screen.getAllByRole("row")[1];
+    const name = within(row).getAllByRole("button")[0].textContent!;
+    await userEvent.click(within(row).getByRole("button", { name: `Delete ${name}` }));
+    const dialog = screen.getByRole("dialog", { name: `Delete ${name}?` });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete product" }));
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+});
+
+describe("editing and deleting locations", () => {
+  it("renames a location, and its products move with it", async () => {
+    renderApp(<App />, { route: "/locations" });
+    const first = screen.getAllByRole("heading", { level: 2 })[0].textContent!;
+    await userEvent.click(screen.getByRole("button", { name: `Edit ${first}` }));
+    const dialog = screen.getByRole("dialog", { name: "Edit location" });
+    const field = within(dialog).getByLabelText("Location name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Back shelves");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("status")).toHaveTextContent(`Renamed ${first} to Back shelves`);
+    expect(screen.getByRole("heading", { name: "Back shelves" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: first })).not.toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Back shelves" });
+    expect(within(card).getByText("Products").nextSibling?.textContent).not.toBe("0");
+  });
+
+  it("won't rename to a name that's taken", async () => {
+    renderApp(<App />, { route: "/locations" });
+    const [first, second] = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent!);
+    await userEvent.click(screen.getByRole("button", { name: `Edit ${first}` }));
+    const dialog = screen.getByRole("dialog", { name: "Edit location" });
+    const field = within(dialog).getByLabelText("Location name");
+    await userEvent.clear(field);
+    await userEvent.type(field, second.toLowerCase());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(within(dialog).getByText(`${second} already exists.`)).toBeInTheDocument();
+  });
+
+  it("moves a location's products elsewhere before deleting it", async () => {
+    renderApp(<App />, { route: "/locations" });
+    const [first, second] = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent!);
+    await userEvent.click(screen.getByRole("button", { name: `Delete ${first}` }));
+    const dialog = screen.getByRole("dialog", { name: `Delete ${first}?` });
+    expect(within(dialog).getByLabelText("Move products to")).toHaveValue(second);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move products and delete" }));
+    expect(screen.queryByRole("heading", { name: first })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(`Deleted ${first}. Its products are now in ${second}.`);
+  });
+});
+
+describe("reports", () => {
+  it("shows stock value by category (moved from the dashboard)", () => {
+    renderApp(<App />, { route: "/reports" });
+    expect(screen.getByRole("heading", { name: "Stock value by category" })).toBeInTheDocument();
+  });
+});

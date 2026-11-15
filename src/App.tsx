@@ -53,9 +53,10 @@ interface ProductsRouteProps {
   onAddProduct: () => void;
   onNavigate: NavigateFn;
   onReceive: (productId: string) => void;
+  onDelete: (productId: string) => void;
 }
 
-function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive }: ProductsRouteProps) {
+function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDelete }: ProductsRouteProps) {
   const [params] = useSearchParams();
   return (
     <Products
@@ -67,6 +68,7 @@ function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive }: Pr
       onAddProduct={onAddProduct}
       onNavigate={onNavigate}
       onReceive={onReceive}
+      onDelete={onDelete}
     />
   );
 }
@@ -233,7 +235,7 @@ export default function App() {
         />
         <Route
           path="/products"
-          element={<ProductsRoute newProductId={newProductId} onAddProduct={() => setAdding(true)} onNavigate={navigate} onReceive={setReceiving} />}
+          element={<ProductsRoute newProductId={newProductId} onAddProduct={() => setAdding(true)} onNavigate={navigate} onReceive={setReceiving} onDelete={handleDelete} />}
         />
         <Route
           path="/products/:id"

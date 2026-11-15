@@ -52,7 +52,7 @@ export default function StockMovements({ onNavigate }: { onNavigate: Navigate })
   }
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
       <PageHeader title="Stock movements" subtitle="Every stock in, stock out and count, newest first">
         <Button onClick={exportCsv}>
           <Download className="w-[18px] h-[18px]" />

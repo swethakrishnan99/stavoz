@@ -295,6 +295,30 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [setLocationInfo]
   );
 
+  const updateLocation = useCallback(
+    (name: string, changes: { name: string; kind: string }) => {
+      setLocationInfo((list) => list.map((l) => (l.name === name ? { ...l, name: changes.name, kind: changes.kind } : l)));
+      if (changes.name === name) return;
+      const rename = <T extends { loc: string }>(items: T[]) => (items.some((i) => i.loc === name) ? items.map((i) => (i.loc === name ? { ...i, loc: changes.name } : i)) : items);
+      setProducts(rename);
+      setBatches(rename);
+      setMovements(rename);
+    },
+    [setLocationInfo, setProducts, setBatches, setMovements]
+  );
+
+  const removeLocation = useCallback(
+    (name: string, moveTo?: string) => {
+      if (moveTo && moveTo !== name) {
+        const move = <T extends { loc: string }>(items: T[]) => (items.some((i) => i.loc === name) ? items.map((i) => (i.loc === name ? { ...i, loc: moveTo } : i)) : items);
+        setProducts(move);
+        setBatches(move);
+      }
+      setLocationInfo((list) => list.filter((l) => l.name !== name));
+    },
+    [setLocationInfo, setProducts, setBatches]
+  );
+
   /** Places a purchase order: one line per product, all with the same PO number. */
   const placeOrders = useCallback(
     (lines: PurchaseOrder[]) => {
@@ -507,6 +531,8 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       receiveOrder,
       cancelOrder: removeOrder,
       addLocation,
+      updateLocation,
+      removeLocation,
       inviteMember,
       setMemberRole,
       removeMember,
@@ -524,7 +550,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;
