@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Store, Sparkles } from "lucide-react";
 import LogoMark, { Wordmark } from "./Logo";
 import SetupBusiness from "./SetupBusiness";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { useNavigate } from "react-router";
+import { useStartSetup } from "../lib/useStartSetup";
+import { forgetSetupNext } from "../lib/setupNext";
 import { useSignOut } from "../lib/useSignOut";
 import Button from "./Button";
 
@@ -16,6 +18,11 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
   const navigate = useNavigate();
   const { signOut, dialog: signOutDialog } = useSignOut();
   const signedIn = auth.status === "signedIn";
+  const startSetup = useStartSetup();
+  // Arrived at setup (after signing up, or without an account): nothing left to remember
+  useEffect(() => {
+    if (startWithSetup) forgetSetupNext();
+  }, [startWithSetup]);
 
   return (
     <main className="min-h-screen bg-page flex flex-col items-center px-5 py-10">
@@ -52,7 +59,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => setSettingUp(true)}
+                onClick={startSetup}
                 className="text-left p-5 rounded-2xl bg-navy text-white border border-navy hover:brightness-110 cursor-pointer flex flex-col gap-2"
               >
                 <Store className="w-7 h-7 text-coral" aria-hidden="true" />

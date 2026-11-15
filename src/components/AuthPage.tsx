@@ -6,6 +6,7 @@ import AuthShowcase from "./AuthShowcase";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
 import { useAuth } from "../state/authContext";
 import { useInventory } from "../state/inventoryContext";
+import { setupNextPending } from "../lib/setupNext";
 
 /**
  * Full-page sign in, create an account and reset password (/login, /signup, /forgot-password).
@@ -17,7 +18,13 @@ export default function AuthPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const step = (Object.entries(AUTH_PATHS).find(([, path]) => path === pathname)?.[0] ?? "signIn") as AccountStep;
-  const { title, subtitle } = STEP_TITLES[step];
+  const settingUp = setupNextPending() && step !== "forgot"; // came from "Set up my business"
+  const { title } = STEP_TITLES[step];
+  const subtitle = settingUp
+    ? step === "signUp"
+      ? "Create a free account to set up your business. It's saved to the cloud, so it's safe on every device."
+      : "Sign in to set up your business."
+    : STEP_TITLES[step].subtitle;
 
   // No cloud in this build, or already signed in: nothing to do here
   if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/dashboard" replace />;
@@ -56,7 +63,7 @@ export default function AuthPage() {
               {auth.status === "loading" ? (
                 <p className="text-sm text-muted">Checking your account…</p>
               ) : (
-                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/dashboard", { replace: true })} onTryDemo={tryDemo} />
+                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
               )}
             </div>
           </section>
