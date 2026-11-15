@@ -1,7 +1,7 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MemoryRouter } from "react-router";
 import App from "../App";
 import InventoryProvider from "../state/InventoryProvider";
@@ -43,14 +43,16 @@ function renderWith(auth: Auth, route = "/settings", mode: string | null = "own"
 }
 
 /** Signed in, and signing out really signs out, like the real auth does */
-function renderSigningOut(route: string) {
+function renderSigningOut(route: string, mode: "own" | "demo" = "own", base: Auth = fakeAuth()) {
   const signOut = vi.fn();
   function Harness() {
     const [signedIn, setSignedIn] = useState(true);
-    const auth = fakeAuth(
-      signedIn
-        ? { signOut: vi.fn(async () => { signOut(); setSignedIn(false); }) }
-        : { status: "signedOut", user: null }
+    const auth = useMemo(
+      () =>
+        signedIn
+          ? { ...base, signOut: vi.fn(async () => { signOut(); setSignedIn(false); }) }
+          : { ...base, status: "signedOut" as const, user: null },
+      [signedIn]
     );
     return (
       <AuthContext.Provider value={auth}>
@@ -60,7 +62,7 @@ function renderSigningOut(route: string) {
       </AuthContext.Provider>
     );
   }
-  localStorage.setItem("stocknest:v2:mode", JSON.stringify("own"));
+  localStorage.setItem("stocknest:v2:mode", JSON.stringify(mode));
   render(
     <MemoryRouter initialEntries={[route]}>
       <Harness />
@@ -188,5 +190,26 @@ describe("account and sync", () => {
     expect(await screen.findByText("Neon tetra", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(/demo bakery/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Green Water Aquatics").length).toBeGreaterThan(0);
+  });
+
+  it("clears a synced business from the device on sign-out, and Continue goes to the home page", async () => {
+    const base = fakeAuth();
+    const backend = base.backend as ReturnType<typeof memoryBackend>;
+    const id = await backend.createBusiness("Green Water Aquatics", "Swetha");
+    await backend.push(id, [
+      { collection: "settings", id: "business", data: { name: "Green Water Aquatics", currency: "CAD · Canadian dollar", timeZone: "", defaultReorder: "5", type: "retail", categories: ["Fish"] } },
+      { collection: "products", id: "FIS-0001", data: { id: "FIS-0001", name: "Neon tetra", initial: "N", tint: "#fff", cat: "Fish", loc: "Tank 1", qty: 30, unit: "fish", reorder: 10, unitCost: 1 } },
+    ]);
+    renderSigningOut("/settings", "demo", base);
+    const account = await screen.findByRole("region", { name: "Account and sync" });
+    expect(await within(account).findByText(/removes Green Water Aquatics from this device/, {}, { timeout: 4000 })).toBeInTheDocument();
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Continue without an account/ }));
+    expect(screen.getByRole("button", { name: "Try it free" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "See the demo" }));
+    expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
+    expect(screen.queryByText("Green Water Aquatics")).not.toBeInTheDocument();
   });
 });

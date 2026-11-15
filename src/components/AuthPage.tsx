@@ -3,12 +3,10 @@ import LogoMark, { Wordmark } from "./Logo";
 import AccountForm from "./AccountForm";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
 import { useAuth } from "../state/authContext";
-import { useInventory } from "../state/inventoryContext";
 
 /** Full-page sign in, create an account and reset password (/login, /signup, /forgot-password) */
 export default function AuthPage() {
   const auth = useAuth();
-  const { mode } = useInventory();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const step = (Object.entries(AUTH_PATHS).find(([, path]) => path === pathname)?.[0] ?? "signIn") as AccountStep;
@@ -37,7 +35,7 @@ export default function AuthPage() {
             <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/dashboard", { replace: true })} />
           )}
         </section>
-        <button type="button" onClick={() => navigate(mode ? "/dashboard" : "/")} className="self-start text-sm font-semibold text-navy-700 hover:underline cursor-pointer">
+        <button type="button" onClick={() => navigate("/")} className="self-start text-sm font-semibold text-navy-700 hover:underline cursor-pointer">
           ← Continue without an account
         </button>
       </div>

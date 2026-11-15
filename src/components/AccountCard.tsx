@@ -234,7 +234,11 @@ export default function AccountCard() {
             >
               Sign out
             </Button>
-            <p className="mt-2 text-[13px] text-muted">Signing out stops syncing on this device. What's here stays on this device.</p>
+            <p className="mt-2 text-[13px] text-muted">
+              {cloud.linked
+                ? `Signing out removes ${business.name} from this device. It stays safe in the cloud; sign in again to open it.`
+                : "Signing out stops syncing on this device. What's here stays on this device."}
+            </p>
           </div>
         </div>
       )}
