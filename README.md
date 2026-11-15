@@ -3,14 +3,14 @@
 Stavoz is a simple inventory app for small and home businesses: track stock, scan barcodes with a phone, get
 low-stock alerts and send purchase orders. It works without an account (data stays in the browser) or with one
 (cloud sync, teams and two-step login through Supabase). Try it with the demo bakery: 
-https://swethakrishnan99.github.io/stocknest/
+https://swethakrishnan99.github.io/stavoz/
 
 Built with React, TypeScript (strict), React Router, Vite and Tailwind CSS v4, with Supabase (Postgres, row-level
 security, auth) for accounts and sync. Tested with Vitest, Testing Library and SQL tests on Postgres.
 
-Stavoz was called StockNest, then briefly Stakko, until November 2026. The web address, the repository and the browser storage keys
-(`stocknest:v2:…`) keep the old name so links, installed apps and saved data keep working. This is a portfolio
-project and isn't affiliated with other products or companies with similar names.
+Stavoz was called StockNest, then briefly Stakko, until November 2026. The browser storage keys (`stocknest:v2:…`) keep
+the old name so saved data keeps working. This is a portfolio project and isn't affiliated with other products or
+companies with similar names.
 
 ## Run it
     npm install
@@ -58,7 +58,7 @@ loads (`src/lib/upgradeSaved.ts`), and any screen error shows a recovery page in
 
 ### One-time Supabase setup
 1. SQL Editor → paste `supabase/setup.sql` → Run (safe to run again after updates).
-2. Authentication → URL Configuration: Site URL `https://swethakrishnan99.github.io/stocknest/`, and add the same
+2. Authentication → URL Configuration: Site URL `https://swethakrishnan99.github.io/stavoz/`, and add the same
    address under Redirect URLs (sign-up and password emails link back there). Add `http://localhost:5173/**`
    for local development.
 3. Authentication → Multi-Factor: App Authenticator (TOTP) enabled (it is by default).

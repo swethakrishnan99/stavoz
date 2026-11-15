@@ -37,7 +37,7 @@ export default defineConfig({
       },
     }),
   ],
-  base: '/stocknest/', // GitHub Pages serves the site from /stocknest/
+  base: '/stavoz/', // GitHub Pages serves the site from /stavoz/ (the repository's name)
   test: {
     environment: 'jsdom',
     globals: true,
