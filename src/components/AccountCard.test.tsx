@@ -113,6 +113,15 @@ describe("account and sync", () => {
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
+  it("goes back to the home page from the sign-in and sign-up pages", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/signup");
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Sign in" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Stavoz home page" }));
+    expect(screen.getByRole("button", { name: "See the demo" })).toBeInTheDocument();
+  });
+
   it("moves between sign in, create account and forgot password", async () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/login");
     await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
