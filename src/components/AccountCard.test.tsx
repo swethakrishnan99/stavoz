@@ -7,6 +7,10 @@ import App from "../App";
 import InventoryProvider from "../state/InventoryProvider";
 import { AuthContext, type Auth } from "../state/authContext";
 import { memoryBackend } from "../lib/cloud/memoryBackend";
+import { allowSavingAgain, reloadAt } from "../lib/browserData";
+
+// Reloading isn't possible in tests; check where it would go instead
+vi.mock("../lib/browserData", async (original) => ({ ...(await original<typeof import("../lib/browserData")>()), reloadAt: vi.fn() }));
 
 function fakeAuth(over: Partial<Auth> = {}): Auth {
   const backend = memoryBackend({ id: "u1", email: "rosie@example.com", name: "Rosie Lee" });
@@ -72,6 +76,11 @@ function renderSigningOut(route: string, mode: "own" | "demo" = "own", base: Aut
 }
 
 describe("account and sync", () => {
+  afterEach(() => {
+    allowSavingAgain();
+    vi.mocked(reloadAt).mockClear();
+  });
+
   it("is hidden when the build has no cloud", () => {
     renderWith(fakeAuth({ status: "off", enabled: false, backend: null, user: null }));
     expect(screen.queryByRole("heading", { name: "Account and sync" })).not.toBeInTheDocument();
@@ -114,19 +123,19 @@ describe("account and sync", () => {
   });
 
   it("signs out from the sidebar and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/dashboard");
+    const signOut = renderSigningOut("/dashboard", "demo");
     const sidebar = screen.getByRole("complementary");
     await userEvent.click(within(sidebar).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
     expect(signOut).toHaveBeenCalled();
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("signs out from Settings and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/settings");
+    const signOut = renderSigningOut("/settings", "demo");
     const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
     expect(signOut).toHaveBeenCalled();
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("goes from the home page straight to the app when signed in", () => {
@@ -192,7 +201,7 @@ describe("account and sync", () => {
     expect(screen.getAllByText("Green Water Aquatics").length).toBeGreaterThan(0);
   });
 
-  it("clears a synced business from the device on sign-out, and Continue goes to the home page", async () => {
+  it("erases everything saved in the browser on sign-out", async () => {
     const base = fakeAuth();
     const backend = base.backend as ReturnType<typeof memoryBackend>;
     const id = await backend.createBusiness("Green Water Aquatics", "Swetha");
@@ -200,16 +209,23 @@ describe("account and sync", () => {
       { collection: "settings", id: "business", data: { name: "Green Water Aquatics", currency: "CAD · Canadian dollar", timeZone: "", defaultReorder: "5", type: "retail", categories: ["Fish"] } },
       { collection: "products", id: "FIS-0001", data: { id: "FIS-0001", name: "Neon tetra", initial: "N", tint: "#fff", cat: "Fish", loc: "Tank 1", qty: 30, unit: "fish", reorder: 10, unitCost: 1 } },
     ]);
+    localStorage.setItem("sb-test-auth-token", "session");
     renderSigningOut("/settings", "demo", base);
     const account = await screen.findByRole("region", { name: "Account and sync" });
-    expect(await within(account).findByText(/removes Green Water Aquatics from this device/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(account).findByText(/Green Water Aquatics stays safe in the cloud/, {}, { timeout: 4000 })).toBeInTheDocument();
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:") || k.startsWith("sb-"))).toEqual([]);
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: /Continue without an account/ }));
-    expect(screen.getByRole("button", { name: "Try it free" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "See the demo" }));
-    expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
-    expect(screen.queryByText("Green Water Aquatics")).not.toBeInTheDocument();
+  it("asks before erasing a business that's only on this device", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderSigningOut("/settings", "own");
+    const account = screen.getByRole("region", { name: "Account and sync" });
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("is only on this device"));
+    expect(reloadAt).not.toHaveBeenCalled();
+    expect(localStorage.getItem("stocknest:v2:mode")).toBe(JSON.stringify("own"));
+    confirm.mockRestore();
   });
 });

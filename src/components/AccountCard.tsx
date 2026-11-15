@@ -235,9 +235,8 @@ export default function AccountCard() {
               Sign out
             </Button>
             <p className="mt-2 text-[13px] text-muted">
-              {cloud.linked
-                ? `Signing out removes ${business.name} from this device. It stays safe in the cloud; sign in again to open it.`
-                : "Signing out stops syncing on this device. What's here stays on this device."}
+              Signing out erases everything Stavoz saved in this browser.{" "}
+              {cloud.linked ? `${business.name} stays safe in the cloud; sign in again to open it.` : "Download a backup first if you need this data (Your data, below)."}
             </p>
           </div>
         </div>
