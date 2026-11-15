@@ -37,6 +37,7 @@ export default function Landing() {
   const navigate = useNavigate();
   const { loadDemo, mode } = useInventory();
   const auth = useAuth();
+  const signedIn = auth.status === "signedIn";
   const start = useStartSetup();
   // Opens the demo (or whatever is already on this device) without wiping it
   const openDemo = () => {
@@ -59,18 +60,19 @@ export default function Landing() {
           <a href="#features" onClick={(e) => { e.preventDefault(); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); }} className="hidden sm:inline hover:text-ink">
             Features
           </a>
-          {auth.enabled && (
+          {auth.enabled && !signedIn && (
             <button type="button" onClick={() => navigate("/login")} className="hover:text-ink cursor-pointer">
               Sign in
             </button>
           )}
-          {mode === null ? (
-            <button type="button" onClick={start} className={`${primary} h-10 sm:h-11 px-4 sm:px-5 text-[15px]`}>
-              Try it free
-            </button>
-          ) : (
+          {/* Open app only for someone signed in (or a build without accounts that has data here); everyone else signs up */}
+          {signedIn || (!auth.enabled && mode !== null) ? (
             <button type="button" onClick={() => navigate("/dashboard")} className={`${primary} h-10 sm:h-11 px-4 sm:px-5 text-[15px]`}>
               Open app
+            </button>
+          ) : (
+            <button type="button" onClick={start} className={`${primary} h-10 sm:h-11 px-4 sm:px-5 text-[15px]`}>
+              Try it free
             </button>
           )}
         </nav>

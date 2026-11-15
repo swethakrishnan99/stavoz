@@ -149,6 +149,15 @@ describe("account and sync", () => {
     expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
   });
 
+  it("on the home page, offers Sign in and Try it free (not Open app) when signed out, even with the demo saved", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/", "demo");
+    const nav = screen.getByRole("navigation", { name: "Home" });
+    expect(within(nav).queryByRole("button", { name: "Open app" })).not.toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    await userEvent.click(within(nav).getByRole("button", { name: "Try it free" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+  });
+
   it("goes straight to setup when already signed in", async () => {
     renderWith(fakeAuth(), "/dashboard", "demo");
     await userEvent.click(await screen.findByRole("button", { name: "Set up my business" }));
