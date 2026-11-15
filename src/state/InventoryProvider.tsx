@@ -106,6 +106,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     businessName: business.name,
     canUpload: mode === "own",
     autoOpen: mode !== "own",
+    fresh: mode === null,
     onLinked: useCallback(() => setMode("own"), [setMode]),
   });
 

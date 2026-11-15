@@ -16,6 +16,7 @@ import ReceiveOrder from "./components/ReceiveOrder";
 import Toast, { type ToastProps } from "./components/Toast";
 import Welcome from "./components/Welcome";
 import Landing from "./components/Landing";
+import LoadingScreen from "./components/LoadingScreen";
 import { useAuth } from "./state/authContext";
 import PoPlaced from "./components/PoPlaced";
 import OrderBySupplier from "./components/OrderBySupplier";
@@ -92,7 +93,7 @@ function ScanRoute() {
 }
 
 export default function App() {
-  const { mode, can, business, nextPo, addProduct, placeOrder, products, deleteProduct, restoreProduct, rawProduct } = useInventory();
+  const { mode, can, business, nextPo, addProduct, placeOrder, products, deleteProduct, restoreProduct, rawProduct, cloud } = useInventory();
   const location = useLocation();
   const auth = useAuth();
   const routerNavigate = useNavigate();
@@ -162,6 +163,14 @@ export default function App() {
     });
   }
 
+  // Signed in and the business is on its way: the logo, not the demo or old data
+  if (cloud.loading && !isAuthPath(location.pathname) && location.pathname !== "/start")
+    return (
+      <>
+        <LoadingScreen />
+        <AuthGate />
+      </>
+    );
   if (isAuthPath(location.pathname))
     return (
       <>
