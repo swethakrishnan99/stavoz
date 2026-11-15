@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Search, Plus, Check, Upload, Download, Pencil, Trash2 } from "lucide-react";
 import AddProduct from "./AddProduct";
 import Button from "./Button";
+import TablePager from "./TablePager";
+import { PAGE_SIZES, pageOf } from "../lib/paging";
 import StatusChip from "./StatusChip";
 import ProductTile from "./ProductTile";
 import { ALL_CATEGORIES, ALL_LOCATIONS, STATUS_FILTERS, matchesStatus } from "../lib/sampleData";
@@ -15,7 +17,6 @@ import { useInventory } from "../state/inventoryContext";
 import { shortDate } from "../lib/dates";
 import type { Navigate } from "../types";
 
-const PAGE_SIZE = 10;
 
 interface ProductsProps {
   newProductId: string | null; // highlighted after adding
@@ -48,6 +49,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
   const [fieldFilter, setFieldFilter] = useState(""); // see matchesFieldFilter
   const filterField = customFields.find((f) => f.id === fieldId);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null); // summary shown after an import
 
@@ -65,9 +67,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
       (matchesProduct(p, query) || fieldsMatch(p, customFields, query)) &&
       (!filterField || matchesFieldFilter(p, filterField, fieldFilter))
   );
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const pageRows = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const { current, rows: pageRows } = pageOf(rows, page, pageSize);
   const filtered = rows.length !== total;
 
   const [confirmExport, setConfirmExport] = useState(false);
@@ -332,25 +332,17 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap gap-3 justify-between items-center py-3.5 px-5 border-t border-line-soft text-sm text-muted">
-          <span aria-live="polite">
-            {rows.length
-              ? `Showing ${(current - 1) * PAGE_SIZE + 1}–${(current - 1) * PAGE_SIZE + pageRows.length} of ${rows.length}`
-              : "Showing 0"}
-            {filtered && ` (${total} products in total)`}
-          </span>
-          <nav aria-label="Pages" className="flex items-center gap-2">
-            <Button className="px-3.5 text-sm font-normal" disabled={current === 1} onClick={() => setPage(current - 1)}>
-              Previous
-            </Button>
-            <span className="px-1 text-ink">
-              Page {current} of {pages}
-            </span>
-            <Button className="px-3.5 text-sm font-normal" disabled={current === pages} onClick={() => setPage(current + 1)}>
-              Next
-            </Button>
-          </nav>
-        </div>
+        <TablePager
+          total={rows.length}
+          page={current}
+          pageSize={pageSize}
+          onPage={setPage}
+          onPageSize={(n) => {
+            setPageSize(n);
+            setPage(1);
+          }}
+          note={filtered ? ` (${total} products in total)` : ""}
+        />
       </div>
       {importing && (
         <ImportProducts

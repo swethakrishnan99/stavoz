@@ -78,3 +78,30 @@ describe("reports", () => {
     expect(screen.getByRole("heading", { name: "Stock value by category" })).toBeInTheDocument();
   });
 });
+
+describe("stock movements: pages and dates", () => {
+  it("shows 10 rows a page, more on request, and pages through", async () => {
+    renderApp(<App />, { route: "/movements" });
+    const pager = screen.getByRole("navigation", { name: "Pages" }).parentElement!;
+    expect(within(pager).getByText(/^Showing 1–10 of \d+$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(within(pager).getByText(/^Showing 11–20 of \d+$/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Rows per page"), "25");
+    expect(within(pager).getByText(/^Showing 1–25 of \d+$/)).toBeInTheDocument();
+  });
+
+  it("filters by date", async () => {
+    renderApp(<App />, { route: "/movements" });
+    const pager = screen.getByRole("navigation", { name: "Pages" }).parentElement!;
+    const all = Number(within(pager).getByText(/^Showing/).textContent!.match(/of (\d+)/)![1]);
+    await userEvent.selectOptions(screen.getByLabelText("Date"), "yesterday");
+    const yesterday = Number(within(pager).getByText(/^Showing/).textContent!.match(/of (\d+)/)?.[1] ?? 0);
+    expect(yesterday).toBeGreaterThan(0);
+    expect(yesterday).toBeLessThan(all);
+    expect(screen.getAllByRole("region").every((r) => r.getAttribute("aria-label") === "Yesterday" || r.getAttribute("aria-label") === "Summary")).toBe(true);
+
+    await userEvent.selectOptions(screen.getByLabelText("Date"), "custom");
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    expect(screen.getByLabelText("to")).toBeInTheDocument();
+  });
+});

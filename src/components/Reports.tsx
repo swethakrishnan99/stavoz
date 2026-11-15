@@ -1,6 +1,8 @@
 import { Download, FileSpreadsheet, Truck } from "lucide-react";
 import Button from "./Button";
 import CountUp from "./CountUp";
+import TablePager from "./TablePager";
+import { PAGE_SIZES, pageOf } from "../lib/paging";
 import PageHeader from "./PageHeader";
 import StatusChip from "./StatusChip";
 import { useState } from "react";
@@ -150,6 +152,10 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
     },
   ];
 
+  const [reorderPageNo, setReorderPage] = useState(1);
+  const [reorderSize, setReorderSize] = useState(PAGE_SIZES[0]);
+  const { current: reorderCurrent, rows: reorderPage } = pageOf(reorderList, reorderPageNo, reorderSize);
+
   function exportReorder() {
     downloadCsv(
       "stavoz-reorder.csv",
@@ -187,14 +193,24 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
       </section>
 
       <div className="flex flex-wrap items-start gap-4">
-        <Card
-          id="flow-h"
-          title={`Stock in vs out per ${period.bucket}`}
-          subtitle="Value at cost"
-          className="flex-[2_1_480px] min-w-0"
-        >
-          <FlowChart buckets={report.buckets} unit={period.bucket} />
-        </Card>
+        <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
+          <Card id="flow-h" title={`Stock in vs out per ${period.bucket}`} subtitle="Value at cost">
+            <FlowChart buckets={report.buckets} unit={period.bucket} />
+          </Card>
+          <Card id="val-h" title="Stock value by category" subtitle="On your shelves now, at cost">
+            <div className="flex flex-col gap-2.5">
+              {categoryValues.map((c) => (
+                <div key={c.name} className="grid grid-cols-[110px_minmax(0,1fr)_84px] gap-3 items-center text-[13px]">
+                  <div className="font-medium truncate">{c.name}</div>
+                  <div className="h-2 bg-white rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
+                    <div className="h-2 bg-navy-700 rounded-full bar-grow" style={{ width: `${c.pct}%` }} />
+                  </div>
+                  <div className="font-semibold text-right">{c.value}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
         <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-4">
           <Card id="top-h" title="Most used" subtitle="Used in production or sold, by value">
             <BarList
@@ -213,20 +229,6 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           </Card>
         </div>
       </div>
-
-      <Card id="val-h" title="Stock value by category" subtitle="What's on your shelves now, at cost">
-        <div className="flex flex-col gap-3.5">
-          {categoryValues.map((c) => (
-            <div key={c.name} className="grid grid-cols-[140px_minmax(0,1fr)_90px] gap-4 items-center">
-              <div className="text-sm font-medium">{c.name}</div>
-              <div className="h-3 bg-white rounded-md overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
-                <div className="h-3 bg-navy-700 rounded-md bar-grow" style={{ width: `${c.pct}%` }} />
-              </div>
-              <div className="text-sm font-semibold text-right">{c.value}</div>
-            </div>
-          ))}
-        </div>
-      </Card>
 
       <Card
         id="reorder-h"
@@ -259,7 +261,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
               </tr>
             </thead>
             <tbody>
-              {reorderList.map((i) => (
+              {reorderPage.map((i) => (
                 <tr key={i.id} className="border-t border-line-soft">
                   <td className="py-3 font-semibold">{i.name}</td>
                   <td className="py-3 px-3">{i.loc}</td>
@@ -272,6 +274,20 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
             </tbody>
           </table>
         </div>
+        {reorderList.length > PAGE_SIZES[0] && (
+          <div className="-mx-5 -mb-5 mt-2">
+            <TablePager
+              total={reorderList.length}
+              page={reorderCurrent}
+              pageSize={reorderSize}
+              onPage={setReorderPage}
+              onPageSize={(n) => {
+                setReorderSize(n);
+                setReorderPage(1);
+              }}
+            />
+          </div>
+        )}
       </Card>
 
       <Card id="dl-h" title="Downloads">
