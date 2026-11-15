@@ -17,7 +17,7 @@ const short = (n: number) => money(n).replace(/\.\d\d$/, ""); // whole dollars f
 
 function Stat({ label, value, note, tone = "" }: { label: string; value: string; note: string; tone?: string }) {
   return (
-    <div className="dash-lift bg-white border border-line rounded-2xl p-4 sm:p-5 min-w-0 shadow-[0_1px_2px_rgba(15,30,61,0.05)]">
+    <div className="dash-lift bg-card border border-card rounded-[18px] p-4 sm:p-5 min-w-0">
       <div className="text-sm text-muted">{label}</div>
       <div className={`font-display text-[22px] sm:text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>
         <CountUp value={value} />
@@ -38,7 +38,7 @@ interface CardProps {
 
 function Card({ id, title, subtitle, action, children, className = "" }: CardProps) {
   return (
-    <section aria-labelledby={id} className={`bg-white border border-line rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,30,61,0.05)] ${className}`}>
+    <section aria-labelledby={id} className={`bg-card border border-card rounded-[20px] p-5 ${className}`}>
       <div className="flex justify-between items-start gap-3 mb-4">
         <div>
           <h2 id={id} className="text-lg font-bold">{title}</h2>
@@ -68,7 +68,7 @@ function FlowChart({ buckets, unit }: { buckets: Bucket[]; unit: "day" | "week" 
         <div className="flex-1 min-w-0">
           <div className="relative flex items-end gap-2 sm:gap-4 h-[200px] border-b border-line">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="absolute inset-x-0 border-t border-line-soft" style={{ bottom: `${i * 25}%` }} />
+              <div key={i} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${i * 25}%` }} />
             ))}
             {buckets.map((b) => (
               <div key={b.key} className="relative flex-1 h-full flex items-end justify-center gap-1">
@@ -119,7 +119,7 @@ function BarList({ rows, value, empty, tone = "bg-navy" }: BarListProps) {
             <span className="font-medium min-w-0 truncate">{r.name}</span>
             <span className="font-semibold whitespace-nowrap">{value(r)}</span>
           </div>
-          <div className="h-2.5 bg-line-soft rounded-md overflow-hidden">
+          <div className="h-2.5 bg-white rounded-md overflow-hidden">
             <div className={`h-2.5 rounded-md ${tone}`} style={{ width: `${(r.sortBy / max) * 100}%` }} />
           </div>
         </div>
@@ -140,7 +140,7 @@ function TopItems({ used, wasted }: { used: ProductTotal[]; wasted: ProductTotal
       title="Top items"
       subtitle={view === "used" ? "Used in production or sold, by value" : "Damaged or expired, by value"}
       action={
-        <div role="group" aria-label="Show" className="flex p-1 rounded-full bg-table-head border border-line">
+        <div role="group" aria-label="Show" className="flex p-1 rounded-full bg-white border border-line">
           {tabs.map(([key, label]) => (
             <button
               key={key}
@@ -148,7 +148,7 @@ function TopItems({ used, wasted }: { used: ProductTotal[]; wasted: ProductTotal
               aria-pressed={view === key}
               onClick={() => setView(key)}
               className={`h-8 px-3.5 rounded-full text-sm font-semibold cursor-pointer transition-colors ${
-                view === key ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+                view === key ? "bg-navy text-white" : "text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -277,7 +277,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           {categoryValues.map((c) => (
             <div key={c.name} className="grid grid-cols-[110px_minmax(0,1fr)_84px] gap-3 items-center text-[13px]">
               <div className="font-medium truncate">{c.name}</div>
-              <div className="h-2 bg-line-soft rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
+              <div className="h-2 bg-white rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
                 <div className="h-2 bg-navy rounded-full bar-grow" style={{ width: `${c.pct}%` }} />
               </div>
               <div className="font-semibold text-right">{c.value}</div>
