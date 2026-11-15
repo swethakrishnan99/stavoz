@@ -107,6 +107,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     canUpload: mode === "own",
     autoOpen: mode !== "own",
     fresh: mode === null,
+    pollSeconds: business.syncEvery ?? 300,
     onLinked: useCallback(() => setMode("own"), [setMode]),
   });
 

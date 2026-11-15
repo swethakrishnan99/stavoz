@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import { useNavigate } from "react-router";
 import { useSignOut } from "../lib/useSignOut";
 import { useAuth, type TotpEnrollment } from "../state/authContext";
+import type { SyncEvery } from "../types";
 import { useInventory } from "../state/inventoryContext";
 import { syncLabel } from "../lib/cloud/syncLabel";
 
@@ -95,6 +96,51 @@ function TwoStepSetup({ onClose }: { onClose: () => void }) {
   );
 }
 
+const SYNC_CHOICES: { value: SyncEvery; label: string; hint: string }[] = [
+  { value: 30, label: "Every 30 seconds", hint: "Best for busy shops with several people" },
+  { value: 60, label: "Every minute", hint: "Changes show up quickly" },
+  { value: 300, label: "Every 5 minutes", hint: "Saves phone data and battery. Good if you mostly work alone" },
+  { value: 0, label: "Manual: only when I tap Sync now", hint: "Stavoz checks for your team's changes only when you open the app or tap Sync now" },
+];
+
+/** How often devices check for the team's changes. The owner picks it for the whole business. */
+function SyncEveryChoice() {
+  const { business, can, setBusiness } = useInventory();
+  const every = business.syncEvery ?? 300;
+  const current = SYNC_CHOICES.find((c) => c.value === every) ?? SYNC_CHOICES.find((c) => c.value === 300)!;
+  return (
+    <div className="basis-full flex flex-col gap-1.5 pt-3 border-t border-line">
+      <label htmlFor="sync-every" className="text-sm font-semibold">
+        Check for your team's changes
+      </label>
+      {can("manageBusiness") ? (
+        <select
+          id="sync-every"
+          value={every}
+          onChange={(e) => setBusiness({ ...business, syncEvery: Number(e.target.value) as SyncEvery })}
+          className="h-11 w-full sm:max-w-[280px] px-3 rounded-[10px] border border-input bg-white text-[15px] outline-none focus:border-ink"
+        >
+          {SYNC_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <p id="sync-every" className="text-sm">
+          {current.label}
+        </p>
+      )}
+      <p className="text-[13px] text-muted">
+        {current.value === 0
+          ? `${current.hint}. Your own changes are still sent right away.`
+          : `${current.hint}. Your own changes are always sent right away, and Stavoz also checks when you open the app or tap Sync now.`}
+        {!can("manageBusiness") && " The owner can change this."}
+      </p>
+    </div>
+  );
+}
+
 /** Settings → Account and sync */
 export default function AccountCard() {
   const auth = useAuth();
@@ -163,6 +209,7 @@ export default function AccountCard() {
                 <RefreshCw className="w-4 h-4" />
                 Sync now
               </Button>
+              <SyncEveryChoice />
             </div>
           ) : cloud.businesses === null ? (
             <p className="text-sm text-muted">Loading your businesses…</p>

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import App from "../App";
 import InventoryProvider from "./InventoryProvider";
@@ -69,5 +70,35 @@ describe("opening a business from the cloud", () => {
     await act(async () => new Promise((r) => setTimeout(r, 4000)));
     expect(pull).not.toHaveBeenCalled(); // next check is 30 seconds after the last
     expect(members).not.toHaveBeenCalled();
+  }, 15000);
+
+  it("lets the owner choose how often to check for the team's changes, 5 minutes by default", async () => {
+    const { backend, auth } = await signedInWithBusiness();
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <AuthContext.Provider value={auth}>
+          <InventoryProvider>
+            <App />
+          </InventoryProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+    const account = await screen.findByRole("region", { name: "Account and sync" }, { timeout: 4000 });
+    const choice = await within(account).findByLabelText("Check for your team's changes");
+    expect(choice).toHaveValue("300");
+    expect(within(account).getByText(/Saves phone data and battery/)).toBeInTheDocument();
+
+    await userEvent.selectOptions(choice, "30");
+    expect(within(account).getByText(/Best for busy shops/)).toBeInTheDocument();
+    // saved with the business, so the whole team uses it
+    await act(async () => new Promise((r) => setTimeout(r, 2500)));
+    const { records } = await backend.pull((await backend.myBusinesses())[0].id, null);
+    const settings = records.find((r) => r.collection === "settings" && r.id === "business")!.data as { syncEvery?: number };
+    expect(settings.syncEvery).toBe(30);
+
+    // manual: only when asked
+    await userEvent.selectOptions(choice, "0");
+    expect(choice).toHaveValue("0");
+    expect(within(account).getByText(/only when you open the app or tap Sync now\. Your own changes are still sent right away/)).toBeInTheDocument();
   }, 15000);
 });
