@@ -20,7 +20,7 @@ function friendly(message: string): string {
   if (m.includes("password should be at least")) return "Use a password of at least 8 characters.";
   if (m.includes("invalid totp code") || m.includes("invalid mfa") || m.includes("challenge") && m.includes("expired")) return "That code didn't work. Codes change every 30 seconds; enter the newest one.";
   if (m.includes("rate limit") || m.includes("too many")) return "Too many tries. Wait a minute and try again.";
-  if (m.includes("failed to fetch") || m.includes("network")) return "Can't reach StockNest's servers. Check your internet connection.";
+  if (m.includes("failed to fetch") || m.includes("network")) return "Can't reach Stakko's servers. Check your internet connection.";
   return message;
 }
 
@@ -105,7 +105,7 @@ export default function AuthProvider({ children, backend: injected }: { children
         // a half-finished setup from before would block a new one
         const factors = await run(() => getClient().auth.mfa.listFactors());
         for (const f of factors.all.filter((f) => f.status === "unverified")) await getClient().auth.mfa.unenroll({ factorId: f.id });
-        const data = await run(() => getClient().auth.mfa.enroll({ factorType: "totp", friendlyName: `StockNest ${new Date().toISOString().slice(0, 10)}`, issuer: "StockNest" }));
+        const data = await run(() => getClient().auth.mfa.enroll({ factorType: "totp", friendlyName: `Stakko ${new Date().toISOString().slice(0, 10)}`, issuer: "Stakko" }));
         return { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
       },
       async finishTwoStep(factorId, code) {

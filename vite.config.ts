@@ -8,13 +8,13 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // Makes StockNest installable on phones and computers, and lets it open without internet
+    // Makes Stakko installable on phones and computers, and lets it open without internet
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'StockNest',
-        short_name: 'StockNest',
+        name: 'Stakko',
+        short_name: 'Stakko',
         description: 'Simple inventory for small and home businesses',
         theme_color: '#0F1E3D',
         background_color: '#F5F6FA',

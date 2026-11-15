@@ -2,7 +2,7 @@ import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings } from
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
-import NestMark, { Wordmark } from "./NestMark";
+import LogoMark, { Wordmark } from "./Logo";
 import { PLAN } from "../lib/sampleData";
 
 const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] = [
@@ -19,7 +19,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   return (
     <aside className="hidden md:flex w-[220px] shrink-0 bg-navy text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
       <div className="flex items-center gap-2.5 px-2 pb-6">
-        <NestMark className="w-11 h-11" />
+        <LogoMark className="w-11 h-11" />
         <Wordmark />
       </div>
 

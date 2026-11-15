@@ -64,7 +64,7 @@ function TwoStepSetup({ onClose }: { onClose: () => void }) {
             </ol>
             <img
               src={`data:image/svg+xml;utf-8,${encodeURIComponent(enrollment.qrCode)}`}
-              alt="QR code to add StockNest to your authenticator app"
+              alt="QR code to add Stakko to your authenticator app"
               className="w-48 h-48 self-center bg-white p-2 rounded-xl border border-line"
             />
             <details className="text-[13px] text-muted">

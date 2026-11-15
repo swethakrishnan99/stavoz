@@ -1,4 +1,4 @@
-// The shapes of StockNest's data. Products, movements, orders and settings are saved in
+// The shapes of Stakko's data. Products, movements, orders and settings are saved in
 // localStorage exactly as described here.
 
 /** Categories are set per business (see Business.categories), e.g. "Ingredients" or "Retail products" */
@@ -199,9 +199,9 @@ export interface Alerts {
   expiryDays: number;
 }
 
-/** Everything StockNest saves, as written to a backup file */
+/** Everything Stakko saves, as written to a backup file */
 export interface BackupData {
-  app: "StockNest";
+  app: "Stakko" | "StockNest"; // "StockNest" in backups made before the rename
   version: 2;
   savedAt: string;
   mode: Mode;

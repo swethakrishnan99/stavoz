@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* StockNest brand (from the logo): navy #0F1E3D, coral #F2675A */
+  /* Stakko brand (from the logo): navy #0F1E3D, coral #F2675A */
   --color-navy: #0f1e3d;
   --color-navy-700: #1f3361;
   --color-navy-line: #2a3e6b;
