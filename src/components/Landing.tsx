@@ -28,8 +28,8 @@ const PILL = {
   out: { label: "Out", className: "bg-navy text-white" },
 };
 
-const primary = "inline-flex items-center justify-center h-12 px-6 rounded-xl bg-accent text-white font-bold hover:bg-accent-800 cursor-pointer transition-colors";
-const outline = "inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-white cursor-pointer transition-colors";
+const primary = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl bg-accent text-white font-bold hover:bg-accent-800 cursor-pointer transition-colors";
+const outline = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-white cursor-pointer transition-colors";
 
 /** The home page a new visitor sees: what Stavoz does, then start free, the demo or sign in */
 export default function Landing() {
@@ -46,15 +46,15 @@ export default function Landing() {
   return (
     <div className="min-h-screen bg-[#F6F4F1] text-ink">
       <header className="max-w-[1248px] mx-auto px-5 sm:px-8 py-6 flex items-center justify-between gap-4">
-        <a href="#top" className="flex items-center gap-3" aria-label="Stavoz home">
-          <span className="w-11 h-11 rounded-xl bg-navy grid place-items-center">
-            <LogoMark className="w-10 h-10" />
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2.5 sm:gap-3 shrink-0 cursor-pointer" aria-label="Stavoz, back to top">
+          <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-navy grid place-items-center">
+            <LogoMark className="w-9 h-9 sm:w-10 sm:h-10" />
           </span>
-          <span className="text-[26px] font-extrabold tracking-[-0.3px]">
+          <span className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.3px]">
             Stav<span className="text-accent">oz</span>
           </span>
-        </a>
-        <nav aria-label="Home" className="flex items-center gap-5 sm:gap-8 text-[15px] text-muted">
+        </button>
+        <nav aria-label="Home" className="flex items-center gap-4 sm:gap-8 text-[15px] text-muted whitespace-nowrap">
           <a href="#features" onClick={(e) => { e.preventDefault(); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); }} className="hidden sm:inline hover:text-ink">
             Features
           </a>
@@ -64,12 +64,12 @@ export default function Landing() {
             </button>
           )}
           {mode === null ? (
-            <button type="button" onClick={start} className={`${primary} h-11 px-5`}>
+            <button type="button" onClick={start} className={`${primary} h-10 sm:h-11 px-4 sm:px-5 text-[15px]`}>
               Try it free
             </button>
           ) : (
-            <button type="button" onClick={() => navigate("/dashboard")} className={`${primary} h-11 px-5`}>
-              Open the app
+            <button type="button" onClick={() => navigate("/dashboard")} className={`${primary} h-10 sm:h-11 px-4 sm:px-5 text-[15px]`}>
+              Open app
             </button>
           )}
         </nav>
