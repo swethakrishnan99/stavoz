@@ -100,13 +100,14 @@ const SYNC_CHOICES: { value: SyncEvery; label: string; hint: string }[] = [
   { value: 30, label: "Every 30 seconds", hint: "Best for busy shops with several people" },
   { value: 60, label: "Every minute", hint: "Changes show up quickly" },
   { value: 300, label: "Every 5 minutes", hint: "Saves phone data and battery. Good if you mostly work alone" },
+  { value: 0, label: "Manual: only when I tap Sync now", hint: "Stavoz checks for your team's changes only when you open the app or tap Sync now" },
 ];
 
 /** How often devices check for the team's changes. The owner picks it for the whole business. */
 function SyncEveryChoice() {
   const { business, can, setBusiness } = useInventory();
   const every = business.syncEvery ?? 300;
-  const current = SYNC_CHOICES.find((c) => c.value === every) ?? SYNC_CHOICES[2];
+  const current = SYNC_CHOICES.find((c) => c.value === every) ?? SYNC_CHOICES.find((c) => c.value === 300)!;
   return (
     <div className="basis-full flex flex-col gap-1.5 pt-3 border-t border-line">
       <label htmlFor="sync-every" className="text-sm font-semibold">
@@ -131,7 +132,9 @@ function SyncEveryChoice() {
         </p>
       )}
       <p className="text-[13px] text-muted">
-        {current.hint}. Your own changes are always sent right away, and Stavoz also checks when you open the app or tap Sync now.
+        {current.value === 0
+          ? `${current.hint}. Your own changes are still sent right away.`
+          : `${current.hint}. Your own changes are always sent right away, and Stavoz also checks when you open the app or tap Sync now.`}
         {!can("manageBusiness") && " The owner can change this."}
       </p>
     </div>

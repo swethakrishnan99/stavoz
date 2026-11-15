@@ -55,7 +55,7 @@ interface Options {
   canUpload: boolean; // only a business of the person's own (not the demo) can be uploaded
   autoOpen: boolean; // this device only has the demo (or nothing yet), so a cloud business can replace it without asking
   fresh: boolean; // nothing on this device yet (just signed in): wait for the business list on a loading screen
-  pollSeconds: number; // how often to check for the team's changes (the business's setting)
+  pollSeconds: number; // how often to check for the team's changes (the business's setting); 0: only on request
   onLinked: () => void;
 }
 
@@ -166,7 +166,8 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       void syncRef.current();
       void teamRef.current();
     }, 0);
-    const timer = setInterval(() => document.visibilityState !== "hidden" && void syncRef.current(), pollSeconds * 1000);
+    // manual (0): no timer, only when the app is opened or reconnects, or on Sync now
+    const timer = pollSeconds > 0 ? setInterval(() => document.visibilityState !== "hidden" && void syncRef.current(), pollSeconds * 1000) : undefined;
     const onBack = () => void syncRef.current();
     const onVisible = () => document.visibilityState === "visible" && void syncRef.current();
     window.addEventListener("online", onBack);

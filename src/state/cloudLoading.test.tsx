@@ -95,5 +95,10 @@ describe("opening a business from the cloud", () => {
     const { records } = await backend.pull((await backend.myBusinesses())[0].id, null);
     const settings = records.find((r) => r.collection === "settings" && r.id === "business")!.data as { syncEvery?: number };
     expect(settings.syncEvery).toBe(30);
+
+    // manual: only when asked
+    await userEvent.selectOptions(choice, "0");
+    expect(choice).toHaveValue("0");
+    expect(within(account).getByText(/only when you open the app or tap Sync now\. Your own changes are still sent right away/)).toBeInTheDocument();
   }, 15000);
 });
