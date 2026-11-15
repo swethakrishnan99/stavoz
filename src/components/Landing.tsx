@@ -1,7 +1,9 @@
 import { useNavigate } from "react-router";
-import { ArrowRight, BarChart3, BellRing, ClipboardList, ScanBarcode, Users, WifiOff } from "lucide-react";
+import { BarChart3, BellRing, ClipboardList, ScanBarcode, Users, WifiOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import LogoMark from "./Logo";
+import HeroStockCard from "./HeroStockCard";
+import { useReveal } from "../lib/useReveal";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { useStartSetup } from "../lib/useStartSetup";
@@ -15,20 +17,6 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: BarChart3, title: "Reports", text: "Stock value by category and what moved this week." },
 ];
 
-// The sample shown in the hero card
-const SAMPLE: { name: string; qty: number; status: "ok" | "low" | "out" }[] = [
-  { name: "Hand cream 50 ml", qty: 12, status: "ok" },
-  { name: "Gift boxes (small)", qty: 3, status: "low" },
-  { name: "Soy wax 1 kg", qty: 0, status: "out" },
-  { name: "Wick pack", qty: 40, status: "ok" },
-];
-
-const PILL = {
-  ok: { label: "In stock", className: "bg-success-100 text-success" },
-  low: { label: "Low", className: "bg-danger-100 text-danger" },
-  out: { label: "Out", className: "bg-navy text-white" },
-};
-
 const primary = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl bg-accent text-white font-bold hover:bg-accent-800 cursor-pointer transition-colors";
 const outline = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-white cursor-pointer transition-colors";
 
@@ -39,6 +27,9 @@ export default function Landing() {
   const auth = useAuth();
   const signedIn = auth.status === "signedIn";
   const start = useStartSetup();
+  const [featuresHeadRef, featuresHeadShown] = useReveal<HTMLHeadingElement>();
+  const [featuresRef, featuresShown] = useReveal<HTMLUListElement>();
+  const [ctaRef, ctaShown] = useReveal<HTMLDivElement>();
   // Opens the demo (or whatever is already on this device) without wiping it
   const openDemo = () => {
     if (mode === null) loadDemo();
@@ -81,16 +72,16 @@ export default function Landing() {
       <main id="top">
         <section className="max-w-[1248px] mx-auto px-5 sm:px-8 pt-8 pb-16 lg:pt-14 lg:pb-24 grid lg:grid-cols-[1.05fr_1fr] gap-12 lg:gap-16 items-center">
           <div>
-            <span className="inline-block bg-[#FDE4E1] text-accent-800 font-bold text-sm uppercase tracking-[0.02em] px-3.5 py-2 rounded-full">
+            <span className="hero-in inline-block bg-[#FDE4E1] text-accent-800 font-bold text-sm uppercase tracking-[0.02em] px-3.5 py-2 rounded-full">
               Inventory for small businesses
             </span>
-            <h1 className="font-display text-[40px] sm:text-[56px] leading-[1.06] font-bold tracking-[-0.02em] mt-5">
+            <h1 style={{ animationDelay: "0.08s" }} className="hero-in font-display text-[40px] sm:text-[56px] leading-[1.06] font-bold tracking-[-0.02em] mt-5">
               Know what's on your shelves. Reorder before you run out.
             </h1>
-            <p className="mt-5 text-lg sm:text-xl leading-relaxed text-muted max-w-[560px]">
+            <p style={{ animationDelay: "0.16s" }} className="hero-in mt-5 text-lg sm:text-xl leading-relaxed text-muted max-w-[560px]">
               Stavoz is a simple stock tracker for small shops and home businesses. Scan barcodes with your phone, get low-stock alerts and send purchase orders in a few taps.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div style={{ animationDelay: "0.24s" }} className="hero-in mt-8 flex flex-wrap gap-3">
               <button type="button" onClick={start} className={primary}>
                 Start free
               </button>
@@ -98,51 +89,21 @@ export default function Landing() {
                 See the demo
               </button>
             </div>
-            <p className="mt-4 text-sm text-muted">No credit card. Works on phone and computer.</p>
+            <p style={{ animationDelay: "0.32s" }} className="hero-in mt-4 text-sm text-muted">No credit card. Works on phone and computer.</p>
           </div>
 
-          <div aria-hidden="true" className="bg-white rounded-3xl p-5 sm:p-7 shadow-[0_30px_60px_-20px_rgba(15,30,61,0.25)]">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-lg font-bold">Today</span>
-              <span className="text-[13px] text-muted">Synced just now</span>
-            </div>
-            <div className="grid grid-cols-3 gap-3 mb-4">
-              {[
-                ["Products", "48", ""],
-                ["Low stock", "5", "text-accent"],
-                ["On order", "2", ""],
-              ].map(([label, value, tone]) => (
-                <div key={label} className="bg-[#F6F4F1] rounded-xl p-3.5">
-                  <div className="text-xs text-muted">{label}</div>
-                  <div className={`text-2xl font-bold ${tone}`}>{value}</div>
-                </div>
-              ))}
-            </div>
-            {SAMPLE.map((item) => (
-              <div key={item.name} className="grid grid-cols-[1fr_auto_84px] items-center gap-3 py-3 px-1 border-t border-line-soft text-[15px]">
-                <span>{item.name}</span>
-                <span className="text-muted">{item.qty} left</span>
-                <span className={`text-xs font-bold text-center py-1 rounded-full ${PILL[item.status].className}`}>{PILL[item.status].label}</span>
-              </div>
-            ))}
-            <div className="mt-4 bg-navy text-white rounded-xl px-4 py-3.5 flex items-center justify-between text-sm">
-              <span>Scan a barcode to update stock</span>
-              <span className="font-bold flex items-center gap-1">
-                Scan <ArrowRight className="w-4 h-4" />
-              </span>
-            </div>
-          </div>
+          <HeroStockCard />
         </section>
 
         <section id="features" aria-labelledby="features-h" className="bg-white">
           <div className="max-w-[1248px] mx-auto px-5 sm:px-8 py-16 lg:py-20">
-            <h2 id="features-h" className="font-display text-[28px] sm:text-[36px] font-bold tracking-[-0.01em] mb-9">
+            <h2 id="features-h" ref={featuresHeadRef} className={`reveal ${featuresHeadShown ? "reveal-in" : ""} font-display text-[28px] sm:text-[36px] font-bold tracking-[-0.01em] mb-9`}>
               Everything a small business needs. Nothing it doesn't.
             </h2>
-            <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-7">
-              {FEATURES.map(({ icon: Icon, title, text }) => (
-                <li key={title} className="bg-[#F6F4F1] rounded-2xl p-6">
-                  <span className="w-10 h-10 rounded-[10px] bg-navy text-white grid place-items-center mb-4 shadow-[inset_0_-5px_0_#F2675A]">
+            <ul ref={featuresRef} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-7">
+              {FEATURES.map(({ icon: Icon, title, text }, i) => (
+                <li key={title} style={{ transitionDelay: featuresShown ? `${i * 80}ms` : "0ms" }} className={`feature-card reveal ${featuresShown ? "reveal-in" : ""} bg-[#F6F4F1] rounded-2xl p-6`}>
+                  <span className="feature-icon w-10 h-10 rounded-[10px] bg-navy text-white grid place-items-center mb-4 shadow-[inset_0_-5px_0_#F2675A]">
                     <Icon className="w-5 h-5 -mt-1" aria-hidden="true" />
                   </span>
                   <h3 className="text-[19px] font-bold mb-2">{title}</h3>
@@ -154,7 +115,7 @@ export default function Landing() {
         </section>
 
         <section aria-labelledby="start-h" className="bg-navy text-white">
-          <div className="max-w-[1248px] mx-auto px-5 sm:px-8 py-14 flex flex-wrap items-center justify-between gap-6">
+          <div ref={ctaRef} className={`reveal ${ctaShown ? "reveal-in" : ""} max-w-[1248px] mx-auto px-5 sm:px-8 py-14 flex flex-wrap items-center justify-between gap-6`}>
             <div>
               <h2 id="start-h" className="font-display text-[26px] sm:text-[32px] font-bold">
                 Start tracking your stock today
