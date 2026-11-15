@@ -218,14 +218,34 @@ describe("account and sync", () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:") || k.startsWith("sb-"))).toEqual([]);
   });
 
-  it("asks before erasing a business that's only on this device", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    renderSigningOut("/settings", "own");
+  it("offers to upload a business that's only on this device before signing out", async () => {
+    const base = fakeAuth();
+    renderSigningOut("/settings", "own", base);
     const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("is only on this device"));
+    const ask = screen.getByRole("dialog", { name: "Upload before signing out?" });
     expect(reloadAt).not.toHaveBeenCalled();
+
+    // Cancel keeps everything
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(localStorage.getItem("stocknest:v2:mode")).toBe(JSON.stringify("own"));
-    confirm.mockRestore();
+
+    // Upload, then sign out
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Upload before signing out?" })).getByRole("button", { name: "Upload and sign out" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    const backend = base.backend as ReturnType<typeof memoryBackend>;
+    expect([...backend.businesses.values()].map((b) => b.name)).toEqual(["Maple Street Bakery"]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:"))).toEqual([]);
+  });
+
+  it("can sign out without uploading", async () => {
+    const base = fakeAuth();
+    renderSigningOut("/settings", "own", base);
+    await userEvent.click(within(screen.getByRole("region", { name: "Account and sync" })).getByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Upload before signing out?" })).getByRole("button", { name: "Sign out without uploading" }));
+    await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
+    expect((base.backend as ReturnType<typeof memoryBackend>).businesses.size).toBe(0);
   });
 });
