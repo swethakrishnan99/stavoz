@@ -8,7 +8,7 @@ export function isAuthPath(pathname: string) {
 }
 
 export const STEP_TITLES: Record<AccountStep, { title: string; subtitle: string }> = {
-  signIn: { title: "Sign in", subtitle: "Use your Stavoz account" },
-  signUp: { title: "Create your account", subtitle: "Your products and stock sync across your devices and team" },
+  signIn: { title: "Welcome back", subtitle: "Sign in to see your stock." },
+  signUp: { title: "Create your account", subtitle: "Free to start. Your stock syncs across your devices and team." },
   forgot: { title: "Reset your password", subtitle: "We'll email you a link" },
 };

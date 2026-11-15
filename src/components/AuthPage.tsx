@@ -2,12 +2,18 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import LogoMark, { Wordmark } from "./Logo";
 import AccountForm from "./AccountForm";
+import AuthShowcase from "./AuthShowcase";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
 import { useAuth } from "../state/authContext";
+import { useInventory } from "../state/inventoryContext";
 
-/** Full-page sign in, create an account and reset password (/login, /signup, /forgot-password) */
+/**
+ * Full-page sign in, create an account and reset password (/login, /signup, /forgot-password).
+ * Large screens: the animated Stavoz panel on the left and the form on the right. Phones: just the form.
+ */
 export default function AuthPage() {
   const auth = useAuth();
+  const { mode, loadDemo } = useInventory();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const step = (Object.entries(AUTH_PATHS).find(([, path]) => path === pathname)?.[0] ?? "signIn") as AccountStep;
@@ -16,39 +22,47 @@ export default function AuthPage() {
   // No cloud in this build, or already signed in: nothing to do here
   if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/dashboard" replace />;
 
+  const tryDemo = () => {
+    if (mode === null) loadDemo();
+    navigate("/dashboard");
+  };
+
   return (
-    <main className="min-h-screen bg-page flex flex-col items-center px-5 py-10">
-      <div className="w-full max-w-[440px] flex flex-col gap-8">
-        <div className="flex items-center justify-between gap-4">
-          <button type="button" onClick={() => navigate("/")} aria-label="Stavoz home page" className="flex items-center gap-3 cursor-pointer">
-            <LogoMark className="w-11 h-11" boxFill="#FFFFFF" boxStroke="#0F1E3D" />
+    <div className="min-h-screen bg-[#F6F4F1] lg:grid lg:grid-cols-[minmax(560px,700px)_1fr] lg:gap-0 lg:p-4">
+      <div className="hidden lg:block">
+        <AuthShowcase />
+      </div>
+
+      <main className="relative min-h-screen lg:min-h-0 flex flex-col px-5 sm:px-10 lg:px-16 py-6 lg:py-6">
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full bg-coral opacity-[.12] blur-[90px]" aria-hidden="true" />
+        <div className="relative flex items-center justify-between lg:justify-end gap-4">
+          <button type="button" onClick={() => navigate("/")} aria-label="Stavoz home page" className="lg:hidden flex items-center gap-2.5 cursor-pointer">
+            <LogoMark className="w-10 h-10" boxFill="#F6F4F1" boxStroke="#0F1E3D" />
             <Wordmark className="text-ink" />
           </button>
-          <button type="button" onClick={() => navigate("/")} className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-[10px] border border-input bg-white text-sm font-semibold text-ink hover:bg-line-soft cursor-pointer whitespace-nowrap">
+          <button type="button" onClick={() => navigate("/")} className="inline-flex items-center gap-1.5 h-10 px-2 text-[15px] font-semibold text-muted hover:text-ink cursor-pointer whitespace-nowrap">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            Home
+            Back to home
           </button>
         </div>
-        <section aria-labelledby="auth-h" className="bg-white border border-line rounded-2xl p-5 sm:p-7 flex flex-col gap-5">
-          <div>
-            <h1 id="auth-h" className="font-display text-[28px] font-bold leading-tight">
+
+        <div className="relative flex-1 flex items-center justify-center py-8">
+          <section aria-labelledby="auth-h" className="w-full max-w-[420px]">
+            <h1 id="auth-h" className="font-display text-[32px] sm:text-[38px] font-bold leading-tight tracking-[-0.02em] text-ink">
               {title}
             </h1>
-            <p className="text-muted mt-1">{subtitle}</p>
-          </div>
-          {auth.status === "loading" ? (
-            <p className="text-sm text-muted">Checking your account…</p>
-          ) : (
-            <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/dashboard", { replace: true })} />
-          )}
-        </section>
-        <p className="text-sm text-muted">
-          Just looking?{" "}
-          <button type="button" onClick={() => navigate("/")} className="font-semibold text-navy-700 hover:underline cursor-pointer">
-            Continue without an account
-          </button>
-        </p>
-      </div>
-    </main>
+            <p className="text-muted text-[17px] mt-2">{subtitle}</p>
+            <div className="mt-8">
+              {auth.status === "loading" ? (
+                <p className="text-sm text-muted">Checking your account…</p>
+              ) : (
+                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/dashboard", { replace: true })} onTryDemo={tryDemo} />
+              )}
+            </div>
+          </section>
+        </div>
+        <p className="relative text-center text-[13px] text-[#9AA1B2]">© {new Date().getFullYear()} Stavoz</p>
+      </main>
+    </div>
   );
 }

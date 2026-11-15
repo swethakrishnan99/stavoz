@@ -105,7 +105,7 @@ describe("account and sync", () => {
   it("signs in on the sign-in page and opens the app", async () => {
     const auth = fakeAuth({ status: "signedOut", user: null });
     renderWith(auth, "/login");
-    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Email"), "rosie@example.com");
     await userEvent.type(screen.getByLabelText(/^Password/), "long enough");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -113,9 +113,23 @@ describe("account and sync", () => {
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
+  it("shows and hides the password, rates its strength, and offers the demo", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/signup", null);
+    const password = screen.getByLabelText("Password");
+    await userEvent.type(password, "abc");
+    expect(screen.getByText("Too short")).toBeInTheDocument();
+    await userEvent.type(password, "defG1!xy");
+    expect(screen.getByText("Strong")).toBeInTheDocument();
+    expect(password).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await userEvent.click(screen.getByRole("button", { name: "Try the demo bakery instead" }));
+    expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
+  });
+
   it("goes back to the home page from the sign-in and sign-up pages", async () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/signup");
-    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to home" }));
     expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Sign in" })[0]);
     await userEvent.click(screen.getByRole("button", { name: "Stavoz home page" }));
@@ -126,9 +140,12 @@ describe("account and sync", () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/login");
     await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
     expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
     expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 
   it("signs out from the sidebar and shows the sign-in page", async () => {
@@ -154,7 +171,7 @@ describe("account and sync", () => {
 
   it("skips the sign-in page when already signed in", () => {
     renderWith(fakeAuth(), "/login");
-    expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Welcome back" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
