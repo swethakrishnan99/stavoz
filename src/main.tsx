@@ -7,7 +7,7 @@ import InventoryProvider from './state/InventoryProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import AuthProvider from './state/AuthProvider'
 
-// HashRouter keeps addresses like /stocknest/#/products/ING-0012, which work on GitHub Pages
+// HashRouter keeps addresses like /stavoz/#/products/ING-0012, which work on GitHub Pages
 // without any server set-up (a refresh always loads index.html).
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
