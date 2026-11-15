@@ -140,12 +140,13 @@ describe("account and sync", () => {
     expect(localStorage.getItem("stocknest:v2:setupNext")).toBeNull();
   });
 
-  it("can set up without an account from the sign-up page", async () => {
+  it("offers the demo, not a way around signing up, when setting up", async () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/", null);
     await userEvent.click(screen.getByRole("button", { name: "Start free" }));
     expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Set up without an account" }));
-    expect(screen.getByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /without an account/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try the demo bakery instead" }));
+    expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
   });
 
   it("goes straight to setup when already signed in", async () => {

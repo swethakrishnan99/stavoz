@@ -6,7 +6,7 @@ import AuthShowcase from "./AuthShowcase";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
 import { useAuth } from "../state/authContext";
 import { useInventory } from "../state/inventoryContext";
-import { forgetSetupNext, setupNextPending } from "../lib/setupNext";
+import { setupNextPending } from "../lib/setupNext";
 
 /**
  * Full-page sign in, create an account and reset password (/login, /signup, /forgot-password).
@@ -66,22 +66,6 @@ export default function AuthPage() {
                 <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
               )}
             </div>
-            {settingUp && (
-              <p className="mt-5 text-center text-sm text-muted">
-                Just trying it out?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    forgetSetupNext();
-                    navigate("/start");
-                  }}
-                  className="font-semibold text-accent hover:underline cursor-pointer"
-                >
-                  Set up without an account
-                </button>
-                <span className="block text-[13px] mt-0.5">It's saved on this device only.</span>
-              </p>
-            )}
           </section>
         </div>
         <p className="relative text-center text-[13px] text-[#9AA1B2]">© {new Date().getFullYear()} Stavoz</p>
