@@ -112,7 +112,7 @@ describe("account and sync", () => {
   });
 
   it("signs out from the sidebar and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/");
+    const signOut = renderSigningOut("/dashboard");
     const sidebar = screen.getByRole("complementary");
     await userEvent.click(within(sidebar).getByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalled();
@@ -125,6 +125,11 @@ describe("account and sync", () => {
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("goes from the home page straight to the app when signed in", () => {
+    renderWith(fakeAuth(), "/");
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
   it("skips the sign-in page when already signed in", () => {
@@ -151,7 +156,7 @@ describe("account and sync", () => {
 
   it("asks for the two-step code before showing anything", async () => {
     const auth = fakeAuth({ status: "needsCode" });
-    renderWith(auth, "/");
+    renderWith(auth, "/dashboard");
     expect(screen.getByRole("dialog", { name: "Enter your code" })).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText("000000"), "12ab3456");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));

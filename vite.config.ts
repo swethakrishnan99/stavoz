@@ -19,7 +19,7 @@ export default defineConfig({
         theme_color: '#0F1E3D',
         background_color: '#F5F6FA',
         display: 'standalone',
-        start_url: '.',
+        start_url: './#/dashboard',
         scope: '.',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

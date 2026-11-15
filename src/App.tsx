@@ -30,7 +30,7 @@ import { ALL_LOCATIONS, DEFAULT_SCAN_ID } from "./lib/sampleData";
 import type { NavFilter, Navigate as NavigateFn, Product, PurchaseOrder, ReorderItem, Screen } from "./types";
 
 const PATHS: Partial<Record<Screen, string>> = {
-  dashboard: "/",
+  dashboard: "/dashboard",
   products: "/products",
   movements: "/movements",
   locations: "/locations",
@@ -85,7 +85,7 @@ function ScanRoute() {
     <ScanCount
       key={id}
       productId={id}
-      onClose={() => navigate(state?.from ?? "/")}
+      onClose={() => navigate(state?.from ?? "/dashboard")}
       onSwitchProduct={(next: string) => navigate(`/scan?id=${encodeURIComponent(next)}`, { replace: true, state })}
     />
   );
@@ -169,11 +169,21 @@ export default function App() {
         <AuthGate />
       </>
     );
-  // Nothing on this device yet: the home page, or setup (/start). Signed in, pick or set up a business.
-  if (mode === null)
+  const signedIn = auth.status === "signedIn";
+  // Setting up a business (from the home page or the demo)
+  if (location.pathname === "/start" && mode !== "own")
     return (
       <>
-        {location.pathname === "/start" ? <Welcome startWithSetup /> : auth.status === "signedIn" ? <Welcome /> : <Landing />}
+        <Welcome startWithSetup />
+        <AuthGate />
+      </>
+    );
+  // The home page: always for visitors. Signed in, go to the app (or pick a business if none is open here).
+  if (location.pathname === "/" && signedIn && mode !== null) return <Navigate to="/dashboard" replace />;
+  if (location.pathname === "/" || mode === null)
+    return (
+      <>
+        {mode === null && signedIn ? <Welcome /> : <Landing />}
         <AuthGate />
       </>
     );
@@ -192,7 +202,7 @@ export default function App() {
       {mode === "demo" && <DemoBanner />}
       <Routes>
         <Route
-          path="/"
+          path="/dashboard"
           element={
             <Dashboard
               onNavigate={navigate}
@@ -216,7 +226,7 @@ export default function App() {
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />
         <Route path="/reports" element={can("viewReports") ? <Reports onOrderBySupplier={() => setOrderingBySupplier(true)} /> : <NotAllowed what="Reports" />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       </div>
       <BottomNav active={screen} onNavigate={navigate} />
