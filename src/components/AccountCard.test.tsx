@@ -1,6 +1,7 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import App from "../App";
 import InventoryProvider from "../state/InventoryProvider";
@@ -41,25 +42,95 @@ function renderWith(auth: Auth, route = "/settings", mode: string | null = "own"
   );
 }
 
+/** Signed in, and signing out really signs out, like the real auth does */
+function renderSigningOut(route: string) {
+  const signOut = vi.fn();
+  function Harness() {
+    const [signedIn, setSignedIn] = useState(true);
+    const auth = fakeAuth(
+      signedIn
+        ? { signOut: vi.fn(async () => { signOut(); setSignedIn(false); }) }
+        : { status: "signedOut", user: null }
+    );
+    return (
+      <AuthContext.Provider value={auth}>
+        <InventoryProvider>
+          <App />
+        </InventoryProvider>
+      </AuthContext.Provider>
+    );
+  }
+  localStorage.setItem("stocknest:v2:mode", JSON.stringify("own"));
+  render(
+    <MemoryRouter initialEntries={[route]}>
+      <Harness />
+    </MemoryRouter>
+  );
+  return signOut;
+}
+
 describe("account and sync", () => {
   it("is hidden when the build has no cloud", () => {
     renderWith(fakeAuth({ status: "off", enabled: false, backend: null, user: null }));
     expect(screen.queryByRole("heading", { name: "Account and sync" })).not.toBeInTheDocument();
   });
 
-  it("offers to create an account when signed out", async () => {
+  it("opens the create-account page when signed out", async () => {
     const auth = fakeAuth({ status: "signedOut", user: null });
     renderWith(auth);
     await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
-    const dialog = screen.getByRole("dialog", { name: "Create your account" });
-    await userEvent.type(within(dialog).getByLabelText("Email"), "rosie@example.com");
-    await userEvent.type(within(dialog).getByLabelText(/^Password/), "short");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("at least 8 characters");
-    await userEvent.type(within(dialog).getByLabelText(/^Password/), "1234567");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Email"), "rosie@example.com");
+    await userEvent.type(screen.getByLabelText(/^Password/), "short");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("at least 8 characters");
+    await userEvent.type(screen.getByLabelText(/^Password/), "1234567");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(auth.signUp).toHaveBeenCalledWith("rosie@example.com", "short1234567", "");
-    expect(within(dialog).getByRole("status")).toHaveTextContent("We sent a link to rosie@example.com");
+    expect(screen.getByRole("status")).toHaveTextContent("We sent a link to rosie@example.com");
+  });
+
+  it("signs in on the sign-in page and opens the app", async () => {
+    const auth = fakeAuth({ status: "signedOut", user: null });
+    renderWith(auth, "/login");
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Email"), "rosie@example.com");
+    await userEvent.type(screen.getByLabelText(/^Password/), "long enough");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(auth.signIn).toHaveBeenCalledWith("rosie@example.com", "long enough");
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+  });
+
+  it("moves between sign in, create account and forgot password", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/login");
+    await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+  });
+
+  it("signs out from the sidebar and shows the sign-in page", async () => {
+    const signOut = renderSigningOut("/");
+    const sidebar = screen.getByRole("complementary");
+    await userEvent.click(within(sidebar).getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("signs out from Settings and shows the sign-in page", async () => {
+    const signOut = renderSigningOut("/settings");
+    const account = screen.getByRole("region", { name: "Account and sync" });
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("skips the sign-in page when already signed in", () => {
+    renderWith(fakeAuth(), "/login");
+    expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
   it("uploads this device's business and keeps it synced", async () => {

@@ -15,11 +15,15 @@ import ReorderDialog from "./components/ReorderDialog";
 import ReceiveOrder from "./components/ReceiveOrder";
 import Toast, { type ToastProps } from "./components/Toast";
 import Welcome from "./components/Welcome";
+import Landing from "./components/Landing";
+import { useAuth } from "./state/authContext";
 import PoPlaced from "./components/PoPlaced";
 import OrderBySupplier from "./components/OrderBySupplier";
 import DemoBanner from "./components/DemoBanner";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
+import AuthPage from "./components/AuthPage";
+import { isAuthPath } from "./lib/authPaths";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
 import { ALL_LOCATIONS, DEFAULT_SCAN_ID } from "./lib/sampleData";
@@ -90,6 +94,7 @@ function ScanRoute() {
 export default function App() {
   const { mode, can, business, nextPo, addProduct, placeOrder, products, deleteProduct, restoreProduct, rawProduct } = useInventory();
   const location = useLocation();
+  const auth = useAuth();
   const routerNavigate = useNavigate();
   const [adding, setAdding] = useState(false); // Add product pop-up
   const [newProductId, setNewProductId] = useState<string | null>(null); // highlighted in Products after adding
@@ -157,10 +162,18 @@ export default function App() {
     });
   }
 
+  if (isAuthPath(location.pathname))
+    return (
+      <>
+        <AuthPage />
+        <AuthGate />
+      </>
+    );
+  // Nothing on this device yet: the home page, or setup (/start). Signed in, pick or set up a business.
   if (mode === null)
     return (
       <>
-        <Welcome />
+        {location.pathname === "/start" ? <Welcome startWithSetup /> : auth.status === "signedIn" ? <Welcome /> : <Landing />}
         <AuthGate />
       </>
     );
