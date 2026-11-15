@@ -1,4 +1,4 @@
-// Everything StockNest asks of the cloud, behind one interface: the real one talks to Supabase,
+// Everything Stakko asks of the cloud, behind one interface: the real one talks to Supabase,
 // tests use an in-memory one.
 import type { Role } from "../../types";
 import type { CloudRecord } from "./records";

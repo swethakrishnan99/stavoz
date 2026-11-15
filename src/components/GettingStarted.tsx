@@ -30,7 +30,7 @@ export default function GettingStarted({ onNavigate, onAddProduct }: { onNavigat
     {
       done: how === "installed",
       icon: Smartphone,
-      title: "Put StockNest on your phone",
+      title: "Put Stakko on your phone",
       text:
         how === "ios"
           ? "In Safari, tap Share, then Add to Home Screen. Then you can scan barcodes with the camera."

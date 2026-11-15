@@ -53,7 +53,7 @@ function Saved({ text = "Saved" }: { text?: string }) {
   );
 }
 
-/** Who is using StockNest on this device, and putting it on the home screen */
+/** Who is using Stakko on this device, and putting it on the home screen */
 function YouCard() {
   const { team, currentUser, switchUser, cloud } = useInventory();
   const { how, install } = useInstallPrompt();
@@ -70,7 +70,7 @@ function YouCard() {
           </p>
         ) : (
         <label className="flex flex-col gap-2 text-sm font-semibold sm:max-w-[360px]">
-          Using StockNest as
+          Using Stakko as
           <select value={currentUser?.email ?? ""} onChange={(e) => switchUser(e.target.value)} className={inputClass}>
             {team.map((m) => (
               <option key={m.email} value={m.email}>
@@ -85,11 +85,11 @@ function YouCard() {
           <Smartphone className="w-5 h-5 text-navy-700" aria-hidden="true" />
           <p className="flex-1 min-w-[220px] text-sm">
             {how === "installed"
-              ? "StockNest is installed on this device."
+              ? "Stakko is installed on this device."
               : how === "ios"
-                ? "Put StockNest on your home screen: in Safari, tap Share, then Add to Home Screen."
+                ? "Put Stakko on your home screen: in Safari, tap Share, then Add to Home Screen."
                 : how === "prompt"
-                  ? "Install StockNest on this device. It opens like an app and works offline."
+                  ? "Install Stakko on this device. It opens like an app and works offline."
                   : "To install, choose Install app or Add to Home screen in your browser's menu."}
           </p>
           {how === "prompt" && <Button onClick={install}>Install app</Button>}
@@ -295,7 +295,7 @@ function AlertsCard() {
           ))}
         </div>
       )}
-      <p className="mt-2 text-[13px] text-muted">Email alerts need StockNest accounts, which come with cloud sync.</p>
+      <p className="mt-2 text-[13px] text-muted">Email alerts need Stakko accounts, which come with cloud sync.</p>
     </Card>
   );
 }
@@ -442,7 +442,7 @@ function TeamCard() {
       </Button>
       <p className="mt-3 text-[13px] text-muted">
         {cloud.linked
-          ? "People you add get access when they create a StockNest account (or sign in) with that email."
+          ? "People you add get access when they create a Stakko account (or sign in) with that email."
           : "Without an account, everyone shares this device's data (pick who's using it under You). Sign in under Account and sync so your team can use their own phones."}
       </p>
       {inviting && (
@@ -451,7 +451,7 @@ function TeamCard() {
           onInvite={(member: TeamMember) => {
             setInviting(false);
             if (cloud.linked) {
-              void guard(cloud.invite({ email: member.email.toLowerCase(), name: member.name, role: member.role }).then(() => setInvited(`${member.name} is invited as ${member.role}. Tell them to sign in to StockNest with ${member.email}.`)));
+              void guard(cloud.invite({ email: member.email.toLowerCase(), name: member.name, role: member.role }).then(() => setInvited(`${member.name} is invited as ${member.role}. Tell them to sign in to Stakko with ${member.email}.`)));
               return;
             }
             inviteMember({ ...member, pending: false });

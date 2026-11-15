@@ -85,7 +85,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
     const filterText = activeFilters.map(([label, value]) => `${label}: ${value}`).join(" · ");
     setExporting(true);
     try {
-      await exportTable(format, all ? "stocknest-products" : "stocknest-products-filtered", {
+      await exportTable(format, all ? "stakko-products" : "stakko-products-filtered", {
         title: "Products",
         subtitle: `${business.name} · ${list.length} ${list.length === 1 ? "product" : "products"}${all ? "" : ` · ${filterText}`} · exported ${new Date().toLocaleDateString("en-CA", { dateStyle: "medium" })}`,
         header: productHeader(customFields),

@@ -1,4 +1,4 @@
--- StockNest cloud database. Run once in Supabase → SQL Editor (safe to run again).
+-- Stakko cloud database (named StockNest before the rename). Run once in Supabase → SQL Editor (safe to run again).
 --
 -- Every row belongs to a business. Row-level security lets people read and write only the
 -- businesses they are members of. People who have turned on two-step login must have used it

@@ -51,7 +51,7 @@ export default function AccountDialog({ start = "signIn", onClose }: { start?: S
 
   const title = step === "signIn" ? "Sign in" : step === "signUp" ? "Create your account" : "Reset your password";
   const subtitle =
-    step === "signUp" ? "Your products and stock sync across your devices and team" : step === "forgot" ? "We'll email you a link" : "Use your StockNest account";
+    step === "signUp" ? "Your products and stock sync across your devices and team" : step === "forgot" ? "We'll email you a link" : "Use your Stakko account";
 
   return (
     <Modal title={title} subtitle={subtitle} onClose={onClose}>

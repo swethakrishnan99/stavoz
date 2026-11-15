@@ -125,7 +125,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
       hint: "Every product with quantity, location and value",
       run: () =>
         downloadCsv(
-          "stocknest-inventory.csv",
+          "stakko-inventory.csv",
           ["SKU", "Product", "Category", "Location", "On hand", "Unit", "Reorder at", "Value"],
           products.map((p) => [p.id, p.name, p.cat, p.loc, p.qty, p.unit, p.reorder, p.value])
         ),
@@ -135,7 +135,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
       hint: "All stock in, stock out and counts",
       run: () =>
         downloadCsv(
-          "stocknest-movements.csv",
+          "stakko-movements.csv",
           ["Date", "Time", "Type", "Quantity", "Unit", "Product", "Reason", "Location", "By"],
           movements.map((m) => [m.at.slice(0, 10), clockTime(m.at), m.kind, m.kind === "out" ? -m.qty : m.qty, m.unit, m.product, m.reason, m.loc, m.who])
         ),
@@ -149,7 +149,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
 
   function exportReorder() {
     downloadCsv(
-      "stocknest-reorder.csv",
+      "stakko-reorder.csv",
       ["Product", "Location", "On hand", "Reorder at", "Suggested order"],
       reorderList.map((i) => [i.name, i.loc, i.left, i.reorder, suggestedOrder(i)])
     );

@@ -68,7 +68,7 @@ describe("account and sync", () => {
     // start a business of her own first
     await userEvent.click(screen.getByRole("button", { name: /Set up my business/ }));
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
-    await userEvent.click(screen.getByRole("button", { name: "Start using StockNest" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start using Stakko" }));
     // signed in, so it goes to the cloud straight away
     await waitFor(() => expect(screen.getByText("Synced")).toBeInTheDocument(), { timeout: 4000 });
     const backend = auth.backend as ReturnType<typeof memoryBackend>;

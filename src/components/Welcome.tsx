@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Store, Sparkles } from "lucide-react";
-import NestMark, { Wordmark } from "./NestMark";
+import LogoMark, { Wordmark } from "./Logo";
 import SetupBusiness from "./SetupBusiness";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
@@ -19,7 +19,7 @@ export default function Welcome() {
     <main className="min-h-screen bg-page flex flex-col items-center px-5 py-10">
       <div className="w-full max-w-[640px] flex flex-col gap-8">
         <div className="flex items-center gap-3">
-          <NestMark className="w-11 h-11" />
+          <LogoMark className="w-11 h-11" boxFill="#FFFFFF" boxStroke="#0F1E3D" />
           <Wordmark className="text-ink" />
         </div>
 
@@ -44,7 +44,7 @@ export default function Welcome() {
             <div>
               <h1 className="font-display text-[32px] sm:text-[40px] font-bold leading-tight">Know what's on your shelves.</h1>
               <p className="text-muted text-[17px] mt-2">
-                StockNest keeps count of your stock, warns you before you run out and makes reordering easy. Made for small and home businesses.
+                Stakko keeps count of your stock, warns you before you run out and makes reordering easy. Made for small and home businesses.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -94,7 +94,7 @@ export default function Welcome() {
                   </>
                 ) : (
                   <>
-                    Already use StockNest?{" "}
+                    Already use Stakko?{" "}
                     <button type="button" onClick={() => setSigningIn(true)} className="font-semibold text-navy-700 hover:underline cursor-pointer">
                       Sign in
                     </button>

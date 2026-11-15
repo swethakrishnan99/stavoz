@@ -1,4 +1,4 @@
-// Data saved by an older version of StockNest can lack fields added since. These fill them in
+// Data saved by an older version of Stakko can lack fields added since. These fill them in
 // when the data loads, so an update never breaks a browser that already has data.
 import { DEFAULT_BUSINESS } from "./sampleData";
 import type { Business, Product, Role, TeamMember } from "../types";
