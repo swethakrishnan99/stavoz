@@ -568,10 +568,10 @@ export default function Settings() {
   const usedPct = Math.round((products.length / PLAN.limit) * 100);
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
       <PageHeader title="Settings" subtitle="Your business, alerts, suppliers, team and data" />
 
-      <div className="max-w-[820px] flex flex-col gap-4">
+      <div className="anim-stagger max-w-[820px] flex flex-col gap-4">
         <AccountCard />
         <YouCard />
         {can("manageBusiness") && <BusinessCard />}

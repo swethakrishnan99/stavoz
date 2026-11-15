@@ -92,7 +92,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorder, onReceive, onOrderBySupplier }: DashboardProps) {
-  const { products, movements, batches, alerts, summary, reorderList, recent, categoryValues, orders, can, currentUser } = useInventory();
+  const { products, movements, batches, alerts, summary, reorderList, recent, orders, can, currentUser } = useInventory();
   const [showAlerts, setShowAlerts] = useState(false);
   const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length;
   const yesterday = daySummary(movements, addDays(todayISO(), -1));
@@ -264,20 +264,6 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
           </Panel>
         </div>
 
-        <section aria-labelledby="val-h" style={{ animationDelay: "0.75s" }} className="dash-rise dash-lift bg-card border border-card rounded-[20px] p-5">
-          <h2 id="val-h" className="text-lg font-bold mb-4">Stock value by category</h2>
-          <div className="flex flex-col gap-3.5">
-            {categoryValues.map((c) => (
-              <div key={c.name} className="grid grid-cols-[140px_minmax(0,1fr)_80px] gap-4 items-center">
-                <div className="text-sm font-medium">{c.name}</div>
-                <div className="h-3 bg-line-soft rounded-md overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
-                  <div className="h-3 bg-navy-700 rounded-md" style={{ width: `${c.pct}%` }} />
-                </div>
-                <div className="text-sm font-semibold text-right">{c.value}</div>
-              </div>
-            ))}
-          </div>
-        </section>
       </main>
       {showAlerts && (
         <Notifications

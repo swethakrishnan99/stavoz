@@ -1,5 +1,6 @@
 import { Download, FileSpreadsheet, Truck } from "lucide-react";
 import Button from "./Button";
+import CountUp from "./CountUp";
 import PageHeader from "./PageHeader";
 import StatusChip from "./StatusChip";
 import { useState } from "react";
@@ -14,9 +15,11 @@ const short = (n: number) => money(n).replace(/\.\d\d$/, ""); // whole dollars f
 
 function Stat({ label, value, note, tone = "" }: { label: string; value: string; note: string; tone?: string }) {
   return (
-    <div className="bg-card border border-card rounded-[14px] p-5">
+    <div className="dash-lift bg-card border border-card rounded-[18px] p-5">
       <div className="text-sm text-muted">{label}</div>
-      <div className={`font-display text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>{value}</div>
+      <div className={`font-display text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>
+        <CountUp value={value} />
+      </div>
       <div className="text-[13px] text-muted mt-1">{note}</div>
     </div>
   );
@@ -33,7 +36,7 @@ interface CardProps {
 
 function Card({ id, title, subtitle, action, children, className = "" }: CardProps) {
   return (
-    <section aria-labelledby={id} className={`bg-card border border-card rounded-[14px] p-5 ${className}`}>
+    <section aria-labelledby={id} className={`bg-card border border-card rounded-[20px] p-5 ${className}`}>
       <div className="flex justify-between items-start gap-3 mb-4">
         <div>
           <h2 id={id} className="text-lg font-bold">{title}</h2>
@@ -113,7 +116,7 @@ function BarList({ rows, value, empty, tone = "bg-navy-700" }: BarListProps) {
 }
 
 export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () => void }) {
-  const { movements, products, summary, reorderList, orders, can } = useInventory();
+  const { movements, products, summary, reorderList, orders, can, categoryValues } = useInventory();
   const [periodId, setPeriodId] = useState("4w");
   const period = PERIODS.find((p) => p.id === periodId) ?? PERIODS[0];
   const report = buildReport(movements, products, period, todayISO());
@@ -156,7 +159,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
   }
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
       <PageHeader title="Reports" subtitle={`${period.label} · ${range} · values at cost`}>
         <label className="flex items-center gap-2 text-sm font-semibold">
           <span className="sr-only sm:not-sr-only">Period</span>
@@ -172,7 +175,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         </label>
       </PageHeader>
 
-      <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
+      <section aria-label="Summary" className="anim-stagger grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         <Stat label="Stock value now" value={summary.stockValue} note="at cost, CAD" />
         <Stat label="Stock in" value={`+${short(report.valueIn)}`} note={`${report.unitsIn.toLocaleString()} units · deliveries and baking`} tone="text-success" />
         <Stat label="Stock out" value={`−${short(report.valueOut)}`} note={`${report.unitsOut.toLocaleString()} units · used, sold and wasted`} tone="text-danger" />
@@ -210,6 +213,20 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           </Card>
         </div>
       </div>
+
+      <Card id="val-h" title="Stock value by category" subtitle="What's on your shelves now, at cost">
+        <div className="flex flex-col gap-3.5">
+          {categoryValues.map((c) => (
+            <div key={c.name} className="grid grid-cols-[140px_minmax(0,1fr)_90px] gap-4 items-center">
+              <div className="text-sm font-medium">{c.name}</div>
+              <div className="h-3 bg-white rounded-md overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
+                <div className="h-3 bg-navy-700 rounded-md bar-grow" style={{ width: `${c.pct}%` }} />
+              </div>
+              <div className="text-sm font-semibold text-right">{c.value}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <Card
         id="reorder-h"

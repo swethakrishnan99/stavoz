@@ -164,3 +164,35 @@ body {
   .dash-shine::after { animation: none; display: none; }
   .dash-lift, .dash-lift:hover { transition: none; transform: none; }
 }
+
+/* Other pages: the page's parts rise in one after another, grids of boxes stagger, the first table rows
+   slide in, and bars grow. Plays when a page opens. */
+.page-anim > *, .anim-stagger > * { animation: dash-rise 0.55s cubic-bezier(.2, .8, .2, 1) both; }
+.page-anim > :nth-child(2), .anim-stagger > :nth-child(2) { animation-delay: 0.07s; }
+.page-anim > :nth-child(3), .anim-stagger > :nth-child(3) { animation-delay: 0.14s; }
+.page-anim > :nth-child(4), .anim-stagger > :nth-child(4) { animation-delay: 0.21s; }
+.page-anim > :nth-child(5), .anim-stagger > :nth-child(5) { animation-delay: 0.28s; }
+.page-anim > :nth-child(6), .anim-stagger > :nth-child(6) { animation-delay: 0.35s; }
+.page-anim > :nth-child(7), .anim-stagger > :nth-child(7) { animation-delay: 0.42s; }
+.page-anim > :nth-child(n + 8), .anim-stagger > :nth-child(n + 8) { animation-delay: 0.49s; }
+.page-anim tbody tr:nth-child(-n + 12) { animation: dash-slide 0.4s ease both; }
+.page-anim tbody tr:nth-child(2) { animation-delay: 0.3s; }
+.page-anim tbody tr:nth-child(3) { animation-delay: 0.34s; }
+.page-anim tbody tr:nth-child(4) { animation-delay: 0.38s; }
+.page-anim tbody tr:nth-child(5) { animation-delay: 0.42s; }
+.page-anim tbody tr:nth-child(6) { animation-delay: 0.46s; }
+.page-anim tbody tr:nth-child(7) { animation-delay: 0.5s; }
+.page-anim tbody tr:nth-child(8) { animation-delay: 0.54s; }
+.page-anim tbody tr:nth-child(9) { animation-delay: 0.58s; }
+.page-anim tbody tr:nth-child(10) { animation-delay: 0.62s; }
+.page-anim tbody tr:nth-child(11) { animation-delay: 0.66s; }
+.page-anim tbody tr:nth-child(12) { animation-delay: 0.7s; }
+.page-anim tbody tr:first-child { animation-delay: 0.26s; }
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bar-grow { transform-origin: left; animation: bar-grow 0.9s 0.4s cubic-bezier(.2, .8, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .page-anim > *, .anim-stagger > *, .page-anim tbody tr, .bar-grow { animation: none; }
+}

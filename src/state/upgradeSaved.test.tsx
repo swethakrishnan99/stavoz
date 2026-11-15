@@ -25,7 +25,7 @@ describe("data saved by an older version", () => {
     saveLikeTheOldVersion();
     renderApp(<App />, { mode: null });
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.getByText("Stock value by category")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Needs reordering" }).length).toBeGreaterThan(0);
     expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
   });
 

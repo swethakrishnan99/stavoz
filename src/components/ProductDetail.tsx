@@ -105,7 +105,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
   const undoable = history[0] && undoableMovements(movements).has(history[0].id) ? history[0].id : null;
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col gap-5 px-5 pt-4 pb-28 md:px-10 md:pt-8 md:pb-12">
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-4 pb-28 md:px-10 md:pt-8 md:pb-12">
       <button
         type="button"
         onClick={() => onNavigate("products")}
@@ -180,14 +180,14 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         </div>
       )}
 
-      <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
+      <section aria-label="Key numbers" className="anim-stagger grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
         <KeyNumber label="On hand" value={`${p.qty} ${p.unit}`} />
         <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />
         <KeyNumber label="Unit cost" value={money(p.unitCost)} />
         <KeyNumber label="Stock value" value={p.value} />
       </section>
 
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="anim-stagger flex flex-wrap items-start gap-4">
         <section
           aria-labelledby="adj-h"
           className="flex-[1_1_340px] bg-card border border-card rounded-[14px] p-5 flex flex-col gap-4"

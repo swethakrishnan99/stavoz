@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Search, Plus, Check, Upload, Download } from "lucide-react";
+import { Search, Plus, Check, Upload, Download, Pencil, Trash2 } from "lucide-react";
+import AddProduct from "./AddProduct";
 import Button from "./Button";
 import StatusChip from "./StatusChip";
 import ProductTile from "./ProductTile";
@@ -21,13 +22,21 @@ interface ProductsProps {
   onAddProduct: () => void;
   onNavigate: Navigate;
   onReceive: (productId: string) => void;
+  /** Deletes a product (the app offers Undo straight after) */
+  onDelete: (productId: string) => void;
   initialQuery?: string;
   initialLocation?: string;
   initialStatus?: string;
 }
 
-export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
-  const { products, locations, locationNames, orders, business, can } = useInventory();
+export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
+  const { products, locations, locationNames, orders, business, can, rawProduct, updateProduct } = useInventory();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+  const canEdit = can("editProducts");
+  const editingProduct = editingId ? rawProduct(editingId) : undefined;
+  const deletingProduct = deletingId ? rawProduct(deletingId) : undefined;
   const categoryChips = [ALL_CATEGORIES, ...business.categories.filter((c) => products.some((p) => p.cat === c))];
   const total = products.length;
   const [query, setQuery] = useState(initialQuery);
@@ -100,7 +109,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
   }
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[32px] font-bold leading-tight">Products</h1>
@@ -253,11 +262,16 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                 <th scope="col" className="py-3.5 px-3 font-semibold text-right">Reorder at</th>
                 <th scope="col" className="py-3.5 px-3 font-semibold">Status</th>
                 <th scope="col" className="py-3.5 px-5 font-semibold text-right">Value</th>
+                {canEdit && (
+                  <th scope="col" className="py-3.5 pr-5 font-semibold text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {pageRows.map((r) => (
-                <tr key={r.id} className={`border-t border-line-soft ${r.id === newProductId ? "bg-success-100" : ""}`}>
+                <tr key={r.id} className={`border-t border-line-soft hover:bg-card/60 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}>
                   <td className="py-3 px-5">
                     <div className="flex items-center gap-3">
                       <ProductTile initial={r.initial} tint={r.tint} photo={r.photo} />
@@ -296,11 +310,21 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                     )}
                   </td>
                   <td className="py-3 px-5 text-right">{r.value}</td>
+                  {canEdit && (
+                    <td className="py-3 pr-5 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => setEditingId(r.id)} aria-label={`Edit ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-card hover:text-ink cursor-pointer">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => setDeletingId(r.id)} aria-label={`Delete ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-danger-100 hover:text-danger cursor-pointer">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr className="border-t border-line-soft">
-                  <td colSpan={8} className="py-10 px-5 text-center text-muted">
+                  <td colSpan={canEdit ? 9 : 8} className="py-10 px-5 text-center text-muted">
                     No products match these filters.
                   </td>
                 </tr>
@@ -387,6 +411,40 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
               onClick={runExport}
             >
               {exporting ? "Preparing…" : `Export ${(!filtered || scope === "all" ? total : rows.length)} as ${EXPORT_FORMATS.find((f) => f.key === format)?.label}`}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {editingProduct && (
+        <AddProduct
+          product={editingProduct}
+          onClose={() => setEditingId(null)}
+          onDelete={(id) => {
+            setEditingId(null);
+            onDelete(id);
+          }}
+          onSave={(id, changes) => {
+            updateProduct(id, changes);
+            setEditingId(null);
+            setSaved(id);
+          }}
+        />
+      )}
+      {deletingProduct && (
+        <Modal title={`Delete ${deletingProduct.name}?`} subtitle="You can undo this straight after" onClose={() => setDeletingId(null)} maxWidth="sm:max-w-md">
+          <p className="px-5 py-5 text-[15px]">
+            It's removed from your products and lists. Its stock history stays, and you'll see an Undo button right after.
+          </p>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft">
+            <Button onClick={() => setDeletingId(null)}>Cancel</Button>
+            <Button
+              className="bg-danger! text-white! border-danger! hover:brightness-110"
+              onClick={() => {
+                setDeletingId(null);
+                onDelete(deletingProduct.id);
+              }}
+            >
+              Delete product
             </Button>
           </div>
         </Modal>

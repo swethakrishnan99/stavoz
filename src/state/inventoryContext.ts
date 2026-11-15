@@ -58,6 +58,10 @@ export interface Inventory {
   receiveOrder: (productId: string, received: { qty: number; note: string; batch?: { code: string; bestBefore: string } }) => void;
   cancelOrder: (productId: string) => void;
   addLocation: (location: { name: string; kind: string }) => void;
+  /** Renames or redescribes a location; its products, batches and history move to the new name */
+  updateLocation: (name: string, changes: { name: string; kind: string }) => void;
+  /** Removes a location; anything still there moves to `moveTo` first */
+  removeLocation: (name: string, moveTo?: string) => void;
   inviteMember: (member: TeamMember) => void;
   setMemberRole: (email: string, role: Role) => void;
   removeMember: (email: string) => void;
