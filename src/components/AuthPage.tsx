@@ -3,17 +3,19 @@ import LogoMark, { Wordmark } from "./Logo";
 import AccountForm from "./AccountForm";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
 import { useAuth } from "../state/authContext";
+import { useInventory } from "../state/inventoryContext";
 
 /** Full-page sign in, create an account and reset password (/login, /signup, /forgot-password) */
 export default function AuthPage() {
   const auth = useAuth();
+  const { mode } = useInventory();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const step = (Object.entries(AUTH_PATHS).find(([, path]) => path === pathname)?.[0] ?? "signIn") as AccountStep;
   const { title, subtitle } = STEP_TITLES[step];
 
   // No cloud in this build, or already signed in: nothing to do here
-  if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/" replace />;
+  if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/dashboard" replace />;
 
   return (
     <main className="min-h-screen bg-page flex flex-col items-center px-5 py-10">
@@ -32,10 +34,10 @@ export default function AuthPage() {
           {auth.status === "loading" ? (
             <p className="text-sm text-muted">Checking your account…</p>
           ) : (
-            <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/", { replace: true })} />
+            <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate("/dashboard", { replace: true })} />
           )}
         </section>
-        <button type="button" onClick={() => navigate("/")} className="self-start text-sm font-semibold text-navy-700 hover:underline cursor-pointer">
+        <button type="button" onClick={() => navigate(mode ? "/dashboard" : "/")} className="self-start text-sm font-semibold text-navy-700 hover:underline cursor-pointer">
           ← Continue without an account
         </button>
       </div>

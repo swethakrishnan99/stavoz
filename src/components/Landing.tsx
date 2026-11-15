@@ -34,9 +34,14 @@ const outline = "inline-flex items-center justify-center h-12 px-6 rounded-xl bo
 /** The home page a new visitor sees: what Stavoz does, then start free, the demo or sign in */
 export default function Landing() {
   const navigate = useNavigate();
-  const { loadDemo } = useInventory();
+  const { loadDemo, mode } = useInventory();
   const auth = useAuth();
   const start = () => navigate("/start");
+  // Opens the demo (or whatever is already on this device) without wiping it
+  const openDemo = () => {
+    if (mode === null) loadDemo();
+    navigate("/dashboard");
+  };
 
   return (
     <div className="min-h-screen bg-[#F6F4F1] text-ink">
@@ -58,9 +63,15 @@ export default function Landing() {
               Sign in
             </button>
           )}
-          <button type="button" onClick={start} className={`${primary} h-11 px-5`}>
-            Try it free
-          </button>
+          {mode === null ? (
+            <button type="button" onClick={start} className={`${primary} h-11 px-5`}>
+              Try it free
+            </button>
+          ) : (
+            <button type="button" onClick={() => navigate("/dashboard")} className={`${primary} h-11 px-5`}>
+              Open the app
+            </button>
+          )}
         </nav>
       </header>
 
@@ -80,7 +91,7 @@ export default function Landing() {
               <button type="button" onClick={start} className={primary}>
                 Start free
               </button>
-              <button type="button" onClick={loadDemo} className={outline}>
+              <button type="button" onClick={openDemo} className={outline}>
                 See the demo
               </button>
             </div>

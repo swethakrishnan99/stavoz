@@ -25,10 +25,10 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
     <aside className="hidden md:flex w-[220px] shrink-0 bg-navy text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
-      <div className="flex items-center gap-2.5 px-2 pb-6">
+      <button type="button" onClick={() => routerNavigate("/")} aria-label="Stavoz home page" className="flex items-center gap-2.5 px-2 pb-6 cursor-pointer text-left">
         <LogoMark className="w-11 h-11" />
         <Wordmark />
-      </div>
+      </button>
 
       <nav aria-label="Main" className="flex flex-col gap-1">
         {NAV_ITEMS.filter((t) => t.key !== "reports" || can("viewReports")).map(({ key, label, icon: Icon, also = [] }) => {

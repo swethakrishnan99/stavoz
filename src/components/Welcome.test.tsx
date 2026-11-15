@@ -41,6 +41,15 @@ describe("first run", () => {
     expect(screen.getAllByRole("heading", { name: /Dashboard|Today/ }).length).toBeGreaterThan(0);
   });
 
+  it("shows the home page at the main address even with the demo saved, and opens it without resetting", async () => {
+    renderApp(<App />, { route: "/" });
+    expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open the app" }));
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Stavoz home page" }));
+    expect(screen.getByRole("button", { name: "See the demo" })).toBeInTheDocument();
+  });
+
   it("goes back to the home page if setup is cancelled", async () => {
     renderApp(<App />, { mode: null });
     await userEvent.click(screen.getByRole("button", { name: "Try it free" }));
