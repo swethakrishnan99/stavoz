@@ -9,10 +9,10 @@ import { useSignOut } from "../lib/useSignOut";
 import Button from "./Button";
 
 /** First screen on a new device: look around a sample bakery, or set up your own business. */
-export default function Welcome() {
+export default function Welcome({ startWithSetup = false }: { startWithSetup?: boolean }) {
   const { loadDemo, startOwnBusiness, cloud } = useInventory();
   const auth = useAuth();
-  const [settingUp, setSettingUp] = useState(false);
+  const [settingUp, setSettingUp] = useState(startWithSetup);
   const navigate = useNavigate();
   const signOut = useSignOut();
   const signedIn = auth.status === "signedIn";
@@ -38,7 +38,7 @@ export default function Welcome() {
                 startOwnBusiness(b);
                 if (signedIn) cloud.uploadWhenReady(); // signed in: it goes to the cloud straight away
               }}
-              onCancel={() => setSettingUp(false)}
+              onCancel={() => (startWithSetup ? navigate("/") : setSettingUp(false))}
             />
           </section>
         ) : (

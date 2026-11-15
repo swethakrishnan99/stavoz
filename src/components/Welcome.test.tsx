@@ -6,9 +6,9 @@ import { renderApp } from "../test/render";
 describe("first run", () => {
   it("offers the demo or your own business, and sets up your own", async () => {
     renderApp(<App />, { mode: null });
-    expect(screen.getByRole("heading", { name: "Know what's on your shelves." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /Set up my business/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Start free" }));
     await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter your business name.");
 
@@ -36,9 +36,17 @@ describe("first run", () => {
 
   it("opens the demo with a banner", async () => {
     renderApp(<App />, { mode: null });
-    await userEvent.click(screen.getByRole("button", { name: /Try the demo bakery/ }));
+    await userEvent.click(screen.getByRole("button", { name: "See the demo" }));
     expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { name: /Dashboard|Today/ }).length).toBeGreaterThan(0);
+  });
+
+  it("goes back to the home page if setup is cancelled", async () => {
+    renderApp(<App />, { mode: null });
+    await userEvent.click(screen.getByRole("button", { name: "Try it free" }));
+    expect(screen.getByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cancel|Back/ }));
+    expect(screen.getByRole("heading", { name: "Everything a small business needs. Nothing it doesn't." })).toBeInTheDocument();
   });
 });
 
