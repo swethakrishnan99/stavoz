@@ -48,7 +48,7 @@ export default function AuthGate() {
             {needsCode ? "Enter your code" : "Choose a new password"}
           </h1>
           <p className="text-muted text-sm mt-1">
-            {needsCode ? `Open your authenticator app and enter the 6-digit code for Stakko (${auth.user?.email}).` : `For ${auth.user?.email}. At least 8 characters.`}
+            {needsCode ? `Open your authenticator app and enter the 6-digit code for Stavoz (${auth.user?.email}).` : `For ${auth.user?.email}. At least 8 characters.`}
           </p>
         </div>
         {needsCode ? (
@@ -81,7 +81,7 @@ export default function AuthGate() {
         <button type="button" onClick={() => auth.signOut()} className="text-sm font-semibold text-muted hover:text-ink hover:underline cursor-pointer">
           Sign out instead
         </button>
-        {needsCode && <p className="text-[13px] text-muted">Lost your phone? Contact Stakko support to reset two-step login on your account.</p>}
+        {needsCode && <p className="text-[13px] text-muted">Lost your phone? Contact Stavoz support to reset two-step login on your account.</p>}
       </form>
     </div>
   );

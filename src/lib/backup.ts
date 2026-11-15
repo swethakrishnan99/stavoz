@@ -1,8 +1,8 @@
-// A backup file holds everything Stakko saves, so data can move to another device or browser.
+// A backup file holds everything Stavoz saves, so data can move to another device or browser.
 import type { BackupData } from "../types";
 
 export function backupFileName(business: string, date: string) {
-  const slug = business.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stakko";
+  const slug = business.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stavoz";
   return `${slug}-backup-${date}.json`;
 }
 
@@ -22,12 +22,12 @@ export function parseBackup(text: string): BackupData {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("That file isn't a Stakko backup (it couldn't be read).");
+    throw new Error("That file isn't a Stavoz backup (it couldn't be read).");
   }
   const d = data as Partial<BackupData>;
   // Backups made before the rename say "StockNest"
-  if (!d || (d.app !== "Stakko" && d.app !== "StockNest")) throw new Error("That file isn't a Stakko backup.");
-  if (d.version !== 2) throw new Error("This backup is from a different version of Stakko.");
+  if (!d || (d.app !== "Stavoz" && d.app !== "Stakko" && d.app !== "StockNest")) throw new Error("That file isn't a Stavoz backup.");
+  if (d.version !== 2) throw new Error("This backup is from a different version of Stavoz.");
   const lists: (keyof BackupData)[] = ["products", "movements", "locations", "team", "suppliers", "batches"];
   for (const key of lists) {
     if (!Array.isArray(d[key])) throw new Error(`The backup is missing its ${key}.`);

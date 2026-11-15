@@ -45,7 +45,7 @@ export default function StockMovements({ onNavigate }: { onNavigate: Navigate })
 
   function exportCsv() {
     downloadCsv(
-      "stakko-movements.csv",
+      "stavoz-movements.csv",
       ["Date", "Time", "Type", "Quantity", "Unit", "Product", "Reason", "Note", "Location", "By"],
       rows.map((m) => [m.at.slice(0, 10), clockTime(m.at), KIND_LABEL[m.kind], m.kind === "out" ? -m.qty : m.qty, m.unit, m.product, m.reason, m.note, m.loc, m.who])
     );

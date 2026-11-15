@@ -9,14 +9,14 @@ describe("first run", () => {
     expect(screen.getByRole("heading", { name: "Know what's on your shelves." })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Set up my business/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Start using Stakko" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter your business name.");
 
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
     await userEvent.click(screen.getByRole("radio", { name: /Shop or boutique/ }));
     await userEvent.click(screen.getByRole("button", { name: "Remove Back room" }));
     await userEvent.type(screen.getByLabelText("Another location"), "Garage{Enter}");
-    await userEvent.click(screen.getByRole("button", { name: "Start using Stakko" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
 
     expect(screen.getByRole("heading", { name: "Welcome to Rosie's Gifts" })).toBeInTheDocument();
     expect(screen.queryByText(/demo bakery/)).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
-# Stakko
+# Stavoz
 
-Stakko is a simple inventory app for small and home businesses: track stock, scan barcodes with a phone, get
+Stavoz is a simple inventory app for small and home businesses: track stock, scan barcodes with a phone, get
 low-stock alerts and send purchase orders. It works without an account (data stays in the browser) or with one
 (cloud sync, teams and two-step login through Supabase). Try it with the demo bakery: 
 https://swethakrishnan99.github.io/stocknest/
@@ -8,7 +8,7 @@ https://swethakrishnan99.github.io/stocknest/
 Built with React, TypeScript (strict), React Router, Vite and Tailwind CSS v4, with Supabase (Postgres, row-level
 security, auth) for accounts and sync. Tested with Vitest, Testing Library and SQL tests on Postgres.
 
-Stakko was called StockNest until November 2026. The web address, the repository and the browser storage keys
+Stavoz was called StockNest, then briefly Stakko, until November 2026. The web address, the repository and the browser storage keys
 (`stocknest:v2:…`) keep the old name so links, installed apps and saved data keep working. This is a portfolio
 project and isn't affiliated with other products or companies with similar names.
 
@@ -74,7 +74,7 @@ loads (`src/lib/upgradeSaved.ts`), and any screen error shows a recovery page in
   Signed in, roles come from the cloud and each person signs in on their own device.
 
 ## Phone app and scanning
-- Stakko is an installable app (web app manifest, icons, offline service worker via `vite-plugin-pwa`).
+- Stavoz is an installable app (web app manifest, icons, offline service worker via `vite-plugin-pwa`).
 - Scan uses the camera: the browser's built-in barcode detector where there is one, otherwise ZXing
   (`src/lib/useBarcodeCamera.ts`). Add product can scan a barcode into the form. Typing a code still works.
 

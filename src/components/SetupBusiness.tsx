@@ -14,7 +14,7 @@ interface SetupBusinessProps {
 }
 
 /** The few questions needed to start a business of your own. Everything can be changed later. */
-export default function SetupBusiness({ onStart, onCancel, submitLabel = "Start using Stakko" }: SetupBusinessProps) {
+export default function SetupBusiness({ onStart, onCancel, submitLabel = "Start using Stavoz" }: SetupBusinessProps) {
   const [businessName, setBusinessName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");

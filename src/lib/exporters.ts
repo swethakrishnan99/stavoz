@@ -76,7 +76,7 @@ export async function exportTable(format: ExportFormat, fileName: string, table:
         const page = doc.getNumberOfPages();
         doc.setFontSize(8);
         doc.setTextColor(91, 100, 120);
-        doc.text(`Stakko · page ${page}`, doc.internal.pageSize.getWidth() - 40, doc.internal.pageSize.getHeight() - 20, { align: "right" });
+        doc.text(`Stavoz · page ${page}`, doc.internal.pageSize.getWidth() - 40, doc.internal.pageSize.getHeight() - 20, { align: "right" });
       },
     });
     doc.save(`${fileName}.pdf`);

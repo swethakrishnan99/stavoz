@@ -21,7 +21,7 @@ const isStandalone = () =>
 const isIos = () => typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
 
 /**
- * How Stakko can be installed here:
+ * How Stavoz can be installed here:
  * "installed" (already running as an app), "prompt" (we can show the browser's install dialog),
  * "ios" (Safari: Share → Add to Home Screen) or "menu" (use the browser's menu).
  */
