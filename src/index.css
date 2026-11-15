@@ -196,3 +196,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .page-anim > *, .anim-stagger > *, .page-anim tbody tr, .bar-grow { animation: none; }
 }
+
+/* Report chart bars grow up from the bottom */
+@keyframes bar-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.bar-rise { transform-origin: bottom; animation: bar-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .bar-rise { animation: none; } }

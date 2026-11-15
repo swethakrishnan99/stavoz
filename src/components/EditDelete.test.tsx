@@ -105,3 +105,15 @@ describe("stock movements: pages and dates", () => {
     expect(screen.getByLabelText("to")).toBeInTheDocument();
   });
 });
+
+describe("reports layout", () => {
+  it("warns about out-of-stock items and switches Top items between used and wasted", async () => {
+    renderApp(<App />, { route: "/reports" });
+    expect(screen.getByText(/items? (is|are) out of stock\./)).toBeInTheDocument();
+    const top = screen.getByRole("region", { name: "Top items" });
+    expect(within(top).getByText("Used in production or sold, by value")).toBeInTheDocument();
+    await userEvent.click(within(top).getByRole("button", { name: "Wasted" }));
+    expect(within(top).getByText("Damaged or expired, by value")).toBeInTheDocument();
+    expect(within(top).getByRole("button", { name: "Wasted" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
