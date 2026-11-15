@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import usePersistentState from "./usePersistentState";
 import type { SyncedPrints, SyncedState } from "../lib/cloud/records";
+import { changesToPush } from "../lib/cloud/records";
 import { syncRound } from "../lib/cloud/syncRound";
 import type { CloudBusiness, CloudInvite, CloudMember } from "../lib/cloud/backend";
 import type { Auth } from "./authContext";
@@ -31,6 +32,10 @@ export interface CloudSync {
   /** Uploads as soon as the person's own business is set up (used right after setting one up while signed in) */
   uploadWhenReady: () => void;
   joinBusiness: (businessId: string) => void;
+  /** Signed in and the person's business is on its way: show a loading screen, not the demo */
+  loading: boolean;
+  /** The business being loaded, when known */
+  loadingName: string | null;
   disconnect: () => void;
   refreshTeam: () => Promise<void>;
   invite: (invite: CloudInvite) => Promise<void>;
@@ -50,11 +55,12 @@ interface Options {
   businessName: string;
   canUpload: boolean; // only a business of the person's own (not the demo) can be uploaded
   autoOpen: boolean; // this device only has the demo (or nothing yet), so a cloud business can replace it without asking
+  fresh: boolean; // nothing on this device yet (just signed in): wait for the business list on a loading screen
   onLinked: () => void;
 }
 
 /** Keeps this device's data and the cloud in step while someone is signed in. */
-export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, onLinked }: Options): CloudSync {
+export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, fresh, onLinked }: Options): CloudSync {
   const { backend, user, status: authStatus } = auth;
   const [link, setLink] = usePersistentState<CloudLink | null>("cloud", null);
   const [status, setStatus] = useState<SyncStatus>("off");
@@ -144,16 +150,25 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
     };
   }, [ready, backend, auth.enabled, user?.id]);
 
-  // Linked: sync now, then every 30 seconds, when the connection comes back and when the app is reopened
+  // The latest sync functions, so the timers below aren't restarted (and don't sync again) on every render
+  const syncRef = useRef(syncNow);
+  const teamRef = useRef(refreshTeam);
+  useEffect(() => {
+    syncRef.current = syncNow;
+    teamRef.current = refreshTeam;
+  });
+
+  // Linked: sync now, then every 30 seconds while the app is on screen, when the connection comes back
+  // and when the app is reopened
   useEffect(() => {
     if (!active) return;
     const first = setTimeout(() => {
-      void syncNow();
-      void refreshTeam();
+      void syncRef.current();
+      void teamRef.current();
     }, 0);
-    const timer = setInterval(() => void syncNow(), POLL_MS);
-    const onBack = () => void syncNow();
-    const onVisible = () => document.visibilityState === "visible" && void syncNow();
+    const timer = setInterval(() => document.visibilityState !== "hidden" && void syncRef.current(), POLL_MS);
+    const onBack = () => void syncRef.current();
+    const onVisible = () => document.visibilityState === "visible" && void syncRef.current();
     window.addEventListener("online", onBack);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -162,14 +177,16 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       window.removeEventListener("online", onBack);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [active, link?.businessId, syncNow, refreshTeam]);
+  }, [active, link?.businessId]);
 
-  // A change on this device: send it shortly after (several quick changes go together)
+  // A change on this device: send it shortly after (several quick changes go together). Data that just
+  // arrived from the cloud also changes the snapshot, but there's nothing to send then, so no request.
   useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => void syncNow(), DEBOUNCE_MS);
+    const l = linkRef.current;
+    if (!active || !l || l.replaceLocal || !changesToPush(snapshot, l.synced).length) return;
+    const timer = setTimeout(() => void syncRef.current(), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [snapshot, active, syncNow]);
+  }, [snapshot, active]);
 
   const [uploadPending, setUploadPending] = useState(false);
   const uploadThisDevice = useCallback(async () => {
@@ -212,6 +229,14 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
     return () => clearTimeout(t);
   }, [onlyBusiness, joinBusiness]);
 
+  // Signed in and the person's business is on its way (being chosen or downloaded): the app shows a
+  // loading screen instead of the demo or what was on the device before
+  const joining = active && !!link?.replaceLocal;
+  const waitingForList = ready && !link && fresh && businesses === null && !error;
+  const loading = joining || waitingForList || !!onlyBusiness;
+  const loadingId = link?.businessId ?? onlyBusiness;
+  const loadingName = (loading && businesses?.find((b) => b.id === loadingId)?.name) || null;
+
   const disconnect = useCallback(() => {
     linkRef.current = null;
     setLink(null);
@@ -243,6 +268,8 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       uploadThisDevice,
       uploadWhenReady: () => setUploadPending(true),
       joinBusiness,
+      loading,
+      loadingName,
       disconnect,
       refreshTeam,
       invite: teamAction((b, i: CloudInvite) => backend!.invite(b, i)),
@@ -250,6 +277,6 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       setRole: teamAction((b, userId: string, role: Role) => backend!.setRole(b, userId, role)),
       removeMember: teamAction((b, userId: string) => backend!.removeMember(b, userId)),
     }),
-    [active, status, ready, auth.enabled, lastSyncedAt, error, businesses, members, invites, syncNow, uploadThisDevice, joinBusiness, disconnect, refreshTeam, teamAction, backend]
+    [active, status, ready, auth.enabled, lastSyncedAt, error, businesses, members, invites, syncNow, uploadThisDevice, joinBusiness, loading, loadingName, disconnect, refreshTeam, teamAction, backend]
   );
 }

@@ -1,0 +1,73 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, act } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import App from "../App";
+import InventoryProvider from "./InventoryProvider";
+import { AuthContext, type Auth } from "./authContext";
+import { memoryBackend } from "../lib/cloud/memoryBackend";
+
+async function signedInWithBusiness() {
+  const backend = memoryBackend({ id: "u1", name: "Swetha", email: "s@example.com" });
+  const id = await backend.createBusiness("Green Water", "Swetha");
+  await backend.push(id, [
+    { collection: "settings", id: "business", data: { name: "Green Water", currency: "CAD · Canadian dollar", timeZone: "", defaultReorder: "5", type: "retail", categories: ["Fish"], customFields: [] } },
+    { collection: "products", id: "FIS-0001", data: { id: "FIS-0001", name: "Neon tetra", initial: "N", tint: "#fff", cat: "Fish", loc: "Tank 1", qty: 30, unit: "fish", reorder: 10, unitCost: 1 } },
+  ]);
+  const f = vi.fn(async () => {});
+  const auth = {
+    enabled: true,
+    status: "signedIn",
+    user: { id: "u1", name: "Swetha", email: "s@example.com" },
+    backend,
+    hasTwoStep: false,
+    signUp: f, signIn: f, signOut: f, sendPasswordReset: f, setNewPassword: f, verifyCode: f, startTwoStep: f, finishTwoStep: f, turnOffTwoStep: f,
+  } as unknown as Auth;
+  return { backend, auth };
+}
+
+function renderApp(auth: Auth) {
+  render(
+    <MemoryRouter initialEntries={["/dashboard"]}>
+      <AuthContext.Provider value={auth}>
+        <InventoryProvider>
+          <App />
+        </InventoryProvider>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  );
+}
+
+describe("opening a business from the cloud", () => {
+  it("shows the logo loading screen, never the demo, until the business has downloaded", async () => {
+    const { backend, auth } = await signedInWithBusiness();
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const pull = backend.pull.bind(backend);
+    vi.spyOn(backend, "pull").mockImplementation(async (...args) => {
+      await gate;
+      return pull(...args);
+    });
+    renderApp(auth);
+
+    expect(await screen.findByText("Loading Green Water…")).toBeInTheDocument();
+    expect(screen.queryByText(/demo bakery/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Maple Street Bakery")).not.toBeInTheDocument();
+
+    await act(async () => release());
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getAllByText("Green Water").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Maple Street Bakery")).not.toBeInTheDocument();
+  });
+
+  it("doesn't keep calling the server while nothing changes", async () => {
+    const { backend, auth } = await signedInWithBusiness();
+    renderApp(auth);
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    await act(async () => new Promise((r) => setTimeout(r, 2500))); // let the first rounds settle
+    const pull = vi.spyOn(backend, "pull");
+    const members = vi.spyOn(backend, "members");
+    await act(async () => new Promise((r) => setTimeout(r, 4000)));
+    expect(pull).not.toHaveBeenCalled(); // next check is 30 seconds after the last
+    expect(members).not.toHaveBeenCalled();
+  }, 15000);
+});

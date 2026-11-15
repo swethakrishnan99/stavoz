@@ -179,7 +179,7 @@ describe("account and sync", () => {
     const auth = fakeAuth();
     renderWith(auth, "/settings", null);
     // start a business of her own first
-    await userEvent.click(screen.getByRole("button", { name: /Set up my business/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Set up my business/ }));
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
     await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
     // signed in, so it goes to the cloud straight away
@@ -237,8 +237,10 @@ describe("account and sync", () => {
     ]);
     localStorage.setItem("sb-test-auth-token", "session");
     renderSigningOut("/settings", "demo", base);
-    const account = await screen.findByRole("region", { name: "Account and sync" });
-    expect(await within(account).findByText(/Green Water Aquatics stays safe in the cloud/, {}, { timeout: 4000 })).toBeInTheDocument();
+    // the demo is replaced: a loading screen, then the business
+    expect(await screen.findByText("Loading Green Water Aquatics…")).toBeInTheDocument();
+    expect(await screen.findByText(/Green Water Aquatics stays safe in the cloud/, {}, { timeout: 4000 })).toBeInTheDocument();
+    const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
     expect(Object.keys(localStorage).filter((k) => k.startsWith("stocknest:") || k.startsWith("sb-"))).toEqual([]);

@@ -62,3 +62,33 @@ body {
     margin: 0.4in;
   }
 }
+
+/* Loading screen: the logo builds itself, box by box, then the tick pops in */
+@keyframes logo-load-box {
+  0% { transform: translateY(-26px); opacity: 0; }
+  14% { transform: translateY(2px); opacity: 1; }
+  20%, 78% { transform: translateY(0); opacity: 1; }
+  90%, 100% { transform: translateY(0); opacity: 0; }
+}
+@keyframes logo-load-tick {
+  0%, 28% { transform: scale(0); }
+  38% { transform: scale(1.25); }
+  44%, 78% { transform: scale(1); }
+  90%, 100% { transform: scale(0); }
+}
+@keyframes logo-load-bar {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(320%); }
+}
+@keyframes logo-load-glow {
+  0%, 100% { opacity: 0.6; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+.logo-load-box { animation: logo-load-box 2.4s cubic-bezier(.3, .7, .3, 1) infinite both; }
+.logo-load-tick { animation: logo-load-tick 2.4s ease-out infinite both; }
+.logo-load-bar { animation: logo-load-bar 1.3s ease-in-out infinite; }
+.logo-load-glow { animation: logo-load-glow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .logo-load-box, .logo-load-tick, .logo-load-glow { animation: none; }
+  .logo-load-bar { animation-duration: 3s; }
+}
