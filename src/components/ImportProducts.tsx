@@ -63,7 +63,7 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
         </p>
         <button
           type="button"
-          onClick={() => downloadCsv("stakko-import-template.csv", productHeader(business.customFields), TEMPLATE_ROWS.map((r) => [...r, ...business.customFields.map(() => "")]))}
+          onClick={() => downloadCsv("stavoz-import-template.csv", productHeader(business.customFields), TEMPLATE_ROWS.map((r) => [...r, ...business.customFields.map(() => "")]))}
           className="self-start text-sm font-semibold text-accent hover:text-accent-800 cursor-pointer min-h-11"
         >
           Download a template

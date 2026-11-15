@@ -44,7 +44,7 @@ export default function Welcome() {
             <div>
               <h1 className="font-display text-[32px] sm:text-[40px] font-bold leading-tight">Know what's on your shelves.</h1>
               <p className="text-muted text-[17px] mt-2">
-                Stakko keeps count of your stock, warns you before you run out and makes reordering easy. Made for small and home businesses.
+                Stavoz keeps count of your stock, warns you before you run out and makes reordering easy. Made for small and home businesses.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -94,7 +94,7 @@ export default function Welcome() {
                   </>
                 ) : (
                   <>
-                    Already use Stakko?{" "}
+                    Already use Stavoz?{" "}
                     <button type="button" onClick={() => setSigningIn(true)} className="font-semibold text-navy-700 hover:underline cursor-pointer">
                       Sign in
                     </button>

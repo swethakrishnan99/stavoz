@@ -82,7 +82,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
 
   const exportHistory = () => {
     downloadCsv(
-      `stakko-${p.id}-history.csv`,
+      `stavoz-${p.id}-history.csv`,
       ["Date", "Time", "Type", "Quantity", "Unit", "Reason", "Note", "Location", "By"],
       history.map((h) => [h.at.slice(0, 10), clockTime(h.at), { in: "Stock in", out: "Stock out", count: "Count" }[h.kind], h.kind === "out" ? -h.qty : h.qty, h.unit, h.reason, h.note, h.loc, h.who])
     );

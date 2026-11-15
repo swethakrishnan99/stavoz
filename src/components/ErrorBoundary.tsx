@@ -14,7 +14,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("Stakko hit a problem", error, info.componentStack);
+    console.error("Stavoz hit a problem", error, info.componentStack);
   }
 
   saveBackup = () => {
@@ -30,13 +30,13 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "stakko-saved-data.json";
+    a.download = "stavoz-saved-data.json";
     a.click();
     URL.revokeObjectURL(url);
   };
 
   startAgain = () => {
-    if (!window.confirm("This removes everything Stakko saved in this browser. Save a copy first if you need it. Continue?")) return;
+    if (!window.confirm("This removes everything Stavoz saved in this browser. Save a copy first if you need it. Continue?")) return;
     Object.keys(localStorage)
       .filter((k) => k.startsWith(PREFIX))
       .forEach((k) => localStorage.removeItem(k));
@@ -51,7 +51,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
         <div role="alert" className="max-w-[480px] bg-white border border-line rounded-2xl p-6 flex flex-col gap-4">
           <h1 className="font-display text-2xl font-bold">Something went wrong</h1>
           <p className="text-muted">
-            Stakko couldn't show this screen. Your data is still saved in this browser. Try reloading first. If it keeps happening, save a copy of your
+            Stavoz couldn't show this screen. Your data is still saved in this browser. Try reloading first. If it keeps happening, save a copy of your
             data, then start again.
           </p>
           <div className="flex flex-wrap gap-2">

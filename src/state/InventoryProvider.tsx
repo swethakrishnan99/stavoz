@@ -445,7 +445,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
 
   const exportBackup = useCallback(
     (): BackupData => ({
-      app: "Stakko",
+      app: "Stavoz",
       version: 2,
       savedAt: nowStamp(),
       mode,

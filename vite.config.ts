@@ -8,13 +8,13 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // Makes Stakko installable on phones and computers, and lets it open without internet
+    // Makes Stavoz installable on phones and computers, and lets it open without internet
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Stakko',
-        short_name: 'Stakko',
+        name: 'Stavoz',
+        short_name: 'Stavoz',
         description: 'Simple inventory for small and home businesses',
         theme_color: '#0F1E3D',
         background_color: '#F5F6FA',
