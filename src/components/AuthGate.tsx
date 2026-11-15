@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import Button from "./Button";
 import { useAuth } from "../state/authContext";
+import { useSignOut } from "../lib/useSignOut";
 
 const inputClass = "h-12 w-full px-3 rounded-[10px] border border-input bg-white text-center font-mono text-2xl tracking-[0.4em] text-ink outline-none focus:border-ink";
 
@@ -11,6 +12,7 @@ const inputClass = "h-12 w-full px-3 rounded-[10px] border border-input bg-white
  */
 export default function AuthGate() {
   const auth = useAuth();
+  const signOut = useSignOut();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,7 +80,7 @@ export default function AuthGate() {
         <Button type="submit" variant="primary" disabled={busy}>
           {busy ? "Checking…" : needsCode ? "Continue" : "Save password"}
         </Button>
-        <button type="button" onClick={() => auth.signOut()} className="text-sm font-semibold text-muted hover:text-ink hover:underline cursor-pointer">
+        <button type="button" onClick={() => void signOut()} className="text-sm font-semibold text-muted hover:text-ink hover:underline cursor-pointer">
           Sign out instead
         </button>
         {needsCode && <p className="text-[13px] text-muted">Lost your phone? Contact Stavoz support to reset two-step login on your account.</p>}

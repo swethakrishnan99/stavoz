@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Cloud, CloudOff, RefreshCw, ShieldCheck } from "lucide-react";
 import Button from "./Button";
 import Modal from "./Modal";
-import AccountDialog from "./AccountDialog";
+import { useNavigate } from "react-router";
+import { useSignOut } from "../lib/useSignOut";
 import { useAuth, type TotpEnrollment } from "../state/authContext";
 import { useInventory } from "../state/inventoryContext";
 import { syncLabel } from "../lib/cloud/syncLabel";
@@ -98,7 +99,9 @@ function TwoStepSetup({ onClose }: { onClose: () => void }) {
 export default function AccountCard() {
   const auth = useAuth();
   const { cloud, mode, business, can } = useInventory();
-  const [dialog, setDialog] = useState<"signIn" | "signUp" | "twoStep" | null>(null);
+  const [dialog, setDialog] = useState<"twoStep" | null>(null);
+  const navigate = useNavigate();
+  const signOut = useSignOut();
   const [confirmJoin, setConfirmJoin] = useState<{ id: string; name: string } | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,10 +139,10 @@ export default function AccountCard() {
             device breaks. Until then, everything stays on this device.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => setDialog("signUp")}>
+            <Button variant="primary" onClick={() => navigate("/signup")}>
               Create an account
             </Button>
-            <Button onClick={() => setDialog("signIn")}>Sign in</Button>
+            <Button onClick={() => navigate("/login")}>Sign in</Button>
           </div>
         </div>
       )}
@@ -227,10 +230,7 @@ export default function AccountCard() {
           <div className="pt-3 border-t border-line-soft">
             <Button
               variant="outline"
-              onClick={async () => {
-                cloud.disconnect();
-                await auth.signOut();
-              }}
+              onClick={() => void signOut()}
             >
               Sign out
             </Button>
@@ -260,7 +260,6 @@ export default function AccountCard() {
           </div>
         </Modal>
       )}
-      {(dialog === "signIn" || dialog === "signUp") && <AccountDialog start={dialog} onClose={() => setDialog(null)} />}
       {dialog === "twoStep" && <TwoStepSetup onClose={() => setDialog(null)} />}
     </section>
   );

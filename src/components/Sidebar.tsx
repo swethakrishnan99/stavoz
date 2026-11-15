@@ -1,9 +1,12 @@
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut } from "lucide-react";
+import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
 import LogoMark, { Wordmark } from "./Logo";
 import { PLAN } from "../lib/sampleData";
+import { useAuth } from "../state/authContext";
+import { useSignOut } from "../lib/useSignOut";
 
 const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -16,6 +19,10 @@ const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[]
 
 export default function Sidebar({ active, onNavigate, businessName }: { active: Screen; onNavigate: Navigate; businessName: string }) {
   const { can, currentUser, products, cloud } = useInventory();
+  const auth = useAuth();
+  const signOut = useSignOut();
+  const routerNavigate = useNavigate();
+  const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
     <aside className="hidden md:flex w-[220px] shrink-0 bg-navy text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
       <div className="flex items-center gap-2.5 px-2 pb-6">
@@ -58,6 +65,18 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
             <span className={`w-2 h-2 rounded-full ${cloud.status === "synced" ? "bg-[#6FD3A0]" : cloud.status === "syncing" ? "bg-coral-light" : "bg-warning"}`} aria-hidden="true" />
             {cloud.status === "synced" ? "Synced" : cloud.status === "syncing" ? "Syncing…" : cloud.status === "offline" ? "Offline · will sync" : "Not synced"}
           </div>
+        )}
+        {auth.status === "signedIn" && (
+          <button type="button" onClick={() => void signOut()} className={accountButton}>
+            <LogOut className="w-[18px] h-[18px]" aria-hidden="true" />
+            Sign out
+          </button>
+        )}
+        {auth.status === "signedOut" && (
+          <button type="button" onClick={() => routerNavigate("/login")} className={accountButton}>
+            <LogIn className="w-[18px] h-[18px]" aria-hidden="true" />
+            Sign in
+          </button>
         )}
       </div>
     </aside>
