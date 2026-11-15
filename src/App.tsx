@@ -25,6 +25,7 @@ import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
 import { isAuthPath } from "./lib/authPaths";
+import { forgetSetupNext, setupNextPending } from "./lib/setupNext";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
 import { ALL_LOCATIONS, DEFAULT_SCAN_ID } from "./lib/sampleData";
@@ -97,6 +98,10 @@ export default function App() {
   const location = useLocation();
   const auth = useAuth();
   const routerNavigate = useNavigate();
+  // A business of their own is open (set up, or opened from the cloud): no setup left to carry on to
+  useEffect(() => {
+    if (mode === "own") forgetSetupNext();
+  }, [mode]);
   const [adding, setAdding] = useState(false); // Add product pop-up
   const [newProductId, setNewProductId] = useState<string | null>(null); // highlighted in Products after adding
   const [reordering, setReordering] = useState<ReorderItem | null>(null); // item shown in the Reorder pop-up
@@ -163,6 +168,9 @@ export default function App() {
     });
   }
 
+  // Signed up from "Set up my business" (maybe confirming the email in another tab): carry on to setup
+  if (auth.status === "signedIn" && mode === null && setupNextPending() && !cloud.loading && location.pathname !== "/start" && !isAuthPath(location.pathname))
+    return <Navigate to="/start" replace />;
   // Signed in and the business is on its way: the logo, not the demo or old data
   if (cloud.loading && !isAuthPath(location.pathname) && location.pathname !== "/start")
     return (
@@ -183,7 +191,7 @@ export default function App() {
   if (location.pathname === "/start" && mode !== "own")
     return (
       <>
-        <Welcome startWithSetup />
+        <Welcome key="setup" startWithSetup />
         <AuthGate />
       </>
     );

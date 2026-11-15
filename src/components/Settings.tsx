@@ -3,9 +3,8 @@ import { Check, Download, Pencil, Plus, Smartphone, Trash2, Upload, UserPlus, X 
 import Button from "./Button";
 import PageHeader from "./PageHeader";
 import Toggle from "./Toggle";
-import Modal from "./Modal";
 import InviteMember from "./InviteMember";
-import SetupBusiness from "./SetupBusiness";
+import { useStartSetup } from "../lib/useStartSetup";
 import { PLAN } from "../lib/sampleData";
 import { todayISO } from "../lib/dates";
 import { backupFileName, downloadBackup, parseBackup } from "../lib/backup";
@@ -464,13 +463,13 @@ function TeamCard() {
 }
 
 function DataCard() {
-  const { mode, business, exportBackup, restoreBackup, startOver, startOwnBusiness, cloud } = useInventory();
+  const { mode, business, exportBackup, restoreBackup, startOver, cloud } = useInventory();
+  const startSetup = useStartSetup();
   const auth = useAuth();
   const [pending, setPending] = useState<BackupData | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [confirmStartOver, setConfirmStartOver] = useState(false);
-  const [settingUp, setSettingUp] = useState(false);
 
   async function chooseFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -537,7 +536,7 @@ function DataCard() {
               : "Start over to go back to the welcome screen. Download a backup first if you might want this data again."}
         </p>
         {mode === "demo" ? (
-          <Button variant="primary" onClick={() => setSettingUp(true)}>
+          <Button variant="primary" onClick={startSetup}>
             Set up my business
           </Button>
         ) : confirmStartOver ? (
@@ -560,20 +559,6 @@ function DataCard() {
           </Button>
         )}
       </div>
-      {settingUp && (
-        <Modal title="Set up your business" subtitle="This replaces the demo data on this device" onClose={() => setSettingUp(false)}>
-          <div className="overflow-y-auto px-5 py-5">
-            <SetupBusiness
-              onCancel={() => setSettingUp(false)}
-              onStart={(b) => {
-                startOwnBusiness(b);
-                if (cloud.status !== "off" && cloud.status !== "signedOut") cloud.uploadWhenReady();
-                setSettingUp(false);
-              }}
-            />
-          </div>
-        </Modal>
-      )}
     </Card>
   );
 }

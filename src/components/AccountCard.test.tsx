@@ -127,6 +127,33 @@ describe("account and sync", () => {
     expect(screen.getByText("You're looking at a demo bakery with sample data.")).toBeInTheDocument();
   });
 
+  it("asks a signed-out person to create an account before setting up, then opens setup", async () => {
+    const auth = fakeAuth({ status: "signedOut", user: null, signUp: vi.fn(async () => ({ needsConfirmation: false })) });
+    renderWith(auth, "/dashboard", "demo");
+    await userEvent.click(screen.getByRole("button", { name: "Set up my business" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    expect(screen.getByText(/Create a free account to set up your business/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Email"), "rosie@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "long enough");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
+    expect(localStorage.getItem("stocknest:v2:setupNext")).toBeNull();
+  });
+
+  it("can set up without an account from the sign-up page", async () => {
+    renderWith(fakeAuth({ status: "signedOut", user: null }), "/", null);
+    await userEvent.click(screen.getByRole("button", { name: "Start free" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Set up without an account" }));
+    expect(screen.getByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
+  });
+
+  it("goes straight to setup when already signed in", async () => {
+    renderWith(fakeAuth(), "/dashboard", "demo");
+    await userEvent.click(await screen.findByRole("button", { name: "Set up my business" }));
+    expect(screen.getByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
+  });
+
   it("goes back to the home page from the sign-in and sign-up pages", async () => {
     renderWith(fakeAuth({ status: "signedOut", user: null }), "/signup");
     await userEvent.click(screen.getByRole("button", { name: "Back to home" }));

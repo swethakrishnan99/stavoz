@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import LogoMark from "./Logo";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
+import { useStartSetup } from "../lib/useStartSetup";
 
 const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: ScanBarcode, title: "Scan with your phone", text: "Use your camera as a barcode scanner. No extra hardware." },
@@ -36,7 +37,7 @@ export default function Landing() {
   const navigate = useNavigate();
   const { loadDemo, mode } = useInventory();
   const auth = useAuth();
-  const start = () => navigate("/start");
+  const start = useStartSetup();
   // Opens the demo (or whatever is already on this device) without wiping it
   const openDemo = () => {
     if (mode === null) loadDemo();
