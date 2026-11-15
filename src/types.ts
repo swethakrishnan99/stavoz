@@ -88,7 +88,11 @@ export interface Business {
   type: string; // template id, e.g. "bakery" or "retail"
   categories: string[];
   customFields: CustomField[];
+  /** How often each device checks the cloud for the team's changes, in seconds (missing: 5 minutes) */
+  syncEvery?: SyncEvery;
 }
+
+export type SyncEvery = 30 | 60 | 300;
 
 export type CustomFieldType = "text" | "number" | "date" | "choice";
 

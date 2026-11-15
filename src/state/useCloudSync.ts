@@ -44,7 +44,6 @@ export interface CloudSync {
   removeMember: (userId: string) => Promise<void>;
 }
 
-const POLL_MS = 30_000;
 const DEBOUNCE_MS = 1_500;
 
 interface Options {
@@ -56,11 +55,12 @@ interface Options {
   canUpload: boolean; // only a business of the person's own (not the demo) can be uploaded
   autoOpen: boolean; // this device only has the demo (or nothing yet), so a cloud business can replace it without asking
   fresh: boolean; // nothing on this device yet (just signed in): wait for the business list on a loading screen
+  pollSeconds: number; // how often to check for the team's changes (the business's setting)
   onLinked: () => void;
 }
 
 /** Keeps this device's data and the cloud in step while someone is signed in. */
-export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, fresh, onLinked }: Options): CloudSync {
+export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, fresh, pollSeconds, onLinked }: Options): CloudSync {
   const { backend, user, status: authStatus } = auth;
   const [link, setLink] = usePersistentState<CloudLink | null>("cloud", null);
   const [status, setStatus] = useState<SyncStatus>("off");
@@ -158,15 +158,15 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
     teamRef.current = refreshTeam;
   });
 
-  // Linked: sync now, then every 30 seconds while the app is on screen, when the connection comes back
-  // and when the app is reopened
+  // Linked: sync now, then on the business's schedule (30 seconds to 5 minutes) while the app is on
+  // screen, when the connection comes back and when the app is reopened
   useEffect(() => {
     if (!active) return;
     const first = setTimeout(() => {
       void syncRef.current();
       void teamRef.current();
     }, 0);
-    const timer = setInterval(() => document.visibilityState !== "hidden" && void syncRef.current(), POLL_MS);
+    const timer = setInterval(() => document.visibilityState !== "hidden" && void syncRef.current(), pollSeconds * 1000);
     const onBack = () => void syncRef.current();
     const onVisible = () => document.visibilityState === "visible" && void syncRef.current();
     window.addEventListener("online", onBack);
@@ -177,7 +177,7 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       window.removeEventListener("online", onBack);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [active, link?.businessId]);
+  }, [active, link?.businessId, pollSeconds]);
 
   // A change on this device: send it shortly after (several quick changes go together). Data that just
   // arrived from the cloud also changes the snapshot, but there's nothing to send then, so no request.
