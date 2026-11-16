@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { isDemoSite, isMainSite } from "../lib/site";
+import { planBatch, round3 } from "../lib/recipes";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
@@ -165,6 +166,33 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       }
     },
     [rawProducts, setProducts, setMovements, setLocationInfo, makeMovement, alerts.lowStock]
+  );
+
+  /**
+   * Makes batches from a product's recipe: each ingredient goes out as "Used in production" and the
+   * product comes in as "Made in-house", all at once.
+   */
+  const makeBatches = useCallback(
+    (productId: string, batches: number) => {
+      const made = rawProducts.find((p) => p.id === productId);
+      if (!made?.recipe || !(batches > 0)) return;
+      const plan = planBatch(made.recipe, rawProducts, batches);
+      const note = `Made ${plan.makes} ${made.unit} of ${made.name}`;
+      const after = new Map<string, number>();
+      const made_ = makeMovement(made, { kind: "in", qty: plan.makes, reason: "Made in-house", note: batches === 1 ? "1 batch" : `${batches} batches`, before: made.qty });
+      const used = plan.lines.map((l) => {
+        const p = rawProducts.find((x) => x.id === l.productId)!;
+        after.set(p.id, round3(Math.max(0, p.qty - l.needed)));
+        if (alerts.lowStock && crossedReorder(p.qty, after.get(p.id)!, p.reorder)) {
+          notifyDevice(after.get(p.id) === 0 ? `${p.name} is out of stock` : `${p.name} is running low`, `${after.get(p.id)} ${p.unit} left · reorder at ${p.reorder}`);
+        }
+        return makeMovement(p, { kind: "out", qty: l.needed, reason: "Used in production", note, before: p.qty });
+      });
+      after.set(made.id, round3(made.qty + plan.makes));
+      setProducts((list) => list.map((p) => (after.has(p.id) ? { ...p, qty: after.get(p.id)! } : p)));
+      setMovements((list) => [made_, ...used, ...list]);
+    },
+    [rawProducts, setProducts, setMovements, makeMovement, alerts.lowStock]
   );
 
   /**
@@ -529,6 +557,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       transferStock,
       addProduct,
       updateProduct,
+      makeBatches,
       importProducts,
       deleteProduct,
       restoreProduct,
@@ -557,7 +586,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;
