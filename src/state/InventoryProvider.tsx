@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { isDemoSite, isMainSite } from "../lib/site";
 import { planBatch, round3 } from "../lib/recipes";
 import { planVariants } from "../lib/variants";
+import { bundleAvailable, bundleCost } from "../lib/bundles";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
@@ -73,7 +74,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const [alerts, setAlerts] = usePersistentState<Alerts>("alerts", DEFAULT_ALERTS);
   const [nextPo, setNextPo] = usePersistentState<number>("nextPo", FIRST_PO_NUMBER); // PO numbers never repeat
 
-  const products = useMemo(() => rawProducts.map(withDerived), [rawProducts]);
+  const products = useMemo(
+    () => rawProducts.map((p) => withDerived(p.bundle ? { ...p, qty: bundleAvailable(p.bundle, rawProducts), unitCost: bundleCost(p.bundle, rawProducts) } : p)),
+    [rawProducts]
+  );
   // Saved data from older versions may be missing newer fields
   const business = useMemo(() => upgradeBusiness(savedBusiness, rawProducts), [savedBusiness, rawProducts]);
 
@@ -156,6 +160,21 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     (productId: string, { mode: kind, qty, reason, note }: MovementInput) => {
       const product = rawProducts.find((p) => p.id === productId);
       if (!product) return;
+      if (product.bundle) {
+        // Selling a bundle takes each of its items out; a bundle has no stock of its own to add or count
+        if (kind !== "out") return;
+        const after = new Map<string, number>();
+        const moves = product.bundle.flatMap((l) => {
+          const item = rawProducts.find((p) => p.id === l.productId);
+          if (!item) return [];
+          const used = round3(l.qty * qty);
+          after.set(item.id, round3(Math.max(0, item.qty - used)));
+          return [makeMovement(item, { kind: "out", qty: used, reason, note: [`${qty} × ${product.name}`, note].filter(Boolean).join(" · "), before: item.qty })];
+        });
+        setProducts((list) => list.map((p) => (after.has(p.id) ? { ...p, qty: after.get(p.id)! } : p)));
+        setMovements((list) => [...moves, ...list]);
+        return;
+      }
       const after = newOnHand(product.qty, kind, qty);
       setProducts((list) => list.map((p) => (p.id === productId ? { ...p, qty: after } : p)));
       setMovements((list) => [makeMovement(product, { kind, qty, reason, note, before: product.qty }), ...list]);

@@ -88,6 +88,7 @@ export interface StavozProduct {
   loc: string;
   unitCost: number;
   barcode?: string;
+  bundle?: { productId: string; qty: number }[]; // selling one takes each item out
 }
 
 export interface SoldLine {
@@ -124,6 +125,16 @@ export function saleMovements(orderId: string, lines: SoldLine[], products: Stav
       continue;
     }
     const id = `sq-${orderId}-${line.uid}`.slice(0, 200);
+    if (p.bundle?.length) {
+      // A bundle has no stock of its own: each of its items goes out instead
+      for (const item of p.bundle) {
+        const c = products.find((x) => x.id === item.productId);
+        if (!c) continue;
+        const qty = Math.round(item.qty * line.quantity * 1000) / 1000;
+        movements.push({ id: `${id}-${c.id}`.slice(0, 200), kind: "out", qty, unit: c.unit, productId: c.id, product: c.name, reason: "Sold", note: `Square sale · ${line.quantity} × ${p.name}`, loc: c.loc, who: "Square", at, unitCost: c.unitCost });
+      }
+      continue;
+    }
     movements.push({ id, kind: "out", qty: line.quantity, unit: p.unit, productId: p.id, product: p.name, reason: "Sold", note: "Square sale", loc: p.loc, who: "Square", at, unitCost: p.unitCost });
   }
   return { movements, unmatched };

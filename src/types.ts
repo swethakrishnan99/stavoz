@@ -25,6 +25,8 @@ export interface Product {
   recipe?: Recipe; // for things made in-house: what one batch uses
   groupId?: string; // variants of one product share this (see lib/variants)
   option?: string; // this variant's size, colour or flavour, also at the end of its name
+  price?: number; // selling price per unit, CAD
+  bundle?: RecipeLine[]; // a set sold together: its items and how many of each (no stock of its own)
 }
 
 /** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */

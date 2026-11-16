@@ -32,13 +32,13 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
 
     await userEvent.click(screen.getByRole("button", { name: /On order/ }));
-    expect(screen.getByText(/Showing 1–2 of 2 \(51/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–2 of 2 \(52/)).toBeInTheDocument();
     expect(screen.getByText(/On order · PO #1046 · 20 blocks due/)).toBeInTheDocument();
     expect(screen.getByText(/On order · PO #1047 · 6 bottles due/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
     await userEvent.click(screen.getByRole("button", { name: "Mark as received" }));
-    expect(screen.getByText(/Showing 1–1 of 1 \(51/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–1 of 1 \(52/)).toBeInTheDocument();
     expect(screen.queryByText(/On order · PO #1046/)).not.toBeInTheDocument();
   });
 
@@ -50,11 +50,11 @@ describe("App", () => {
 
     expect(screen.getByRole("heading", { name: "Products" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Deleted Vanilla extract, 500 ml.");
-    expect(screen.getByText("Showing 1–10 of 50")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 51")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByRole("status")).toHaveTextContent("Vanilla extract, 500 ml is back.");
-    expect(screen.getByText("Showing 1–10 of 51")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 52")).toBeInTheDocument();
   });
 
   it("works out reports for the chosen period", async () => {
