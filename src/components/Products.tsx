@@ -3,6 +3,7 @@ import { Search, Plus, Check, Upload, Download, Pencil, Trash2 } from "lucide-re
 import AddProduct from "./AddProduct";
 import Button from "./Button";
 import TablePager from "./TablePager";
+import { keepVariantsTogether } from "../lib/variants";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import StatusChip from "./StatusChip";
 import ProductTile from "./ProductTile";
@@ -59,7 +60,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
     setPage(1);
   };
 
-  const rows = products.filter(
+  const rows = keepVariantsTogether(products).filter(
     (p) =>
       (cat === ALL_CATEGORIES || p.cat === cat) &&
       (loc === ALL_LOCATIONS || p.loc === loc) &&

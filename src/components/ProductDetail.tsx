@@ -2,6 +2,9 @@ import { useState } from "react";
 import { ChevronLeft, Trash2 } from "lucide-react";
 import Button from "./Button";
 import RecipeCard from "./RecipeCard";
+import VariantsCard from "./VariantsCard";
+import VariantsDialog from "./VariantsDialog";
+import { variantsOf } from "../lib/variants";
 import RecipeEditor from "./RecipeEditor";
 import StatusChip from "./StatusChip";
 import ProductTile from "./ProductTile";
@@ -52,12 +55,12 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ productId, onNavigate, onReorder, onReceive, onDelete }: ProductDetailProps) {
-  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addBatch, removeBatch, can, business } = useInventory();
+  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
   const [note, setNote] = useState("");
-  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | "variants" | null>(null);
   const [notice, setNotice] = useState("");
   const [canUndo, setCanUndo] = useState(false); // the notice is about a movement that can be taken back
   const [batchForm, setBatchForm] = useState<{ code: string; bestBefore: string; qty: string } | null>(null);
@@ -153,6 +156,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           {can("editProducts") && <Button onClick={() => setDialog("move")}>Move stock</Button>}
           {can("editProducts") && <Button onClick={() => setDialog("edit")}>Edit product</Button>}
           {can("editProducts") && !p.recipe && <Button onClick={() => setDialog("recipe")}>Add recipe</Button>}
+          {can("editProducts") && !p.groupId && <Button onClick={() => setDialog("variants")}>Add sizes or colours</Button>}
           <Button variant="outline" onClick={() => setDialog("label")}>Print label</Button>
         </div>
       </header>
@@ -248,6 +252,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         </section>
 
         <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
+          {p.groupId && <VariantsCard product={p} variants={variantsOf(products, p)} canEdit={can("editProducts")} onAdd={() => setDialog("variants")} />}
           {p.recipe && (
             <RecipeCard
               product={{ ...p, recipe: p.recipe }}
@@ -389,6 +394,18 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           </section>
         </div>
       </div>
+      {dialog === "variants" && (
+        <VariantsDialog
+          product={p}
+          onClose={() => setDialog(null)}
+          onSave={(options, baseOption) => {
+            const ids = addVariants(p.id, options, baseOption);
+            setDialog(null);
+            setNotice(ids.length === 1 ? `Added 1 variant (${ids[0]}).` : `Added ${ids.length} variants (${ids.join(", ")}).`);
+            setCanUndo(false);
+          }}
+        />
+      )}
       {dialog === "recipe" && (
         <RecipeEditor
           product={p}

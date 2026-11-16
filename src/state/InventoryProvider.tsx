@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { isDemoSite, isMainSite } from "../lib/site";
 import { planBatch, round3 } from "../lib/recipes";
+import { planVariants } from "../lib/variants";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
@@ -231,6 +232,18 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       }
     },
     [setProducts, setMovements]
+  );
+
+  const addVariants = useCallback(
+    (productId: string, options: string[], baseOption?: string) => {
+      const base = rawProducts.find((p) => p.id === productId);
+      if (!base) return [];
+      const { baseChanges, created } = planVariants(base, rawProducts, options, baseOption);
+      if (baseChanges) updateProduct(base.id, baseChanges);
+      if (created.length) setProducts((list) => [...created, ...list]);
+      return created.map((p) => p.id);
+    },
+    [rawProducts, updateProduct, setProducts]
   );
 
   /**
@@ -558,6 +571,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       addProduct,
       updateProduct,
       makeBatches,
+      addVariants,
       importProducts,
       deleteProduct,
       restoreProduct,
@@ -586,7 +600,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;

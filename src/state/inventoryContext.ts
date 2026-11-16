@@ -51,6 +51,8 @@ export interface Inventory {
   updateProduct: (productId: string, changes: Partial<Product>) => void;
   /** Makes batches of a product from its recipe: ingredients out, the product in */
   makeBatches: (productId: string, batches: number) => void;
+  /** Adds sizes, colours… of a product; returns the new products' SKUs */
+  addVariants: (productId: string, options: string[], baseOption?: string) => string[];
   importProducts: (rows: ImportRow[]) => void;
   deleteProduct: (productId: string) => void;
   restoreProduct: (product: Product) => void;
