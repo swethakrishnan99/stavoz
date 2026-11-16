@@ -260,3 +260,22 @@ revoke all on public.pro_waitlist from anon, authenticated, public;
 grant insert (email) on public.pro_waitlist to anon, authenticated;
 drop policy if exists "anyone joins the Pro list" on public.pro_waitlist;
 create policy "anyone joins the Pro list" on public.pro_waitlist for insert to anon, authenticated with check (true);
+
+-- ── Square ─────────────────────────────────────────────────────────────────────────────────
+-- A business's link to its Square account. Holds Square tokens, so only the server (the Cloudflare
+-- Worker, with the secret key) can read or change it; the app asks the server instead.
+
+create table if not exists public.square_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  merchant_id text not null unique,
+  merchant_name text not null default '',
+  access_token text not null,
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  locations jsonb not null default '{}'::jsonb,  -- Square location id → time zone
+  unmatched jsonb not null default '[]'::jsonb,  -- recent items sold in Square that matched no product
+  last_sale_at timestamptz,
+  connected_at timestamptz not null default now()
+);
+alter table public.square_connections enable row level security;
+revoke all on public.square_connections from anon, authenticated, public;

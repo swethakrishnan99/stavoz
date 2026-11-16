@@ -73,6 +73,7 @@ export default function AuthProvider({ children, backend: injected }: { children
       backend,
       user: user ? { id: user.id, email: user.email ?? "", name: (user.user_metadata?.name as string | undefined) ?? "" } : null,
       hasTwoStep,
+      accessToken: async () => (enabled ? ((await getClient().auth.getSession()).data.session?.access_token ?? null) : null),
 
       async signUp(email, password, name) {
         const data = await run(() => getClient().auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: returnUrl() } }));

@@ -142,4 +142,16 @@ do $$ begin
 end $$;
 reset role;
 
+-- Square tokens are for the server only: not even a business's owner can read them
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'alex@a.test');
+set role authenticated;
+do $$ begin
+  begin
+    perform count(*) from public.square_connections;
+    raise exception 'FAIL: a signed-in person can read Square tokens';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 select 'ALL RLS CHECKS PASSED' as result;

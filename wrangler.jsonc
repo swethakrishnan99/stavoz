@@ -3,6 +3,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "stavoz",
   "compatibility_date": "2026-10-01",
+  // Server code for /api/* (Square). Everything else is the app's files, served without running it.
+  "main": "./worker/index.ts",
   // Build the app before every deploy and preview, whatever the dashboard's build command says
   "build": { "command": "npm run build" },
   // Lets Cloudflare make a preview link for every pull request (npx wrangler preview)
@@ -10,7 +12,15 @@
   "assets": {
     // The built app
     "directory": "./dist",
+    "binding": "ASSETS",
     // Any address that isn't a file (/dashboard, /products/ING-0012) opens index.html, and the app shows the page
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Not secret (the app has these too). The secrets are set in Cloudflare: Worker → Settings → Variables and Secrets:
+  // SUPABASE_SERVICE_KEY, SQUARE_APP_ID, SQUARE_APP_SECRET, SQUARE_WEBHOOK_KEY (and SQUARE_ENV=sandbox for testing)
+  "vars": {
+    "SUPABASE_URL": "https://dfvbyxwkrncrhzwbsdsr.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_FPKpAOV3wjeBBQadLGkCuA_MSZM_jnL"
   }
 }

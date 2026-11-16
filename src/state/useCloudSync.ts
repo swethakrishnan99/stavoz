@@ -24,6 +24,8 @@ export interface CloudSync {
   lastSyncedAt: Date | null;
   error: string;
   linked: boolean;
+  /** The cloud business this device is linked to (null when not linked) */
+  businessId: string | null;
   businesses: CloudBusiness[] | null; // businesses the signed-in person belongs to (null while loading)
   members: CloudMember[];
   invites: CloudInvite[];
@@ -256,12 +258,14 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
     [refreshTeam]
   );
 
+  const linkedId = link?.businessId;
   return useMemo(
     (): CloudSync => ({
       status: active ? status : ready ? "notLinked" : auth.enabled ? "signedOut" : "off",
       lastSyncedAt,
       error,
       linked: active,
+      businessId: active ? (linkedId ?? null) : null,
       businesses: ready ? businesses : null,
       members,
       invites,
@@ -278,6 +282,6 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       setRole: teamAction((b, userId: string, role: Role) => backend!.setRole(b, userId, role)),
       removeMember: teamAction((b, userId: string) => backend!.removeMember(b, userId)),
     }),
-    [active, status, ready, auth.enabled, lastSyncedAt, error, businesses, members, invites, syncNow, uploadThisDevice, joinBusiness, loading, loadingName, disconnect, refreshTeam, teamAction, backend]
+    [active, linkedId, status, ready, auth.enabled, lastSyncedAt, error, businesses, members, invites, syncNow, uploadThisDevice, joinBusiness, loading, loadingName, disconnect, refreshTeam, teamAction, backend]
   );
 }

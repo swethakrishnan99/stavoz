@@ -28,6 +28,7 @@ function fakeAuth(over: Partial<Auth> = {}): Auth {
     verifyCode: vi.fn(async () => {}),
     startTwoStep: vi.fn(async () => ({ factorId: "f1", qrCode: "<svg xmlns='http://www.w3.org/2000/svg'/>", secret: "ABC123" })),
     finishTwoStep: vi.fn(async () => {}),
+    accessToken: vi.fn(async () => "token-u1"),
     turnOffTwoStep: vi.fn(async () => {}),
     ...over,
   };
