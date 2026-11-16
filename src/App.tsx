@@ -244,7 +244,8 @@ export default function App() {
         <Route path="/movements" element={<StockMovements onNavigate={navigate} />} />
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />
         <Route path="/reports" element={can("viewReports") ? <Reports onOrderBySupplier={() => setOrderingBySupplier(true)} /> : <NotAllowed what="Reports" />} />
-        <Route path="/settings" element={<Settings />} />
+        <Route path="/settings" element={<Settings tab="business" />} />
+        <Route path="/settings/account" element={<Settings tab="account" />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       </div>

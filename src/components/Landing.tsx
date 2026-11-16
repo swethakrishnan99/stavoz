@@ -18,7 +18,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 const primary = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl bg-accent text-white font-bold hover:bg-accent-800 cursor-pointer transition-colors";
-const outline = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-white cursor-pointer transition-colors";
+const outline = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-cream cursor-pointer transition-colors";
 
 /** The home page a new visitor sees: what Stavoz does, then start free, the demo or sign in */
 export default function Landing() {

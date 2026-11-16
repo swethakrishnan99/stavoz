@@ -117,3 +117,29 @@ describe("reports layout", () => {
     expect(within(top).getByRole("button", { name: "Wasted" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("phone More tab", () => {
+  it("opens Stock movements, Locations and Settings from More", async () => {
+    renderApp(<App />, { route: "/reports" });
+    const bar = screen.getByRole("navigation", { name: "App" });
+    await userEvent.click(within(bar).getByRole("button", { name: "More" }));
+    const sheet = screen.getByRole("dialog", { name: "More" });
+    expect(within(sheet).getByRole("button", { name: /Settings/ })).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: /Locations/ }));
+    expect(screen.queryByRole("dialog", { name: "More" })).not.toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("settings tabs", () => {
+  it("splits Settings into Business and Account", async () => {
+    renderApp(<App />, { route: "/settings" });
+    expect(screen.getByRole("tab", { name: "Business" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Suppliers" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Team" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Account" }));
+    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Team" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Suppliers" })).not.toBeInTheDocument();
+  });
+});

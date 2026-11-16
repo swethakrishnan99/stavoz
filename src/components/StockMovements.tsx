@@ -7,6 +7,7 @@ import { downloadCsv } from "../lib/csv";
 import { undoableMovements } from "../lib/inventory";
 import { addDays, clockTime, dayLabel, todayISO } from "../lib/dates";
 import TablePager from "./TablePager";
+import StatCard from "./StatCard";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import type { MovementKind, Navigate } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -35,15 +36,6 @@ function rangeDays(range: Range, from: string, to: string): [string, string] {
   if (range === "30") return [addDays(today, -29), today];
   if (range === "custom") return [from, to];
   return ["", ""];
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
-  return (
-    <div className="bg-card border border-card rounded-[14px] p-5">
-      <div className="text-sm text-muted">{label}</div>
-      <div className={`font-display text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>{value}</div>
-    </div>
-  );
 }
 
 export default function StockMovements({ onNavigate }: { onNavigate: Navigate }) {
@@ -110,9 +102,9 @@ export default function StockMovements({ onNavigate }: { onNavigate: Navigate })
       )}
 
       <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
-        <Stat label="Stock in" value={count("in")} tone="text-success" />
-        <Stat label="Stock out" value={count("out")} tone="text-danger" />
-        <Stat label="Adjustments" value={count("count")} tone="text-navy-700" />
+        <StatCard label="Stock in" value={count("in")} note="deliveries and baking" />
+        <StatCard label="Stock out" value={count("out")} note="used, sold and wasted" />
+        <StatCard label="Adjustments" value={count("count")} note="counts and corrections" />
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +127,7 @@ export default function StockMovements({ onNavigate }: { onNavigate: Navigate })
               onClick={() => filter(setType)(key)}
               aria-pressed={type === key}
               className={`h-11 px-4 rounded-full border text-sm font-semibold cursor-pointer transition-colors ${
-                type === key ? "bg-navy border-navy text-white" : "bg-white border-input text-ink hover:bg-line-soft"
+                type === key ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
               }`}
             >
               {label}

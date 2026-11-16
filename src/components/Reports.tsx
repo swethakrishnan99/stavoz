@@ -1,7 +1,7 @@
-import { CircleAlert, Download, FileSpreadsheet, Truck } from "lucide-react";
+import { Download, FileSpreadsheet, Truck } from "lucide-react";
 import Button from "./Button";
-import CountUp from "./CountUp";
 import TablePager from "./TablePager";
+import StatCard, { OutOfStockAlert } from "./StatCard";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import PageHeader from "./PageHeader";
 import StatusChip from "./StatusChip";
@@ -15,18 +15,6 @@ import { downloadCsv } from "../lib/csv";
 
 const short = (n: number) => money(n).replace(/\.\d\d$/, ""); // whole dollars for axis and bar labels
 
-function Stat({ label, value, note, tone = "" }: { label: string; value: string; note: string; tone?: string }) {
-  return (
-    <div className="dash-lift bg-white border border-line rounded-2xl p-4 sm:p-5 min-w-0 shadow-[0_1px_2px_rgba(15,30,61,0.05)]">
-      <div className="text-sm text-muted">{label}</div>
-      <div className={`font-display text-[22px] sm:text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>
-        <CountUp value={value} />
-      </div>
-      <div className="text-xs sm:text-[13px] text-muted mt-1">{note}</div>
-    </div>
-  );
-}
-
 interface CardProps {
   id: string;
   title: string;
@@ -38,8 +26,8 @@ interface CardProps {
 
 function Card({ id, title, subtitle, action, children, className = "" }: CardProps) {
   return (
-    <section aria-labelledby={id} className={`bg-white border border-line rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,30,61,0.05)] ${className}`}>
-      <div className="flex justify-between items-start gap-3 mb-4">
+    <section aria-labelledby={id} className={`bg-card border border-line rounded-[20px] p-5 ${className}`}>
+      <div className="box-head flex justify-between items-start gap-3">
         <div>
           <h2 id={id} className="text-lg font-bold">{title}</h2>
           {subtitle && <p className="text-[13px] text-muted mt-0.5">{subtitle}</p>}
@@ -68,7 +56,7 @@ function FlowChart({ buckets, unit }: { buckets: Bucket[]; unit: "day" | "week" 
         <div className="flex-1 min-w-0">
           <div className="relative flex items-end gap-2 sm:gap-4 h-[200px] border-b border-line">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="absolute inset-x-0 border-t border-line-soft" style={{ bottom: `${i * 25}%` }} />
+              <div key={i} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${i * 25}%` }} />
             ))}
             {buckets.map((b) => (
               <div key={b.key} className="relative flex-1 h-full flex items-end justify-center gap-1">
@@ -119,7 +107,7 @@ function BarList({ rows, value, empty, tone = "bg-navy" }: BarListProps) {
             <span className="font-medium min-w-0 truncate">{r.name}</span>
             <span className="font-semibold whitespace-nowrap">{value(r)}</span>
           </div>
-          <div className="h-2.5 bg-line-soft rounded-md overflow-hidden">
+          <div className="h-2.5 bg-cream rounded-md overflow-hidden">
             <div className={`h-2.5 rounded-md ${tone}`} style={{ width: `${(r.sortBy / max) * 100}%` }} />
           </div>
         </div>
@@ -140,7 +128,7 @@ function TopItems({ used, wasted }: { used: ProductTotal[]; wasted: ProductTotal
       title="Top items"
       subtitle={view === "used" ? "Used in production or sold, by value" : "Damaged or expired, by value"}
       action={
-        <div role="group" aria-label="Show" className="flex p-1 rounded-full bg-table-head border border-line">
+        <div role="group" aria-label="Show" className="flex p-1 rounded-full bg-white border border-line">
           {tabs.map(([key, label]) => (
             <button
               key={key}
@@ -148,7 +136,7 @@ function TopItems({ used, wasted }: { used: ProductTotal[]; wasted: ProductTotal
               aria-pressed={view === key}
               onClick={() => setView(key)}
               className={`h-8 px-3.5 rounded-full text-sm font-semibold cursor-pointer transition-colors ${
-                view === key ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+                view === key ? "bg-navy text-white" : "text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -240,26 +228,18 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         </label>
       </PageHeader>
 
-      {outCount > 0 && (
-        <p role="status" className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger-100 border border-danger-border text-danger text-[15px] font-semibold">
-          <CircleAlert className="w-5 h-5 shrink-0" aria-hidden="true" />
-          {outCount === 1 ? "1 item is out of stock." : `${outCount} items are out of stock.`}
-          <button
-            type="button"
-            onClick={() => document.getElementById("reorder-h")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="ml-auto text-sm underline underline-offset-2 whitespace-nowrap cursor-pointer"
-          >
-            See reorder list
-          </button>
-        </p>
-      )}
+      <OutOfStockAlert
+        count={outCount}
+        onSee={() => document.getElementById("reorder-h")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      />
 
       <section aria-label="Summary" className="anim-stagger grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Stat label="Stock value now" value={summary.stockValue} note="at cost, CAD" />
-        <Stat label="Stock in" value={`+${short(report.valueIn)}`} note={`${report.unitsIn.toLocaleString()} units · deliveries and baking`} />
-        <Stat label="Stock out" value={`−${short(report.valueOut)}`} note={`${report.unitsOut.toLocaleString()} units · used, sold and wasted`} />
-        <Stat
+        <StatCard label="Stock value now" value={summary.stockValue} note="at cost, CAD" />
+        <StatCard label="Stock in" value={`+${short(report.valueIn)}`} note={`${report.unitsIn.toLocaleString()} units · deliveries and baking`} />
+        <StatCard label="Stock out" value={`−${short(report.valueOut)}`} note={`${report.unitsOut.toLocaleString()} units · used, sold and wasted`} />
+        <StatCard
           label="Waste"
+          tone="danger"
           value={money(report.wasteValue)}
           note={report.topWaste[0] ? `${report.wasteUnits} units · most from ${report.topWaste[0].name.split(",")[0].toLowerCase()}` : "nothing thrown away"}
         />
@@ -277,7 +257,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           {categoryValues.map((c) => (
             <div key={c.name} className="grid grid-cols-[110px_minmax(0,1fr)_84px] gap-3 items-center text-[13px]">
               <div className="font-medium truncate">{c.name}</div>
-              <div className="h-2 bg-line-soft rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
+              <div className="h-2 bg-cream rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
                 <div className="h-2 bg-navy rounded-full bar-grow" style={{ width: `${c.pct}%` }} />
               </div>
               <div className="font-semibold text-right">{c.value}</div>
