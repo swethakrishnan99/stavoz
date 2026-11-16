@@ -106,10 +106,11 @@ export default function Sales() {
                 </div>
 
                 <ul className="text-sm divide-y divide-line-soft">
-                  {o.lines.map((l) => (
-                    <li key={l.productId} className="flex justify-between gap-3 py-2">
+                  {o.lines.map((l, i) => (
+                    <li key={`${l.productId}-${i}`} className="flex justify-between gap-3 py-2">
                       <span>
                         <span className="font-semibold">{l.qty} ×</span> {l.name}
+                        {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
                         {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
                       </span>
                       <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>

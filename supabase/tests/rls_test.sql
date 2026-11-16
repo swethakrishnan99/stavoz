@@ -151,6 +151,11 @@ do $$ begin
     raise exception 'FAIL: a signed-in person can read Square tokens';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform count(*) from public.shopify_connections;
+    raise exception 'FAIL: a signed-in person can read Shopify tokens';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
 

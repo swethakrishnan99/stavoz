@@ -14,6 +14,7 @@ import { ROLE_HINTS } from "../lib/permissions";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useInventory } from "../state/inventoryContext";
 import SquareCard from "./SquareCard";
+import ShopifyCard from "./ShopifyCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
 import CustomFieldsCard from "./CustomFieldsCard";
@@ -619,6 +620,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
             {can("manageBusiness") && <CustomFieldsCard />}
             {can("manageBusiness") && <AlertsCard />}
             {can("order") && <SuppliersCard />}
+            {can("manageBusiness") && <ShopifyCard />}
             {can("manageBusiness") && <SquareCard />}
           </>
         ) : (

@@ -467,10 +467,12 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     (id: string, tracking = "") => {
       const order = sales.find((o) => o.id === id);
       if (!order || !isOpen(order)) return;
-      moveForLines(order.lines, "out", "Sold", `Order ${order.number} · ${order.channel}${order.customer ? ` · ${order.customer}` : ""}`);
+      // Already shipped in the store (its movements came from the server), but this device hadn't heard yet
+      const shippedThere = order.externalId && movements.some((m) => m.id.startsWith(`${order.channel.toLowerCase()}-${order.externalId}-`));
+      if (!shippedThere) moveForLines(order.lines, "out", "Sold", `Order ${order.number} · ${order.channel}${order.customer ? ` · ${order.customer}` : ""}`);
       changeSale(id, { status: "shipped", shippedAt: nowStamp(), tracking: tracking.trim() || undefined });
     },
-    [sales, moveForLines, changeSale]
+    [sales, movements, moveForLines, changeSale]
   );
 
   /** Cancels an order that hasn't shipped; the stock it held is free again */

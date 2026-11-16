@@ -42,6 +42,12 @@ describe("customer orders", () => {
     expect(nextOrderNumber([order("1007", "shipped", []), { ...order("x", "toPack", []), channel: "Shopify", number: "#2001" }])).toBe("1008");
   });
 
+  it("lets a store item that matched no product be shown but not held or returned", () => {
+    const o = { ...order("1", "shipped", [["A", 1]]), lines: [{ productId: "", name: "Tote bag", qty: 1, price: 12 }] };
+    expect(reservedByProduct([{ ...o, status: "toPack" }], products).size).toBe(0);
+    expect(returnable(o)).toEqual([]);
+  });
+
   it("adds up totals and returns", () => {
     const o = order("1", "shipped", [["A", 3], ["B", 1]]);
     expect(orderTotal(o)).toBe(20);
