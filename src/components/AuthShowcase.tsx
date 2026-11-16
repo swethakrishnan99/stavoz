@@ -6,7 +6,7 @@ import LogoMark from "./Logo";
 // "Needs reordering" card that plays itself: a pointer clicks Reorder and a purchase order pops up.
 
 type Pal = [string, string, string];
-const PALS: Record<"A" | "B", Pal> = { A: ["#FFFFFF", "#D6E0F7", "#7D96D6"], B: ["#FFD3CD", "#F79A8F", "#F2675A"] };
+const PALS: Record<"A" | "B", Pal> = { A: ["#FFFFFF", "#D6E0F7", "#7D96D6"], B: ["#E9EEFA", "#AFC0E8", "#5A73B8"] };
 
 function Cube({ cx, cy, s, pal, opacity = 1 }: { cx: number; cy: number; s: number; pal: "A" | "B"; opacity?: number }) {
   const h = s / 2;
@@ -36,7 +36,7 @@ function GlassBoxes() {
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible" aria-hidden="true">
       <defs>
         <filter id="sz-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0" dy="0" stdDeviation="8" floodColor="#F2675A" floodOpacity=".9" />
+          <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor="#F2675A" floodOpacity=".5" />
         </filter>
         <filter id="sz-blur" x="-150%" y="-150%" width="400%" height="400%">
           <feGaussianBlur stdDeviation="40" />
@@ -63,9 +63,9 @@ function GlassBoxes() {
           </g>
         ))}
       </defs>
-      <circle cx={W * 0.52} cy={H * 0.5} r="130" fill="#F2675A" opacity=".55" filter="url(#sz-blur)" />
+      <circle cx={W * 0.52} cy={H * 0.5} r="130" fill="#5A73B8" opacity=".45" filter="url(#sz-blur)" />
       <circle cx={W * 0.3} cy={H * 0.7} r="90" fill="#7D96D6" opacity=".5" filter="url(#sz-blur)" />
-      <path d={`M${W * 0.72} ${H * 0.42} C ${W * 0.86} ${H * 0.42}, ${W * 0.86} ${H * 0.28}, ${W - 10} ${H * 0.28}`} fill="none" stroke="#F2675A" strokeWidth="2" opacity=".6" />
+      <path d={`M${W * 0.72} ${H * 0.42} C ${W * 0.86} ${H * 0.42}, ${W * 0.86} ${H * 0.28}, ${W - 10} ${H * 0.28}`} fill="none" stroke="#AFC0E8" strokeWidth="2" opacity=".45" />
       <Cube cx={cx - w} cy={cy + e / 2} s={e} pal="A" />
       <Cube cx={cx + w} cy={cy + e / 2} s={e} pal="B" />
       <Cube cx={cx} cy={cy - e / 2} s={e} pal="A" />
@@ -189,7 +189,7 @@ export default function AuthShowcase() {
     <div
       ref={panel}
       aria-hidden="true"
-      className="relative h-full min-h-[760px] rounded-[28px] overflow-hidden text-white select-none bg-[radial-gradient(460px_380px_at_78%_60%,rgba(242,103,90,.22),transparent_70%),radial-gradient(520px_420px_at_70%_55%,#1F3361,transparent_70%),linear-gradient(160deg,#0F1E3D,#0A1428)]"
+      className="relative h-full min-h-[760px] rounded-[28px] overflow-hidden text-white select-none bg-[radial-gradient(460px_380px_at_78%_60%,rgba(90,115,184,.22),transparent_70%),radial-gradient(520px_420px_at_70%_55%,#1F3361,transparent_70%),linear-gradient(160deg,#0F1E3D,#0A1428)]"
     >
       <div className="absolute inset-0 [background-image:linear-gradient(rgba(255,255,255,.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.05)_1px,transparent_1px)] [background-size:40px_40px] [mask-image:radial-gradient(circle_at_70%_60%,#000,transparent_70%)]" />
       <div className="absolute right-[-40px] bottom-[170px] scale-[.72] xl:scale-100 origin-bottom-right">
@@ -250,7 +250,7 @@ export default function AuthShowcase() {
                     buttons.current[i] = b;
                   }}
                   className={`text-[12.5px] font-bold rounded-[10px] px-3 py-[7px] transition-transform duration-100 ${pressed === i ? "scale-90" : ""} ${
-                    isOrdered ? "bg-[rgba(111,227,168,.18)] text-[#9BF0C4] border border-[rgba(111,227,168,.45)]" : "bg-gradient-to-r from-[#E2554A] to-accent shadow-[0_6px_14px_-6px_rgba(242,103,90,.9)]"
+                    isOrdered ? "bg-[rgba(111,227,168,.18)] text-[#9BF0C4] border border-[rgba(111,227,168,.45)]" : "bg-accent"
                   }`}
                 >
                   {isOrdered ? "✓ Ordered" : "Reorder"}
@@ -265,7 +265,7 @@ export default function AuthShowcase() {
 
       {toast && (
         <div ref={toastRef} className="absolute left-[400px] bottom-9 px-4 py-[13px] flex items-center gap-3 rounded-2xl bg-white/[.08] border border-white/[.18] backdrop-blur-[14px] shadow-[0_24px_50px_-20px_rgba(5,10,30,.6)] opacity-0">
-          <span className="w-8 h-8 rounded-[10px] bg-coral grid place-items-center shadow-[0_0_16px_#F2675A]">
+          <span className="w-8 h-8 rounded-[10px] bg-coral grid place-items-center">
             <Check className="w-3.5 h-3.5" strokeWidth={3.4} />
           </span>
           <span className="text-[13px]">
