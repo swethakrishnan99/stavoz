@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { isDemoSite } from "../lib/site";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { AuthContext, type Auth, type AuthStatus, type TotpEnrollment } from "./authContext";
 import { SUPABASE_KEY, SUPABASE_URL, cloudConfigured } from "../lib/cloud/config";
@@ -29,7 +30,7 @@ function friendly(message: string): string {
  * build without keys) everything here reports "off" and the app works on this device only.
  */
 export default function AuthProvider({ children, backend: injected }: { children: ReactNode; backend?: CloudBackend }) {
-  const enabled = cloudConfigured();
+  const enabled = cloudConfigured() && !isDemoSite(); // the demo site has no accounts
   const [status, setStatus] = useState<AuthStatus>(enabled ? "loading" : "off");
   const [user, setUser] = useState<User | null>(null);
   const [hasTwoStep, setHasTwoStep] = useState(false);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openDemoSite } from "../lib/site";
 import { Store, Sparkles } from "lucide-react";
 import LogoMark, { Wordmark } from "./Logo";
 import SetupBusiness from "./SetupBusiness";
@@ -68,7 +69,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
               </button>
               <button
                 type="button"
-                onClick={loadDemo}
+                onClick={() => openDemoSite() || loadDemo()}
                 className="text-left p-5 rounded-2xl bg-card border border-line hover:bg-line-soft cursor-pointer flex flex-col gap-2"
               >
                 <Sparkles className="w-7 h-7 text-accent" aria-hidden="true" />

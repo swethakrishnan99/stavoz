@@ -1,4 +1,5 @@
 import { Navigate, useLocation, useNavigate } from "react-router";
+import { openDemoSite } from "../lib/site";
 import { ArrowLeft } from "lucide-react";
 import LogoMark, { Wordmark } from "./Logo";
 import AccountForm from "./AccountForm";
@@ -30,6 +31,7 @@ export default function AuthPage() {
   if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/dashboard" replace />;
 
   const tryDemo = () => {
+    if (openDemoSite()) return;
     if (mode === null) loadDemo();
     navigate("/dashboard");
   };

@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router";
+import { openDemoSite } from "../lib/site";
 import { BarChart3, BellRing, ClipboardList, ScanBarcode, Users, WifiOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import LogoMark from "./Logo";
@@ -32,6 +33,7 @@ export default function Landing() {
   const [ctaRef, ctaShown] = useReveal<HTMLDivElement>();
   // Opens the demo (or whatever is already on this device) without wiping it
   const openDemo = () => {
+    if (openDemoSite()) return; // on stavoz.app the demo has its own address
     if (mode === null) loadDemo();
     navigate("/dashboard");
   };
