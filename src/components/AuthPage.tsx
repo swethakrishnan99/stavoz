@@ -41,7 +41,6 @@ export default function AuthPage() {
       </div>
 
       <main className="relative min-h-screen lg:min-h-0 flex flex-col px-5 sm:px-10 lg:px-16 py-6 lg:py-6">
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full bg-coral opacity-[.12] blur-[90px]" aria-hidden="true" />
         <div className="relative flex items-center justify-between lg:justify-end gap-4">
           <button type="button" onClick={() => navigate("/")} aria-label="Stavoz home page" className="lg:hidden flex items-center gap-2.5 cursor-pointer">
             <LogoMark className="w-10 h-10" boxFill="#F6F4F1" boxStroke="#0F1E3D" />
