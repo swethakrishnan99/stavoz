@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { goToMainSite, isDemoSite } from "./lib/site";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import Sidebar from "./components/Sidebar";
 import BottomNav from "./components/BottomNav";
@@ -170,6 +171,13 @@ export default function App() {
     });
   }
 
+  // demo.stavoz.app: only the demo. Sign-in and setup are on stavoz.app; the home page is the dashboard.
+  if (isDemoSite()) {
+    if (isAuthPath(location.pathname) || location.pathname === "/start") return <LeaveForMainSite path={location.pathname === "/start" ? "/signup" : location.pathname} />;
+    if (mode !== "demo") return null; // loading the bakery
+    if (location.pathname === "/") return <Navigate to="/dashboard" replace />;
+  }
+
   // Signed up from "Set up my business" (maybe confirming the email in another tab): carry on to setup
   if (auth.status === "signedIn" && mode === null && setupNextPending() && !cloud.loading && location.pathname !== "/start" && !isAuthPath(location.pathname))
     return <Navigate to="/start" replace />;
@@ -278,4 +286,10 @@ export default function App() {
       <AuthGate />
     </div>
   );
+}
+
+/** Sends the browser to the same page on stavoz.app */
+function LeaveForMainSite({ path }: { path: string }) {
+  useEffect(() => goToMainSite(path), [path]);
+  return null;
 }

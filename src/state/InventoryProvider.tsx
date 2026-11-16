@@ -1,4 +1,5 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { isDemoSite, isMainSite } from "../lib/site";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
@@ -436,6 +437,12 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       TEAM[0].email
     );
   }, [loadAll, disconnect]);
+
+  // demo.stavoz.app only ever shows the demo bakery; stavoz.app never does (the demo has its own address)
+  useEffect(() => {
+    if (isDemoSite() && mode !== "demo") loadDemo();
+    if (isMainSite() && mode === "demo") setMode(null);
+  }, [mode, loadDemo, setMode]);
 
   /** Back to the Welcome screen (the data is replaced by whatever is chosen there) */
   const startOver = useCallback(() => {
