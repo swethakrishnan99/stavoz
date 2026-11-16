@@ -30,6 +30,5 @@ export function eraseBrowserData() {
 
 /** Reloads the app at a page (e.g. "/login"), so nothing from before stays in memory */
 export function reloadAt(path: string) {
-  window.location.hash = path;
-  window.location.reload();
+  window.location.replace(path);
 }
