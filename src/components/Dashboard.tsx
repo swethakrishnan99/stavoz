@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScanBarcode, Plus, Bell, PackageCheck, ArrowDown, ArrowUp, ClipboardCheck, Truck, ArrowRight } from "lucide-react";
-import CountUp from "./CountUp";
+import StatCard, { OutOfStockAlert } from "./StatCard";
 import Button from "./Button";
 import StatusChip from "./StatusChip";
 import PhoneHome from "./PhoneHome";
@@ -12,40 +12,6 @@ import { addDays, longDate, shortDate, todayISO } from "../lib/dates";
 import { currentAlerts, daySummary } from "../lib/alerts";
 import type { ReactNode } from "react";
 import type { Navigate, ReorderItem } from "../types";
-
-interface StatCardProps {
-  label: string;
-  value: string | number;
-  note: string;
-  tone?: "warning" | "danger" | "info";
-  onClick?: () => void;
-  delay?: number; // seconds, for the entrance animation
-}
-
-function StatCard({ label, value, note, tone, onClick, delay = 0 }: StatCardProps) {
-  const tones = {
-    warning: "bg-warning-100 border-warning-border text-warning",
-    danger: "bg-danger-100 border-danger-border text-danger",
-    info: "bg-card border-card text-navy-700",
-  };
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      style={{ animationDelay: `${delay}s` }}
-      className={`${tone === "danger" ? "dash-urgent" : "dash-rise"} dash-lift text-left rounded-[18px] border p-5 ${
-        tone ? `${tones[tone]} cursor-pointer` : "bg-card border-card"
-      }`}
-    >
-      <div className={`text-sm ${tone ? "font-semibold" : "text-muted"}`}>{label}</div>
-      <div className="font-display text-[28px] font-bold mt-1.5 leading-tight">
-        <CountUp value={value as string | number} />
-      </div>
-      <div className={`text-[13px] mt-1 ${tone ? "" : "text-muted"}`}>{note}</div>
-    </Tag>
-  );
-}
 
 interface PanelProps {
   id: string;
@@ -119,11 +85,11 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
       <main className="hidden md:flex flex-1 min-w-0 flex-col gap-6 px-10 pt-8 pb-12">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-muted text-[15px]">
+            <h1 className="font-display text-[32px] font-bold leading-tight">Dashboard</h1>
+            <p className="text-muted text-[15px] mt-1">
               {greeting()}
               {currentUser ? `, ${currentUser.name.split(" ")[0]}` : ""} · <span>{longDate(todayISO())}</span>
             </p>
-            <h1 className="font-display text-[32px] font-bold leading-tight mt-1">Dashboard</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ProductSearch
@@ -148,6 +114,11 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
           </div>
         </header>
 
+        <OutOfStockAlert
+          count={summary.out}
+          onSee={() => document.getElementById("low-h")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        />
+
         <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
           <StatCard label="Products" value={summary.products} note={`across ${summary.categories} categories`} delay={0.05} />
           <StatCard label="Stock value" value={summary.stockValue} note="at cost, CAD" delay={0.13} />
@@ -157,7 +128,6 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
             label="On order"
             value={Object.keys(orders).length}
             note="not received yet →"
-            tone="info"
             onClick={() => onNavigate("products", { status: "ordered" })}
             delay={0.37}
           />
@@ -173,9 +143,9 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
             <PackageCheck className="w-5 h-5 text-navy-700" aria-hidden="true" />
             <strong>Yesterday</strong>
             <span>{yesterday.movements} movements</span>
-            <span className="text-success">+{yesterday.unitsIn} in</span>
-            <span className="text-danger">−{yesterday.unitsOut} out</span>
-            {yesterday.wasted > 0 && <span className="text-muted">{yesterday.wasted} wasted</span>}
+            <span>+{yesterday.unitsIn} in</span>
+            <span>−{yesterday.unitsOut} out</span>
+            {yesterday.wasted > 0 && <span className="text-danger">{yesterday.wasted} wasted</span>}
             {yesterday.counts > 0 && <span className="text-muted">{yesterday.counts} counted</span>}
             <span className="ml-auto text-muted">See history →</span>
           </button>

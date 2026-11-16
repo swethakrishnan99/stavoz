@@ -1,7 +1,7 @@
-import { CircleAlert, Download, FileSpreadsheet, Truck } from "lucide-react";
+import { Download, FileSpreadsheet, Truck } from "lucide-react";
 import Button from "./Button";
-import CountUp from "./CountUp";
 import TablePager from "./TablePager";
+import StatCard, { OutOfStockAlert } from "./StatCard";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import PageHeader from "./PageHeader";
 import StatusChip from "./StatusChip";
@@ -14,18 +14,6 @@ import { useInventory } from "../state/inventoryContext";
 import { downloadCsv } from "../lib/csv";
 
 const short = (n: number) => money(n).replace(/\.\d\d$/, ""); // whole dollars for axis and bar labels
-
-function Stat({ label, value, note, tone = "" }: { label: string; value: string; note: string; tone?: string }) {
-  return (
-    <div className="dash-lift bg-card border border-card rounded-[18px] p-4 sm:p-5 min-w-0">
-      <div className="text-sm text-muted">{label}</div>
-      <div className={`font-display text-[22px] sm:text-[32px] font-bold mt-1.5 leading-tight ${tone}`}>
-        <CountUp value={value} />
-      </div>
-      <div className="text-xs sm:text-[13px] text-muted mt-1">{note}</div>
-    </div>
-  );
-}
 
 interface CardProps {
   id: string;
@@ -240,26 +228,18 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         </label>
       </PageHeader>
 
-      {outCount > 0 && (
-        <p role="status" className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger-100 border border-danger-border text-danger text-[15px] font-semibold">
-          <CircleAlert className="w-5 h-5 shrink-0" aria-hidden="true" />
-          {outCount === 1 ? "1 item is out of stock." : `${outCount} items are out of stock.`}
-          <button
-            type="button"
-            onClick={() => document.getElementById("reorder-h")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="ml-auto text-sm underline underline-offset-2 whitespace-nowrap cursor-pointer"
-          >
-            See reorder list
-          </button>
-        </p>
-      )}
+      <OutOfStockAlert
+        count={outCount}
+        onSee={() => document.getElementById("reorder-h")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      />
 
       <section aria-label="Summary" className="anim-stagger grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Stat label="Stock value now" value={summary.stockValue} note="at cost, CAD" />
-        <Stat label="Stock in" value={`+${short(report.valueIn)}`} note={`${report.unitsIn.toLocaleString()} units · deliveries and baking`} />
-        <Stat label="Stock out" value={`−${short(report.valueOut)}`} note={`${report.unitsOut.toLocaleString()} units · used, sold and wasted`} />
-        <Stat
+        <StatCard label="Stock value now" value={summary.stockValue} note="at cost, CAD" />
+        <StatCard label="Stock in" value={`+${short(report.valueIn)}`} note={`${report.unitsIn.toLocaleString()} units · deliveries and baking`} />
+        <StatCard label="Stock out" value={`−${short(report.valueOut)}`} note={`${report.unitsOut.toLocaleString()} units · used, sold and wasted`} />
+        <StatCard
           label="Waste"
+          tone="danger"
           value={money(report.wasteValue)}
           note={report.topWaste[0] ? `${report.wasteUnits} units · most from ${report.topWaste[0].name.split(",")[0].toLowerCase()}` : "nothing thrown away"}
         />
