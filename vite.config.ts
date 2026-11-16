@@ -19,25 +19,27 @@ export default defineConfig({
         theme_color: '#0F1E3D',
         background_color: '#F5F6FA',
         display: 'standalone',
-        start_url: './#/dashboard',
-        scope: '.',
+        start_url: '/dashboard',
+        scope: '/',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Scan', url: './#/scan', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Products', url: './#/products', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Scan', url: '/scan', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Products', url: '/products', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // Offline, any app address (/dashboard, /products/…) opens the saved app
+        navigateFallback: '/index.html',
       },
     }),
   ],
-  base: '/', // served at the root of https://stavoz.app (public/CNAME tells GitHub Pages the domain)
+  base: '/', // served at the root of https://stavoz.app by Cloudflare Pages
   test: {
     environment: 'jsdom',
     globals: true,

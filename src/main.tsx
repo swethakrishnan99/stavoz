@@ -1,24 +1,30 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter } from 'react-router'
+import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App'
 import InventoryProvider from './state/InventoryProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import AuthProvider from './state/AuthProvider'
 
-// HashRouter keeps addresses like https://stavoz.app/#/products/ING-0012, which work on GitHub Pages
-// without any server set-up (a refresh always loads index.html).
+// Plain addresses like https://stavoz.app/products/ING-0012. Cloudflare Pages serves index.html for any
+// path that isn't a file, so a refresh or a shared link opens the right page.
+// Links saved from before used #/ (https://stavoz.app/#/products): move them to the plain form.
+// Sign-in email links end in #access_token=…, which doesn't start with #/, so they're left alone.
+if (window.location.hash.startsWith('#/')) {
+  window.history.replaceState(null, '', window.location.hash.slice(1))
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <HashRouter>
+      <BrowserRouter>
         <AuthProvider>
           <InventoryProvider>
             <App />
           </InventoryProvider>
         </AuthProvider>
-      </HashRouter>
+      </BrowserRouter>
     </ErrorBoundary>
   </StrictMode>,
 )

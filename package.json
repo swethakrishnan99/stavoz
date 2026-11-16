@@ -13,8 +13,7 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm test",
     "preview": "vite preview",
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist --add"
+    "deploy": "echo 'Stavoz deploys itself: merging into main publishes it on Cloudflare Pages.'"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
@@ -43,7 +42,6 @@
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
-    "gh-pages": "^6.3.0",
     "globals": "^17.12.0",
     "jsdom": "^31.0.0",
     "typescript": "^6.0.3",

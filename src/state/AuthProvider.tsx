@@ -8,8 +8,8 @@ import type { CloudBackend } from "../lib/cloud/backend";
 let client: SupabaseClient | null = null;
 const getClient = () => (client ??= createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }));
 
-/** Where links in sign-up and password emails come back to: this page, without the #/route */
-const returnUrl = () => window.location.href.split("#")[0];
+/** Where links in sign-up and password emails come back to: the app's home address */
+const returnUrl = () => window.location.origin + import.meta.env.BASE_URL;
 
 /** Supabase messages, in plainer words */
 function friendly(message: string): string {
