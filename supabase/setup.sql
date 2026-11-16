@@ -246,3 +246,17 @@ drop policy if exists "two-step login when turned on" on public.invites;
 create policy "two-step login when turned on" on public.invites as restrictive for all to authenticated using (public.mfa_ok()) with check (public.mfa_ok());
 drop policy if exists "two-step login when turned on" on public.records;
 create policy "two-step login when turned on" on public.records as restrictive for all to authenticated using (public.mfa_ok()) with check (public.mfa_ok());
+
+-- ── Pro waiting list ───────────────────────────────────────────────────────────────────────
+-- Visitors leave an email on the pricing page to hear when Pro is ready. Anyone can add an
+-- email; nobody can read the list through the app. Read it in Supabase → Table Editor.
+
+create table if not exists public.pro_waitlist (
+  email text primary key check (email = lower(email) and char_length(email) between 6 and 320 and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  created_at timestamptz not null default now()
+);
+alter table public.pro_waitlist enable row level security;
+revoke all on public.pro_waitlist from anon, authenticated, public;
+grant insert (email) on public.pro_waitlist to anon, authenticated;
+drop policy if exists "anyone joins the Pro list" on public.pro_waitlist;
+create policy "anyone joins the Pro list" on public.pro_waitlist for insert to anon, authenticated with check (true);

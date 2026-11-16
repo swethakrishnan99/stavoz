@@ -125,4 +125,21 @@ do $$ begin
 end $$;
 reset role;
 
+-- Anyone can join the Pro waiting list, but nobody can read it back
+set role anon;
+insert into public.pro_waitlist (email) values ('visitor@example.com');
+do $$ begin
+  begin
+    perform count(*) from public.pro_waitlist;
+    raise exception 'FAIL: anon can read the Pro list';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.pro_waitlist (email) values ('not an email');
+    raise exception 'FAIL: the Pro list takes a bad email';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+
 select 'ALL RLS CHECKS PASSED' as result;

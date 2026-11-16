@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { Search } from "lucide-react";
+import PublicPage from "./PublicPage";
+import { SUPPORT_EMAIL } from "../lib/site";
+
+// Short answers to what people ask most. Button names match the app exactly.
+const TOPICS: { group: string; q: string; a: string }[] = [
+  { group: "Getting started", q: "How do I set up my business?", a: "Click Try it free, create your account, then pick the template closest to your business (bakery, retail and more). It fills in categories and locations you can change any time." },
+  { group: "Getting started", q: "How do I add my products?", a: "On Products, click Add product. To add many at once, click Import and upload a spreadsheet (CSV) with a name, quantity and unit for each product." },
+  { group: "Getting started", q: "Can I try it without signing up?", a: "Yes. Open the demo bakery at demo.stavoz.app. It's full of sample data, and nothing you do there affects a real account." },
+  { group: "Recording stock", q: "How do I record a delivery or a sale?", a: "Open the product and use Update stock: choose Stock in or Stock out, the amount and a reason, then Save movement. Or click Record movement on Stock movements." },
+  { group: "Recording stock", q: "How do I scan barcodes?", a: "Tap Scan (on a phone it's in the bottom bar), allow the camera, and point it at the barcode. Stavoz opens that product so you can count it or record stock in or out." },
+  { group: "Recording stock", q: "How do I do a stock count?", a: "On the product, choose Set count in Update stock and enter what's actually on the shelf. Stavoz records the difference and the date of the count." },
+  { group: "Recording stock", q: "I made a mistake. Can I undo it?", a: "Right after saving, click Undo in the green message. Later, the latest movement of a product can be undone from Stock movements." },
+  { group: "Recipes", q: "How do recipes work?", a: "On a product you make yourself, click Add recipe. Enter how much one batch makes and the ingredients it uses. Then Make N takes the ingredients out of stock and adds what you made, in one step." },
+  { group: "Recipes", q: "What unit do recipe amounts use?", a: "Each ingredient's own unit. If flour is counted in 20 kg bags, half a bag is 0.5. The recipe shows the ingredient cost per batch and per item." },
+  { group: "Ordering", q: "How do I know what to reorder?", a: "Products at or below their reorder point show as Low or Out on the Dashboard and in the reorder list on Reports, with a suggested amount to order." },
+  { group: "Ordering", q: "How do purchase orders work?", a: "Click Order by supplier to create one order per supplier from everything that needs reordering. When the delivery arrives, click Receive on the product to add it to stock." },
+  { group: "Ordering", q: "How do best-before dates work?", a: "On a product, click Add batch and enter the batch's best-before date. Stavoz warns you before it expires (set how early in Settings, Business tab, Alerts)." },
+  { group: "Team and account", q: "How do I add my team?", a: "Settings, Account tab, Team: click Add someone and enter their email and role. Staff record stock; Managers also add products, order and see reports." },
+  { group: "Team and account", q: "How do I keep my account secure?", a: "Settings, Account tab: click Turn on two-step login and scan the code with an authenticator app. You'll be asked for a code when you sign in." },
+  { group: "Team and account", q: "Does it work without internet?", a: "Yes. Keep working offline; your changes sync when you're back online. Choose how often Stavoz checks for your team's changes in Settings, Account tab, under Check for your team's changes." },
+  { group: "Your data", q: "How do I back up or export my data?", a: "Settings, Account tab, Your data: Download backup saves everything in one file, and Restore from backup brings it back. Products and Stock movements also have Export for spreadsheets." },
+];
+
+export default function Help() {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = TOPICS.filter((t) => !q || t.q.toLowerCase().includes(q) || t.a.toLowerCase().includes(q));
+  const groups = [...new Set(shown.map((t) => t.group))];
+
+  return (
+    <PublicPage title="Help" intro="Quick answers to common questions. Can't find yours? Email us and we'll help.">
+      <label className="relative block max-w-[520px]">
+        <span className="sr-only">Search help</span>
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-muted" aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search, e.g. barcode, recipe, backup"
+          className="w-full h-12 pl-10 pr-3 rounded-xl border border-input bg-white text-[15px] outline-none focus:border-ink"
+        />
+      </label>
+
+      {groups.map((g) => (
+        <section key={g} aria-label={g} className="mt-8">
+          <h2 className="text-xl font-bold">{g}</h2>
+          <div className="mt-3 bg-white border border-line rounded-2xl divide-y divide-line-soft">
+            {shown
+              .filter((t) => t.group === g)
+              .map((t) => (
+                <details key={t.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden" open={!!q}>
+                  <summary className="flex justify-between gap-4 font-semibold cursor-pointer list-none">
+                    {t.q}
+                    <span className="text-muted transition-transform group-open:rotate-45" aria-hidden="true">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-2 text-muted">{t.a}</p>
+                </details>
+              ))}
+          </div>
+        </section>
+      ))}
+      {shown.length === 0 && <p className="mt-8 text-muted">Nothing matches "{query}". Try another word, or email us.</p>}
+
+      <section aria-labelledby="contact-h" className="mt-10 bg-navy text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 id="contact-h" className="text-lg font-bold">Still stuck?</h2>
+          <p className="text-navy-text">Tell us what you were trying to do, and we'll help.</p>
+        </div>
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="h-11 px-5 inline-flex items-center rounded-xl bg-accent font-bold hover:bg-accent-800">
+          Email {SUPPORT_EMAIL}
+        </a>
+      </section>
+    </PublicPage>
+  );
+}

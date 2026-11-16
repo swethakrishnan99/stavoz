@@ -6,6 +6,9 @@
 export const MAIN_ORIGIN = "https://stavoz.app";
 export const DEMO_ORIGIN = "https://demo.stavoz.app";
 
+/** Where questions go (forwarded to the owner by Cloudflare Email Routing) */
+export const SUPPORT_EMAIL = "hello@stavoz.app";
+
 const MAIN_HOSTS = ["stavoz.app", "www.stavoz.app"];
 
 /** demo.stavoz.app (or any demo.* address) */
