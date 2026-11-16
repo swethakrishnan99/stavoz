@@ -37,7 +37,7 @@ export default defineConfig({
       },
     }),
   ],
-  base: '/stavoz/', // GitHub Pages serves the site from /stavoz/ (the repository's name)
+  base: '/', // served at the root of https://stavoz.app (public/CNAME tells GitHub Pages the domain)
   test: {
     environment: 'jsdom',
     globals: true,
