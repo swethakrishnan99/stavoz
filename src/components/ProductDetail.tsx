@@ -4,6 +4,7 @@ import Button from "./Button";
 import RecipeCard from "./RecipeCard";
 import VariantsCard from "./VariantsCard";
 import BundleCard from "./BundleCard";
+import { availableQty } from "../lib/sales";
 import { margin } from "../lib/bundles";
 import VariantsDialog from "./VariantsDialog";
 import { variantsOf } from "../lib/variants";
@@ -58,7 +59,7 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ productId, onNavigate, onReorder, onReceive, onDelete }: ProductDetailProps) {
-  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business } = useInventory();
+  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business, reserved } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
@@ -70,6 +71,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
   const [shown, setShown] = useState(HISTORY_PAGE);
 
   const p = products.find((x) => x.id === productId);
+  const held = reserved.get(productId) ?? 0;
   if (!p) {
     return (
       <main className="flex-1 min-w-0 flex flex-col items-start gap-4 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
@@ -192,7 +194,11 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
       )}
 
       <section aria-label="Key numbers" className="anim-stagger grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
-        <KeyNumber label={p.bundle ? "Can sell" : "On hand"} value={`${p.qty} ${p.unit}`} />
+        <KeyNumber
+          label={p.bundle ? "Can sell" : "On hand"}
+          value={`${p.qty} ${p.unit}`}
+          note={!p.bundle && held > 0 ? `${availableQty(p.qty, held)} available · ${held} held for orders` : undefined}
+        />
         {!p.bundle && <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />}
         <KeyNumber label={p.bundle ? "Items cost" : "Unit cost"} value={money(p.unitCost)} />
         {p.price ? (

@@ -33,5 +33,15 @@ do $$ begin assert (select (data->>'qty')::int from public.records where id = 'P
 
 -- a movement for a product the server doesn't have yet is kept, and changes nothing else
 insert into public.records (business_id, collection, id, data) select id, 'movements', 'x1', '{"productId":"NOPE","kind":"in","qty":1}' from b;
+
+-- customer orders sync too; a made-up kind of record is refused
+insert into public.records (business_id, collection, id, data) select id, 'sales', 'so1', '{"number":"1001","status":"toPack"}' from b;
+do $$ begin
+  begin
+    insert into public.records (business_id, collection, id, data) select id, 'nonsense', 'z1', '{}' from public.businesses limit 1;
+    raise exception 'an unknown collection should be refused';
+  exception when check_violation then null;
+  end;
+end $$;
 reset role;
 select 'ALL QUANTITY CHECKS PASSED' as result;

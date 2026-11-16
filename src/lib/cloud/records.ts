@@ -1,9 +1,9 @@
 // How the app's data maps onto cloud records, and what changed since the last sync.
 // Pure functions, so they can be tested without a server.
-import type { Alerts, Batch, Business, LocationInfo, Movement, Product, PurchaseOrder, Supplier } from "../../types";
+import type { Alerts, Batch, Business, LocationInfo, Movement, Product, PurchaseOrder, SalesOrder, Supplier } from "../../types";
 
-export type Collection = "products" | "movements" | "orders" | "locations" | "suppliers" | "batches" | "settings";
-export const COLLECTIONS: Collection[] = ["products", "movements", "orders", "locations", "suppliers", "batches", "settings"];
+export type Collection = "products" | "movements" | "orders" | "locations" | "suppliers" | "batches" | "sales" | "settings";
+export const COLLECTIONS: Collection[] = ["products", "movements", "orders", "locations", "suppliers", "batches", "sales", "settings"];
 
 /** The parts of the app's data that are kept in the cloud (the team lives in its own table) */
 export interface SyncedState {
@@ -13,6 +13,7 @@ export interface SyncedState {
   locations: LocationInfo[];
   suppliers: Supplier[];
   batches: Batch[];
+  sales: SalesOrder[];
   business: Business;
   alerts: Alerts;
   nextPo: number;
@@ -38,6 +39,7 @@ export function itemsOf(s: SyncedState): Record<Collection, Items> {
     locations: new Map(s.locations.map((l) => [l.name, l])),
     suppliers: new Map(s.suppliers.map((x) => [x.name, x])),
     batches: new Map(s.batches.map((b) => [b.id, b])),
+    sales: new Map(s.sales.map((o) => [o.id, o])),
     settings: new Map<string, unknown>([
       ["business", s.business],
       ["alerts", s.alerts],
@@ -149,6 +151,7 @@ export function applyRemote(s: SyncedState, remote: CloudRecord[], synced: Synce
     locations: [...items.locations.values()] as LocationInfo[],
     suppliers: [...items.suppliers.values()] as Supplier[],
     batches: [...items.batches.values()] as Batch[],
+    sales: ([...items.sales.values()] as SalesOrder[]).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)),
     business: (settings.get("business") as Business) ?? s.business,
     alerts: (settings.get("alerts") as Alerts) ?? s.alerts,
     nextPo: (settings.get("nextPo") as { value: number } | undefined)?.value ?? s.nextPo,

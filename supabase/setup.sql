@@ -44,7 +44,7 @@ create table if not exists public.invites (
 -- Deleting sets `deleted`, so other devices learn about it when they sync.
 create table if not exists public.records (
   business_id uuid not null references public.businesses (id) on delete cascade,
-  collection text not null check (collection in ('products', 'movements', 'orders', 'locations', 'suppliers', 'batches', 'settings')),
+  collection text not null,
   id text not null check (char_length(id) between 1 and 200),
   data jsonb,
   deleted boolean not null default false,
@@ -54,6 +54,12 @@ create table if not exists public.records (
   check (data is null or pg_column_size(data) <= 200000)
 );
 create index if not exists records_changes on public.records (business_id, updated_at);
+
+-- Which kinds of record there are. Dropped and added again so running this file again
+-- on an existing database picks up new kinds (customer orders are "sales").
+alter table public.records drop constraint if exists records_collection_check;
+alter table public.records add constraint records_collection_check
+  check (collection in ('products', 'movements', 'orders', 'locations', 'suppliers', 'batches', 'sales', 'settings'));
 
 -- The server decides when a record changed and who changed it, never the device
 create or replace function public.stamp_record() returns trigger
