@@ -152,7 +152,7 @@ export default function AccountForm({ step, onStep, onDone, onTryDemo }: Account
           <button
             type="submit"
             disabled={busy}
-            className="h-[52px] rounded-[14px] bg-gradient-to-r from-[#E2554A] to-accent text-white text-base font-bold shadow-[0_12px_26px_-10px_rgba(201,61,49,0.7)] hover:brightness-105 disabled:opacity-60 cursor-pointer"
+            className="h-[52px] rounded-[14px] bg-accent hover:bg-accent-800 text-white text-base font-bold hover:brightness-105 disabled:opacity-60 cursor-pointer"
           >
             {busy ? "One moment…" : step === "signIn" ? "Sign in" : step === "signUp" ? "Create account" : "Send reset link"}
           </button>
