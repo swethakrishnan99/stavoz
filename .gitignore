@@ -6,3 +6,6 @@ dist-ssr
 
 # Cloudflare
 .wrangler
+
+# TypeScript build cache
+*.tsbuildinfo
