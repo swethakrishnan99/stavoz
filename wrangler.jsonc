@@ -1,0 +1,16 @@
+// Cloudflare hosting for Stavoz. Every push to main builds (npm run build) and runs `npx wrangler deploy`.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "stavoz",
+  "compatibility_date": "2026-10-01",
+  // Build the app before every deploy and preview, whatever the dashboard's build command says
+  "build": { "command": "npm run build" },
+  // Lets Cloudflare make a preview link for every pull request (npx wrangler preview)
+  "previews": {},
+  "assets": {
+    // The built app
+    "directory": "./dist",
+    // Any address that isn't a file (/dashboard, /products/ING-0012) opens index.html, and the app shows the page
+    "not_found_handling": "single-page-application"
+  }
+}
