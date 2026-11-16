@@ -75,7 +75,7 @@ describe("opening a business from the cloud", () => {
   it("lets the owner choose how often to check for the team's changes, 5 minutes by default", async () => {
     const { backend, auth } = await signedInWithBusiness();
     render(
-      <MemoryRouter initialEntries={["/settings"]}>
+      <MemoryRouter initialEntries={["/settings/account"]}>
         <AuthContext.Provider value={auth}>
           <InventoryProvider>
             <App />

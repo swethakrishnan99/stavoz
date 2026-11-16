@@ -56,7 +56,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
           {PLAN.name} · {products.length} of {PLAN.limit} items
         </div>
         {currentUser && (
-          <button type="button" onClick={() => onNavigate("settings")} className="mt-2 text-left hover:text-white cursor-pointer">
+          <button type="button" onClick={() => routerNavigate("/settings/account")} className="mt-2 text-left hover:text-white cursor-pointer">
             {cloud.linked ? "Signed in as" : "Using as"} <span className="font-semibold text-white">{currentUser.name}</span> · {currentUser.role}
           </button>
         )}

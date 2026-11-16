@@ -130,3 +130,16 @@ describe("phone More tab", () => {
     expect(within(bar).getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page");
   });
 });
+
+describe("settings tabs", () => {
+  it("splits Settings into Business and Account", async () => {
+    renderApp(<App />, { route: "/settings" });
+    expect(screen.getByRole("tab", { name: "Business" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Suppliers" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Team" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Account" }));
+    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Team" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Suppliers" })).not.toBeInTheDocument();
+  });
+});

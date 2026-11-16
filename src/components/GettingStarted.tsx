@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router";
 import { Check, PackagePlus, FileSpreadsheet, Smartphone, Users } from "lucide-react";
 import Button from "./Button";
 import { useInventory } from "../state/inventoryContext";
@@ -7,6 +8,7 @@ import type { Navigate } from "../types";
 /** What a new business sees on the Dashboard until it has products */
 export default function GettingStarted({ onNavigate, onAddProduct }: { onNavigate: Navigate; onAddProduct: () => void }) {
   const { business, products, team, can } = useInventory();
+  const navigate = useNavigate();
   const { how, install } = useInstallPrompt();
 
   const steps = [
@@ -44,7 +46,7 @@ export default function GettingStarted({ onNavigate, onAddProduct }: { onNavigat
       icon: Users,
       title: "Add your team",
       text: "Staff can record stock and count, without changing products or settings.",
-      action: can("manageTeam") && <Button onClick={() => onNavigate("settings")}>Add someone</Button>,
+      action: can("manageTeam") && <Button onClick={() => navigate("/settings/account")}>Add someone</Button>,
     },
   ];
 

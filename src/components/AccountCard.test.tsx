@@ -33,7 +33,7 @@ function fakeAuth(over: Partial<Auth> = {}): Auth {
   };
 }
 
-function renderWith(auth: Auth, route = "/settings", mode: string | null = "own") {
+function renderWith(auth: Auth, route = "/settings/account", mode: string | null = "own") {
   if (mode) localStorage.setItem("stocknest:v2:mode", JSON.stringify(mode));
   return render(
     <MemoryRouter initialEntries={[route]}>
@@ -194,7 +194,7 @@ describe("account and sync", () => {
   });
 
   it("signs out from Settings and shows the sign-in page", async () => {
-    const signOut = renderSigningOut("/settings", "demo");
+    const signOut = renderSigningOut("/settings/account", "demo");
     const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));
@@ -214,7 +214,7 @@ describe("account and sync", () => {
 
   it("uploads this device's business and keeps it synced", async () => {
     const auth = fakeAuth();
-    renderWith(auth, "/settings", null);
+    renderWith(auth, "/settings/account", null);
     // start a business of her own first
     await userEvent.click(await screen.findByRole("button", { name: /Set up my business/ }));
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
@@ -273,7 +273,7 @@ describe("account and sync", () => {
       { collection: "products", id: "FIS-0001", data: { id: "FIS-0001", name: "Neon tetra", initial: "N", tint: "#fff", cat: "Fish", loc: "Tank 1", qty: 30, unit: "fish", reorder: 10, unitCost: 1 } },
     ]);
     localStorage.setItem("sb-test-auth-token", "session");
-    renderSigningOut("/settings", "demo", base);
+    renderSigningOut("/settings/account", "demo", base);
     // the demo is replaced: a loading screen, then the business
     expect(await screen.findByText("Loading Green Water Aquatics…")).toBeInTheDocument();
     expect(await screen.findByText(/Green Water Aquatics stays safe in the cloud/, {}, { timeout: 4000 })).toBeInTheDocument();
@@ -285,7 +285,7 @@ describe("account and sync", () => {
 
   it("offers to upload a business that's only on this device before signing out", async () => {
     const base = fakeAuth();
-    renderSigningOut("/settings", "own", base);
+    renderSigningOut("/settings/account", "own", base);
     const account = screen.getByRole("region", { name: "Account and sync" });
     await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
     const ask = screen.getByRole("dialog", { name: "Upload before signing out?" });
@@ -307,7 +307,7 @@ describe("account and sync", () => {
 
   it("can sign out without uploading", async () => {
     const base = fakeAuth();
-    renderSigningOut("/settings", "own", base);
+    renderSigningOut("/settings/account", "own", base);
     await userEvent.click(within(screen.getByRole("region", { name: "Account and sync" })).getByRole("button", { name: "Sign out" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Upload before signing out?" })).getByRole("button", { name: "Sign out without uploading" }));
     await waitFor(() => expect(reloadAt).toHaveBeenCalledWith("/login"));

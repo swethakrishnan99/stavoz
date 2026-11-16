@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router";
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { Check, Download, Pencil, Plus, Smartphone, Trash2, Upload, UserPlus, X } from "lucide-react";
 import Button from "./Button";
@@ -565,35 +566,79 @@ function DataCard() {
   );
 }
 
-export default function Settings() {
+const TABS = [
+  { key: "business", label: "Business", path: "/settings", subtitle: "How your business runs: details, fields, alerts and suppliers" },
+  { key: "account", label: "Account", path: "/settings/account", subtitle: "Sign-in, your team and your data" },
+] as const;
+
+export default function Settings({ tab: asked = "business" }: { tab?: "business" | "account" }) {
   const { can, products, mode } = useInventory();
+  const navigate = useNavigate();
   const usedPct = Math.round((products.length / PLAN.limit) * 100);
+  // Staff can't change business settings, so they only have the Account tab
+  const tabs = TABS.filter((t) => t.key !== "business" || can("manageBusiness") || can("order"));
+  const tab = tabs.some((t) => t.key === asked) ? asked : tabs[0].key;
+  const current = TABS.find((t) => t.key === tab)!;
 
   return (
     <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
-      <PageHeader title="Settings" subtitle="Your business, alerts, suppliers, team and data" />
+      <PageHeader title="Settings" subtitle={current.subtitle} />
 
-      <div className="anim-stagger max-w-[820px] flex flex-col gap-4">
-        <AccountCard />
-        <YouCard />
-        {can("manageBusiness") && <BusinessCard />}
-        {can("manageBusiness") && <CustomFieldsCard />}
-        {can("manageBusiness") && <AlertsCard />}
-        {can("order") && <SuppliersCard />}
-        {can("manageTeam") && <TeamCard />}
-        {can("manageData") && <DataCard />}
-        {mode !== null && can("manageBusiness") && (
-          <Card id="plan-h" title="Plan">
-            <div className="flex-1 min-w-[220px]">
-              <div className="font-semibold text-[15px]">{PLAN.name}</div>
-              <div className="text-[13px] text-muted mb-2">
-                {products.length} of {PLAN.limit} items used
-              </div>
-              <div className="h-2.5 bg-line-soft rounded-md overflow-hidden" role="img" aria-label={`${usedPct}% of the item limit used`}>
-                <div className="h-2.5 bg-navy-700 rounded-md" style={{ width: `${usedPct}%` }} />
-              </div>
-            </div>
-          </Card>
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Settings" className="max-w-[820px] flex gap-2 border-b border-line -mt-1">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              id={`tab-${t.key}`}
+              aria-selected={t.key === tab}
+              aria-controls="settings-panel"
+              onClick={() => navigate(t.path)}
+              className={`h-11 px-4 -mb-px border-b-[3px] text-[15px] font-semibold cursor-pointer transition-colors ${
+                t.key === tab ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div
+        key={tab}
+        id="settings-panel"
+        role={tabs.length > 1 ? "tabpanel" : undefined}
+        aria-labelledby={tabs.length > 1 ? `tab-${tab}` : undefined}
+        className="anim-stagger max-w-[820px] flex flex-col gap-4"
+      >
+        {tab === "business" ? (
+          <>
+            {can("manageBusiness") && <BusinessCard />}
+            {can("manageBusiness") && <CustomFieldsCard />}
+            {can("manageBusiness") && <AlertsCard />}
+            {can("order") && <SuppliersCard />}
+          </>
+        ) : (
+          <>
+            <AccountCard />
+            <YouCard />
+            {can("manageTeam") && <TeamCard />}
+            {can("manageData") && <DataCard />}
+            {mode !== null && can("manageBusiness") && (
+              <Card id="plan-h" title="Plan">
+                <div className="flex-1 min-w-[220px]">
+                  <div className="font-semibold text-[15px]">{PLAN.name}</div>
+                  <div className="text-[13px] text-muted mb-2">
+                    {products.length} of {PLAN.limit} items used
+                  </div>
+                  <div className="h-2.5 bg-line-soft rounded-md overflow-hidden" role="img" aria-label={`${usedPct}% of the item limit used`}>
+                    <div className="h-2.5 bg-navy-700 rounded-md" style={{ width: `${usedPct}%` }} />
+                  </div>
+                </div>
+              </Card>
+            )}
+          </>
         )}
       </div>
     </main>
