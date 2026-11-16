@@ -24,7 +24,7 @@ export default function StatCard({ label, value, note, tone, onClick, delay }: S
       type={onClick ? "button" : undefined}
       onClick={onClick}
       style={delay === undefined ? undefined : { animationDelay: `${delay}s` }}
-      className={`${delay === undefined ? "" : "dash-rise"} dash-lift text-left min-w-0 bg-card border border-card rounded-[18px] p-4 sm:p-5 ${
+      className={`${delay === undefined ? "" : "dash-rise"} dash-lift text-left min-w-0 bg-card border border-line rounded-[18px] p-4 sm:p-5 ${
         onClick ? "cursor-pointer hover:border-line" : ""
       }`}
     >

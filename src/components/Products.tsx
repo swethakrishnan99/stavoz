@@ -169,7 +169,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
               onClick={() => filterSetter(setCat)(c)}
               aria-pressed={cat === c}
               className={`h-11 px-4 rounded-full border text-sm font-semibold cursor-pointer transition-colors ${
-                cat === c ? "bg-navy border-navy text-white" : "bg-white border-input text-ink hover:bg-line-soft"
+                cat === c ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
               }`}
             >
               {c}
@@ -271,7 +271,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
             </thead>
             <tbody>
               {pageRows.map((r) => (
-                <tr key={r.id} className={`border-t border-line-soft hover:bg-card/60 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}>
+                <tr key={r.id} className={`border-t border-line-soft hover:bg-cream/60 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}>
                   <td className="py-3 px-5">
                     <div className="flex items-center gap-3">
                       <ProductTile initial={r.initial} tint={r.tint} photo={r.photo} />
@@ -312,7 +312,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                   <td className="py-3 px-5 text-right">{r.value}</td>
                   {canEdit && (
                     <td className="py-3 pr-5 text-right whitespace-nowrap">
-                      <button type="button" onClick={() => setEditingId(r.id)} aria-label={`Edit ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-card hover:text-ink cursor-pointer">
+                      <button type="button" onClick={() => setEditingId(r.id)} aria-label={`Edit ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-cream hover:text-ink cursor-pointer">
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button type="button" onClick={() => setDeletingId(r.id)} aria-label={`Delete ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-danger-100 hover:text-danger cursor-pointer">

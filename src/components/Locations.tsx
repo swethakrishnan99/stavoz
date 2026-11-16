@@ -47,9 +47,9 @@ export default function Locations({ onOpenLocation }: { onOpenLocation: (locatio
           <section
             key={l.name}
             aria-labelledby={`loc-${i}`}
-            className={`dash-lift bg-card border rounded-[18px] p-5 flex flex-col gap-4 ${l.name === added ? "border-success ring-2 ring-success-100" : "border-card"}`}
+            className={`dash-lift bg-card border rounded-[18px] p-5 flex flex-col gap-4 ${l.name === added ? "border-success ring-2 ring-success-100" : "border-line"}`}
           >
-            <div className="flex items-start gap-3">
+            <div className="box-head mb-0! flex items-start gap-3">
               <span className="w-11 h-11 shrink-0 rounded-xl bg-white text-navy-700 flex items-center justify-center">
                 <MapPin className="w-5 h-5" />
               </span>
@@ -59,10 +59,10 @@ export default function Locations({ onOpenLocation }: { onOpenLocation: (locatio
               </div>
               {can("editProducts") && (
                 <div className="flex gap-1 -mr-2 -mt-1">
-                  <button type="button" onClick={() => setEditing(l)} aria-label={`Edit ${l.name}`} className="w-9 h-9 grid place-items-center rounded-lg text-muted hover:bg-white hover:text-ink cursor-pointer">
+                  <button type="button" onClick={() => setEditing(l)} aria-label={`Edit ${l.name}`} className="w-9 h-9 grid place-items-center rounded-lg text-muted hover:bg-cream hover:text-ink cursor-pointer">
                     <Pencil className="w-4 h-4" />
                   </button>
-                  <button type="button" onClick={() => setDeleting(l)} aria-label={`Delete ${l.name}`} className="w-9 h-9 grid place-items-center rounded-lg text-muted hover:bg-white hover:text-danger cursor-pointer">
+                  <button type="button" onClick={() => setDeleting(l)} aria-label={`Delete ${l.name}`} className="w-9 h-9 grid place-items-center rounded-lg text-muted hover:bg-cream hover:text-danger cursor-pointer">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>

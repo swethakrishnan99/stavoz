@@ -127,7 +127,7 @@ export default function StockMovements({ onNavigate }: { onNavigate: Navigate })
               onClick={() => filter(setType)(key)}
               aria-pressed={type === key}
               className={`h-11 px-4 rounded-full border text-sm font-semibold cursor-pointer transition-colors ${
-                type === key ? "bg-navy border-navy text-white" : "bg-white border-input text-ink hover:bg-line-soft"
+                type === key ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
               }`}
             >
               {label}

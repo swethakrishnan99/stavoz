@@ -24,8 +24,8 @@ interface PanelProps {
 
 function Panel({ id, title, action, children, className = "", delay = 0 }: PanelProps) {
   return (
-    <section aria-labelledby={id} style={{ animationDelay: `${delay}s` }} className={`dash-rise dash-lift bg-card border border-card rounded-[20px] p-5 pb-3 ${className}`}>
-      <div className="flex justify-between items-center mb-2">
+    <section aria-labelledby={id} style={{ animationDelay: `${delay}s` }} className={`dash-rise dash-lift bg-card border border-line rounded-[20px] p-5 pb-3 ${className}`}>
+      <div className="box-head mb-0! flex justify-between items-center">
         <h2 id={id} className="text-lg font-bold">{title}</h2>
         {action}
       </div>
@@ -34,7 +34,7 @@ function Panel({ id, title, action, children, className = "", delay = 0 }: Panel
   );
 }
 
-const softButton = "bg-card! border-card! hover:bg-line-soft!";
+const softButton = "bg-cream! border-cream! hover:bg-line-soft!";
 
 function greeting(hour = new Date().getHours()) {
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -138,7 +138,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
             type="button"
             onClick={() => onNavigate("movements")}
             style={{ animationDelay: "0.45s" }}
-            className="dash-rise dash-lift flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 rounded-[16px] bg-card border border-card text-left text-sm cursor-pointer"
+            className="dash-rise dash-lift flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 rounded-[16px] bg-cream border border-cream text-left text-sm cursor-pointer"
           >
             <PackageCheck className="w-5 h-5 text-navy-700" aria-hidden="true" />
             <strong>Yesterday</strong>
@@ -164,7 +164,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
             {reorderList.map((item, i) => {
               const order = orders[item.id];
               return (
-                <div key={item.id} style={{ animationDelay: `${0.75 + i * 0.06}s` }} className="dash-slide flex items-center gap-3 py-3 px-2 -mx-2 rounded-xl border-t border-line-soft hover:bg-white transition-colors">
+                <div key={item.id} style={{ animationDelay: `${0.75 + i * 0.06}s` }} className="dash-slide flex items-center gap-3 py-3 px-2 -mx-2 rounded-xl border-t border-line-soft hover:bg-cream transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-[15px]">{item.name}</div>
                     <div className="text-[13px] text-muted" aria-live="polite">

@@ -15,7 +15,8 @@
 
   /* Warm neutrals, as on the landing page: white pages with cream boxes */
   --color-page: #ffffff;
-  --color-card: #f6f4f1;
+  --color-card: #ffffff;
+  --color-cream: #f6f4f1;
   --color-ink: #0f1e3d;
   --color-muted: #5f5b66;
   --color-line: #eae4de;
@@ -201,3 +202,23 @@ body {
 @keyframes bar-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .bar-rise { transform-origin: bottom; animation: bar-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .bar-rise { animation: none; } }
+
+/* The cream heading bar across the top of a white box (boxes use p-5) */
+.box-head {
+  background: var(--color-cream);
+  margin: -20px -20px 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--color-line);
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+/* Phone boxes use px-4 pt-4 */
+.box-head-tight {
+  margin: -16px -16px 0;
+  padding: 6px 16px;
+  border-bottom-color: transparent; /* the first row draws the line */
+}
+/* The heading bar already draws a line, so the first row under it doesn't need its own */
+.box-head + .border-t {
+  border-top-color: transparent;
+}

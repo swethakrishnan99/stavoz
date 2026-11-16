@@ -18,7 +18,7 @@ export function ModeToggle({ modes, value, onChange }: ModeToggleProps) {
           onClick={() => onChange(key)}
           aria-pressed={value === key}
           className={`h-11 rounded-[9px] text-sm font-semibold text-ink cursor-pointer transition-colors ${
-            value === key ? "bg-white shadow-sm" : "hover:bg-white/60"
+            value === key ? "bg-white shadow-sm" : "hover:bg-cream/60"
           }`}
         >
           {label}

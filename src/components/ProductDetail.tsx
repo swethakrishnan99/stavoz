@@ -25,7 +25,7 @@ const MODES: [MovementKind, string][] = [
 
 function KeyNumber({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="bg-card border border-card rounded-[14px] p-[18px]">
+    <div className="bg-card border border-line rounded-[14px] p-[18px]">
       <div className="text-sm text-muted">{label}</div>
       <div className="font-display text-[28px] font-bold mt-1 leading-tight">{value}</div>
     </div>
@@ -190,9 +190,11 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
       <div className="anim-stagger flex flex-wrap items-start gap-4">
         <section
           aria-labelledby="adj-h"
-          className="flex-[1_1_340px] bg-card border border-card rounded-[14px] p-5 flex flex-col gap-4"
+          className="flex-[1_1_340px] bg-card border border-line rounded-[14px] p-5 flex flex-col gap-4"
         >
-          <h2 id="adj-h" className="text-lg font-bold">Update stock</h2>
+          <div className="box-head mb-0!">
+            <h2 id="adj-h" className="text-lg font-bold">Update stock</h2>
+          </div>
           <ModeToggle modes={MODES} value={mode} onChange={setMode} />
           <div>
             <div className="text-sm font-semibold mb-2">Quantity</div>
@@ -243,8 +245,8 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         </section>
 
         <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
-          <section aria-labelledby="bat-h" className="bg-card border border-card rounded-[14px] p-5">
-            <div className="flex justify-between items-center gap-3 mb-3">
+          <section aria-labelledby="bat-h" className="bg-card border border-line rounded-[14px] p-5">
+            <div className="box-head flex justify-between items-center gap-3">
               <div>
                 <h2 id="bat-h" className="text-lg font-bold">Best-before dates</h2>
                 <p className="text-[13px] text-muted">Batches with a date get an alert before they expire.</p>
@@ -322,8 +324,8 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
             )}
           </section>
 
-          <section aria-labelledby="his-h" className="bg-card border border-card rounded-[14px] p-5">
-            <div className="flex justify-between items-center mb-1">
+          <section aria-labelledby="his-h" className="bg-card border border-line rounded-[14px] p-5">
+            <div className="box-head mb-1! flex justify-between items-center">
               <h2 id="his-h" className="text-lg font-bold">Stock history</h2>
               <Button className="px-3.5 text-sm" onClick={exportHistory} disabled={history.length === 0}>
                 Export

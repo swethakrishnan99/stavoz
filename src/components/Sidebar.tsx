@@ -40,7 +40,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
               onClick={() => onNavigate(key)}
               aria-current={isActive ? "page" : undefined}
               className={`flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-left cursor-pointer transition-colors ${
-                isActive ? "bg-white/10 text-white font-semibold" : "text-navy-text hover:bg-white/[.06] hover:text-white"
+                isActive ? "bg-white/10 text-white font-semibold" : "text-navy-text hover:bg-cream/[.06] hover:text-white"
               }`}
             >
               <Icon className="w-[18px] h-[18px]" />

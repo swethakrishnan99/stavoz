@@ -170,11 +170,13 @@ export default function AccountCard() {
   const others = cloud.businesses ?? [];
 
   return (
-    <section aria-labelledby="acct-h" className="bg-card border border-card rounded-[14px] p-5">
-      <h2 id="acct-h" className="text-lg font-bold flex items-center gap-2">
-        <Cloud className="w-5 h-5 text-navy-700" aria-hidden="true" />
-        Account and sync
-      </h2>
+    <section aria-labelledby="acct-h" className="bg-card border border-line rounded-[14px] p-5">
+      <div className="box-head mb-1!">
+        <h2 id="acct-h" className="text-lg font-bold flex items-center gap-2">
+          <Cloud className="w-5 h-5 text-navy-700" aria-hidden="true" />
+          Account and sync
+        </h2>
+      </div>
 
       {auth.status === "loading" && <p className="mt-3 text-sm text-muted">Checking your account…</p>}
 

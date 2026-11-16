@@ -43,11 +43,13 @@ export default function CustomFieldsCard() {
   }
 
   return (
-    <section aria-labelledby="fields-h" className="bg-card border border-card rounded-[14px] p-5">
-      <h2 id="fields-h" className="text-lg font-bold">Custom fields</h2>
-      <p className="text-[13px] text-muted mt-0.5">
-        Track anything your products need, like size, colour, allergens or a warranty date. Add as many as you like. You can search and filter Products by them.
-      </p>
+    <section aria-labelledby="fields-h" className="bg-card border border-line rounded-[14px] p-5">
+      <div className="box-head mb-0!">
+        <h2 id="fields-h" className="text-lg font-bold">Custom fields</h2>
+        <p className="text-[13px] text-muted mt-0.5">
+          Track anything your products need, like size, colour, allergens or a warranty date. Add as many as you like. You can search and filter Products by them.
+        </p>
+      </div>
 
       <ul className="mt-4 flex flex-col">
         {fields.map((f) => (

@@ -26,8 +26,8 @@ interface CardProps {
 
 function Card({ id, title, subtitle, action, children, className = "" }: CardProps) {
   return (
-    <section aria-labelledby={id} className={`bg-card border border-card rounded-[20px] p-5 ${className}`}>
-      <div className="flex justify-between items-start gap-3 mb-4">
+    <section aria-labelledby={id} className={`bg-card border border-line rounded-[20px] p-5 ${className}`}>
+      <div className="box-head flex justify-between items-start gap-3">
         <div>
           <h2 id={id} className="text-lg font-bold">{title}</h2>
           {subtitle && <p className="text-[13px] text-muted mt-0.5">{subtitle}</p>}
@@ -107,7 +107,7 @@ function BarList({ rows, value, empty, tone = "bg-navy" }: BarListProps) {
             <span className="font-medium min-w-0 truncate">{r.name}</span>
             <span className="font-semibold whitespace-nowrap">{value(r)}</span>
           </div>
-          <div className="h-2.5 bg-white rounded-md overflow-hidden">
+          <div className="h-2.5 bg-cream rounded-md overflow-hidden">
             <div className={`h-2.5 rounded-md ${tone}`} style={{ width: `${(r.sortBy / max) * 100}%` }} />
           </div>
         </div>
@@ -257,7 +257,7 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           {categoryValues.map((c) => (
             <div key={c.name} className="grid grid-cols-[110px_minmax(0,1fr)_84px] gap-3 items-center text-[13px]">
               <div className="font-medium truncate">{c.name}</div>
-              <div className="h-2 bg-white rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
+              <div className="h-2 bg-cream rounded-full overflow-hidden" role="img" aria-label={`${c.pct}% of the largest category`}>
                 <div className="h-2 bg-navy rounded-full bar-grow" style={{ width: `${c.pct}%` }} />
               </div>
               <div className="font-semibold text-right">{c.value}</div>

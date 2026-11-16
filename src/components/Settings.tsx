@@ -26,10 +26,12 @@ const linkButton = "text-sm font-semibold text-navy-700 hover:underline cursor-p
 
 function Card({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="bg-card border border-card rounded-[14px] p-5">
-      <h2 id={id} className="text-lg font-bold">{title}</h2>
-      {hint && <p className="text-[13px] text-muted mt-0.5">{hint}</p>}
-      <div className="mt-4">{children}</div>
+    <section aria-labelledby={id} className="bg-card border border-line rounded-[14px] p-5">
+      <div className="box-head">
+        <h2 id={id} className="text-lg font-bold">{title}</h2>
+        {hint && <p className="text-[13px] text-muted mt-0.5">{hint}</p>}
+      </div>
+      <div>{children}</div>
     </section>
   );
 }

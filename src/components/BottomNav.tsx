@@ -71,7 +71,7 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
                 aria-current={active === key ? "page" : undefined}
                 className="flex items-center gap-3.5 py-3.5 border-t border-line-soft first:border-t-0 text-left cursor-pointer"
               >
-                <span className="w-10 h-10 rounded-xl bg-card flex items-center justify-center text-navy-700">
+                <span className="w-10 h-10 rounded-xl bg-cream flex items-center justify-center text-navy-700">
                   <Icon className="w-5 h-5" />
                 </span>
                 <span className="flex-1 min-w-0">
