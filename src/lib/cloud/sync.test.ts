@@ -4,7 +4,7 @@ import { memoryBackend } from "./memoryBackend";
 import { newOnHand, DEFAULT_ALERTS, DEFAULT_BUSINESS } from "../sampleData";
 import type { Movement, Product } from "../../types";
 
-const empty: SyncedState = { products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], business: { ...DEFAULT_BUSINESS, categories: [] }, alerts: DEFAULT_ALERTS, nextPo: 1001 };
+const empty: SyncedState = { products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [] }, alerts: DEFAULT_ALERTS, nextPo: 1001 };
 const product = (id: string, qty: number, over: Partial<Product> = {}): Product => ({ id, name: id, initial: "P", tint: "#fff", cat: "Ingredients", loc: "Pantry", qty, unit: "bags", reorder: 2, unitCost: 1, ...over });
 let n = 0;
 
@@ -77,6 +77,16 @@ describe("cloud records", () => {
     const { state } = applyRemote(s, [{ collection: "products", id: "A", data: product("A", 1, { name: "Theirs" }) }], synced);
     expect(state.products[0].name).toBe("Mine");
     expect(fingerprint({ a: 1 })).not.toBe(fingerprint({ a: 2 }));
+  });
+});
+
+describe("customer orders", () => {
+  it("are sent and received like everything else, newest first", () => {
+    const order = (id: string, at: string) => ({ id, number: id, channel: "Manual" as const, customer: "Sam", at, lines: [], status: "toPack" as const });
+    const s: SyncedState = { ...empty, sales: [order("so1", "2026-11-16T09:00")] };
+    expect(changesToPush(s, {}).filter((r) => r.collection === "sales").map((r) => r.id)).toEqual(["so1"]);
+    const { state } = applyRemote(s, [{ collection: "sales", id: "so2", data: order("so2", "2026-11-16T10:00") }], printsOf(s));
+    expect(state.sales.map((o) => o.id)).toEqual(["so2", "so1"]);
   });
 });
 

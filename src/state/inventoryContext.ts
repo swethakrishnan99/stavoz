@@ -20,6 +20,7 @@ import type {
   Product,
   PurchaseOrder,
   ReorderItem,
+  SalesOrder,
   Summary,
   TeamMember,
 } from "../types";
@@ -43,6 +44,18 @@ export interface Inventory {
   suppliers: Supplier[];
   batches: Batch[];
   alerts: Alerts;
+  sales: SalesOrder[]; // customer orders, newest first
+  reserved: Map<string, number>; // how much of each product open customer orders hold
+
+  /** Adds a customer order to pack; an order already brought in from the same store is skipped */
+  addSale: (order: Omit<SalesOrder, "id" | "status"> & { id?: string }) => void;
+  packSale: (id: string) => void;
+  unpackSale: (id: string) => void;
+  /** Ships an order: its items leave stock as "Sold" */
+  shipSale: (id: string, tracking?: string) => void;
+  cancelSale: (id: string) => void;
+  /** Puts returned items back in stock as "Customer return" */
+  returnSale: (id: string, back: { productId: string; qty: number }[], note?: string) => void;
 
   recordMovement: (productId: string, input: MovementInput) => void;
   undoMovement: (movementId: string) => boolean;

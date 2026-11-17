@@ -11,6 +11,7 @@ import Products from "./components/Products";
 import ProductDetail from "./components/ProductDetail";
 import ScanCount from "./components/ScanCount";
 import StockMovements from "./components/StockMovements";
+import Sales from "./components/Sales";
 import Locations from "./components/Locations";
 import Reports from "./components/Reports";
 import Settings from "./components/Settings";
@@ -39,6 +40,7 @@ const PATHS: Partial<Record<Screen, string>> = {
   dashboard: "/dashboard",
   products: "/products",
   movements: "/movements",
+  sales: "/orders",
   locations: "/locations",
   reports: "/reports",
   settings: "/settings",
@@ -258,6 +260,7 @@ export default function App() {
           element={<ProductRoute onNavigate={navigate} onReorder={reorderProduct} onReceive={setReceiving} onDelete={handleDelete} />}
         />
         <Route path="/movements" element={<StockMovements onNavigate={navigate} />} />
+        <Route path="/orders" element={<Sales />} />
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />
         <Route path="/reports" element={can("viewReports") ? <Reports onOrderBySupplier={() => setOrderingBySupplier(true)} /> : <NotAllowed what="Reports" />} />
         <Route path="/settings" element={<Settings tab="business" />} />

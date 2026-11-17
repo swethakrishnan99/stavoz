@@ -1,0 +1,121 @@
+// Customer orders: what's waiting to be packed and shipped, and the stock held for it.
+// Stock is held (reserved) from the moment an order comes in and leaves on hand when it ships,
+// so "available" is what can still be promised to the next customer.
+import { round3 } from "./recipes";
+import type { Product, SalesLine, SalesOrder, SalesStatus } from "../types";
+
+export const STATUS_LABELS: Record<SalesStatus, string> = {
+  toPack: "To pack",
+  packed: "Packed",
+  shipped: "Shipped",
+  cancelled: "Cancelled",
+};
+
+/** Orders whose stock is still held */
+export const isOpen = (o: SalesOrder) => o.status === "toPack" || o.status === "packed";
+
+export const orderTotal = (o: Pick<SalesOrder, "lines">) => o.lines.reduce((n, l) => n + l.qty * l.price, 0);
+export const orderUnits = (o: Pick<SalesOrder, "lines">) => o.lines.reduce((n, l) => n + l.qty, 0);
+
+/** The stocked products a line takes: a bundle's items, or the product itself */
+export function stockFor(productId: string, qty: number, products: Product[]): { product: Product; qty: number }[] {
+  const p = products.find((x) => x.id === productId);
+  if (!p) return [];
+  if (!p.bundle) return [{ product: p, qty }];
+  return p.bundle.flatMap((l) => {
+    const item = products.find((x) => x.id === l.productId);
+    return item ? [{ product: item, qty: round3(l.qty * qty) }] : [];
+  });
+}
+
+/** Everything some lines take from stock, one entry per product (a product can be in a bundle and on its own) */
+export function stockForLines(lines: { productId: string; qty: number }[], products: Product[]): { product: Product; qty: number }[] {
+  const total = new Map<string, { product: Product; qty: number }>();
+  for (const l of lines) {
+    for (const s of stockFor(l.productId, l.qty, products)) {
+      const seen = total.get(s.product.id);
+      total.set(s.product.id, { product: s.product, qty: round3((seen?.qty ?? 0) + s.qty) });
+    }
+  }
+  return [...total.values()];
+}
+
+/** How much of each product open orders are holding */
+export function reservedByProduct(sales: SalesOrder[], products: Product[]): Map<string, number> {
+  const held = new Map<string, number>();
+  for (const s of stockForLines(sales.filter(isOpen).flatMap((o) => o.lines), products)) held.set(s.product.id, s.qty);
+  return held;
+}
+
+/** On hand minus what open orders hold, never below zero */
+export const availableQty = (onHand: number, reserved: number) => Math.max(0, round3(onHand - reserved));
+
+/**
+ * Products an order can't be packed from right now: there isn't enough on hand for this order
+ * on top of the orders that came in before it.
+ */
+export function shortItems(order: SalesOrder, sales: SalesOrder[], products: Product[]): string[] {
+  const earlier = sales.filter((o) => isOpen(o) && o.id !== order.id && o.at <= order.at);
+  const before = reservedByProduct(earlier, products);
+  return stockForLines(order.lines, products)
+    .filter((s) => s.qty > s.product.qty - (before.get(s.product.id) ?? 0))
+    .map((s) => s.product.name);
+}
+
+/** The next order number for orders entered by hand */
+export function nextOrderNumber(sales: SalesOrder[]): string {
+  const used = sales.filter((o) => o.channel === "Manual").map((o) => Number(o.number)).filter(Number.isFinite);
+  return String(Math.max(1000, ...used) + 1);
+}
+
+/** Lines that can still come back, with how many */
+export const returnable = (o: SalesOrder) => o.lines.map((l) => ({ ...l, left: round3(l.qty - (l.returned ?? 0)) })).filter((l) => l.left > 0);
+
+/** Adds returned quantities to an order's lines */
+export function withReturns(lines: SalesLine[], back: { productId: string; qty: number }[]): SalesLine[] {
+  return lines.map((l) => {
+    const r = back.find((b) => b.productId === l.productId);
+    return r ? { ...l, returned: round3(Math.min(l.qty, (l.returned ?? 0) + r.qty)) } : l;
+  });
+}
+
+/** A few orders for the demo bakery, ordered earlier today */
+export function sampleSales(today: string): SalesOrder[] {
+  const line = (productId: string, name: string, qty: number, price: number): SalesLine => ({ productId, name, qty, price });
+  return [
+    {
+      id: "so-demo-1",
+      number: "#1043",
+      channel: "Shopify",
+      customer: "Priya Raman",
+      address: "88 Queen St E, Toronto ON M5C 1S6",
+      at: `${today}T09:12`,
+      lines: [line("BKD-0020", "Pastry gift box, 6 pieces", 1, 24), line("BKD-0009", "Croissant", 4, 3.75)],
+      status: "toPack",
+    },
+    {
+      id: "so-demo-2",
+      number: "1012",
+      channel: "Manual",
+      customer: "Corner Café",
+      note: "Pick up at the back door",
+      at: `${today}T08:40`,
+      lines: [line("BKD-0006", "Cinnamon roll", 12, 4.5)],
+      status: "packed",
+      packedAt: `${today}T09:30`,
+    },
+    {
+      id: "so-demo-3",
+      number: "#1041",
+      channel: "Shopify",
+      customer: "Marcus Lee",
+      address: "12 Elm Ave, Scarborough ON M1K 2B4",
+      at: `${today}T07:55`,
+      lines: [line("BKD-0020", "Pastry gift box, 6 pieces", 2, 24)],
+      status: "shipped",
+      packedAt: `${today}T08:10`,
+      shippedAt: `${today}T08:25`,
+      tracking: "Canada Post 7023 4410 8892",
+    },
+  ];
+}

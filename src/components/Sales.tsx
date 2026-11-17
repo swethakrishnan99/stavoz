@@ -1,0 +1,198 @@
+import { useState } from "react";
+import { Check, FileText, PackageCheck, Plus, RotateCcw, Truck, Undo2 } from "lucide-react";
+import Button from "./Button";
+import PageHeader from "./PageHeader";
+import StatCard from "./StatCard";
+import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
+import { money } from "../lib/sampleData";
+import { clockTime, dayLabel, todayISO } from "../lib/dates";
+import { STATUS_LABELS, isOpen, orderTotal, returnable, shortItems } from "../lib/sales";
+import { downloadPackingSlip } from "../lib/packingSlip";
+import { useInventory } from "../state/inventoryContext";
+import type { SalesOrder, SalesStatus } from "../types";
+
+const TABS: SalesStatus[] = ["toPack", "packed", "shipped", "cancelled"];
+const EMPTY: Record<SalesStatus, string> = {
+  toPack: "Nothing to pack. New orders show up here.",
+  packed: "Nothing packed and waiting to ship.",
+  shipped: "No orders shipped yet.",
+  cancelled: "No cancelled orders.",
+};
+
+/** Customer orders: pack them, ship them, and take returns */
+export default function Sales() {
+  const { sales, products, business, reserved, packSale, unpackSale, cancelSale } = useInventory();
+  const [tab, setTab] = useState<SalesStatus>("toPack");
+  const [adding, setAdding] = useState(false);
+  const [shipping, setShipping] = useState<SalesOrder | null>(null);
+  const [returning, setReturning] = useState<SalesOrder | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const count = (s: SalesStatus) => sales.filter((o) => o.status === s).length;
+  const rows = sales.filter((o) => o.status === tab);
+  const today = todayISO();
+  const shippedToday = sales.filter((o) => o.status === "shipped" && o.shippedAt?.startsWith(today)).length;
+  const openValue = sales.filter(isOpen).reduce((n, o) => n + orderTotal(o), 0);
+  const held = [...reserved.values()].filter((q) => q > 0).length;
+
+  const done = (message: string) => {
+    setNotice(message);
+    setAdding(false);
+    setShipping(null);
+    setReturning(null);
+  };
+
+  return (
+    <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
+      <PageHeader title="Orders" subtitle="Customer orders to pack and ship. Their stock is held until they ship.">
+        <Button variant="primary" className="px-[18px]" onClick={() => setAdding(true)}>
+          <Plus className="w-[18px] h-[18px]" />
+          New order
+        </Button>
+      </PageHeader>
+
+      {notice && (
+        <p role="status" className="flex items-center gap-2 px-4 py-3 rounded-xl bg-success-100 text-success text-sm font-semibold">
+          <Check className="w-4 h-4" strokeWidth={2.4} />
+          {notice}
+        </p>
+      )}
+
+      <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <StatCard label="To pack" value={count("toPack")} note="waiting to be packed" />
+        <StatCard label="Packed" value={count("packed")} note="ready to ship" />
+        <StatCard label="Shipped today" value={shippedToday} note="out the door" />
+        <StatCard label="Open orders" value={money(openValue)} note={`${held} ${held === 1 ? "product" : "products"} held`} />
+      </section>
+
+      <div role="tablist" aria-label="Order status" className="flex flex-wrap gap-2">
+        {TABS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            role="tab"
+            aria-selected={tab === s}
+            onClick={() => setTab(s)}
+            className={`h-11 px-4 rounded-full border text-sm font-semibold cursor-pointer transition-colors ${
+              tab === s ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
+            }`}
+          >
+            {STATUS_LABELS[s]} <span className={tab === s ? "text-white/70" : "text-muted"}>{count(s)}</span>
+          </button>
+        ))}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="bg-card border border-line rounded-[18px] p-8 text-center text-muted">{EMPTY[tab]}</p>
+      ) : (
+        <div className="anim-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] gap-4">
+          {rows.map((o) => {
+            const short = isOpen(o) ? shortItems(o, sales, products) : [];
+            const back = o.lines.reduce((n, l) => n + (l.returned ?? 0), 0);
+            return (
+              <section key={o.id} aria-label={`Order ${o.number}`} className="bg-card border border-line rounded-[18px] p-5 flex flex-col gap-4">
+                <div className="box-head mb-0! flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-lg font-bold">
+                      Order {o.number} <span className="font-normal text-muted">· {o.customer}</span>
+                    </h2>
+                    <p className="text-[13px] text-muted">
+                      {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
+                      {o.address ? ` · ${o.address}` : " · Pickup"}
+                    </p>
+                  </div>
+                  <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
+                </div>
+
+                <ul className="text-sm divide-y divide-line-soft">
+                  {o.lines.map((l) => (
+                    <li key={l.productId} className="flex justify-between gap-3 py-2">
+                      <span>
+                        <span className="font-semibold">{l.qty} ×</span> {l.name}
+                        {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
+                      </span>
+                      <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>
+                    </li>
+                  ))}
+                  <li className="flex justify-between gap-3 pt-2 font-semibold">
+                    <span>Total</span>
+                    <span>{money(orderTotal(o))}</span>
+                  </li>
+                </ul>
+
+                {o.note && <p className="text-sm px-3 py-2 rounded-lg bg-table-head">{o.note}</p>}
+                {short.length > 0 && (
+                  <p className="text-[13px] font-semibold text-warning">Not enough on hand yet: {short.join(", ")}</p>
+                )}
+                {o.status === "shipped" && (
+                  <p className="text-[13px] text-muted">
+                    Shipped {o.shippedAt ? `${dayLabel(o.shippedAt.slice(0, 10)).toLowerCase()}, ${clockTime(o.shippedAt)}` : ""}
+                    {o.tracking ? ` · ${o.tracking}` : ""}
+                    {back > 0 ? ` · ${back} returned` : ""}
+                  </p>
+                )}
+
+                {cancelling === o.id ? (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
+                    <span className="text-sm font-semibold flex-1 min-w-[160px]">Cancel this order? Its stock is freed up.</span>
+                    <Button className="text-sm px-3.5" onClick={() => setCancelling(null)}>
+                      Keep it
+                    </Button>
+                    <Button
+                      className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100"
+                      onClick={() => {
+                        cancelSale(o.id);
+                        setCancelling(null);
+                        setNotice(`Cancelled order ${o.number}.`);
+                      }}
+                    >
+                      Cancel order
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mt-auto flex flex-wrap items-center gap-2">
+                    {o.status !== "cancelled" && (
+                      <Button className="text-sm px-3.5" onClick={() => downloadPackingSlip(o, business, products)}>
+                        <FileText className="w-4 h-4" /> Packing slip
+                      </Button>
+                    )}
+                    {o.status === "toPack" && (
+                      <Button variant="primary" className="text-sm px-3.5" onClick={() => packSale(o.id)}>
+                        <PackageCheck className="w-4 h-4" /> Mark packed
+                      </Button>
+                    )}
+                    {o.status === "packed" && (
+                      <>
+                        <Button variant="primary" className="text-sm px-3.5" onClick={() => setShipping(o)}>
+                          <Truck className="w-4 h-4" /> Ship
+                        </Button>
+                        <Button className="text-sm px-3.5" onClick={() => unpackSale(o.id)}>
+                          <Undo2 className="w-4 h-4" /> Not packed
+                        </Button>
+                      </>
+                    )}
+                    {o.status === "shipped" && returnable(o).length > 0 && (
+                      <Button className="text-sm px-3.5" onClick={() => setReturning(o)}>
+                        <RotateCcw className="w-4 h-4" /> Return items
+                      </Button>
+                    )}
+                    {isOpen(o) && (
+                      <button type="button" onClick={() => setCancelling(o.id)} className="ml-auto min-h-11 px-1 text-sm font-semibold text-danger hover:underline cursor-pointer">
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {adding && <NewSale onDone={done} onClose={() => setAdding(false)} />}
+      {shipping && <ShipSale order={shipping} onDone={done} onClose={() => setShipping(null)} />}
+      {returning && <ReturnSale order={returning} onDone={done} onClose={() => setReturning(null)} />}
+    </main>
+  );
+}

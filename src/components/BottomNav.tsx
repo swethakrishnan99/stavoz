@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut } from "lucide-react";
+import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut, ShoppingBag } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -17,6 +17,7 @@ const TABS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] 
 ];
 
 const MORE: { key: Screen; label: string; hint: string; icon: LucideIcon }[] = [
+  { key: "sales", label: "Orders", hint: "Customer orders to pack and ship", icon: ShoppingBag },
   { key: "movements", label: "Stock movements", hint: "Every stock in, stock out and count", icon: ArrowLeftRight },
   { key: "locations", label: "Locations", hint: "Where your stock is kept", icon: MapPin },
   { key: "settings", label: "Settings", hint: "Business, team and sync", icon: Settings },

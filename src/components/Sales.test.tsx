@@ -1,0 +1,62 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "../App";
+import { renderApp } from "../test/render";
+
+const card = (number: string) => screen.getByRole("region", { name: `Order ${number}` });
+
+describe("orders", () => {
+  it("packs and ships the demo's Shopify order, taking its stock out as Sold", async () => {
+    renderApp(<App />, { route: "/orders" });
+    expect(screen.getByRole("heading", { name: "Orders", level: 1 })).toBeInTheDocument();
+    expect(within(card("#1043")).getByText("Shopify")).toBeInTheDocument();
+
+    await userEvent.click(within(card("#1043")).getByRole("button", { name: "Mark packed" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Packed/ }));
+    await userEvent.click(within(card("#1043")).getByRole("button", { name: "Ship" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Croissant")).toBeInTheDocument(); // 3 in the gift box + 4 on their own
+    expect(within(dialog).getByText("−7 pcs")).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/Tracking number/), "CP123");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark shipped" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Order #1043 shipped.");
+
+    await userEvent.click(screen.getByRole("tab", { name: /Shipped/ }));
+    expect(within(card("#1043")).getByText(/CP123/)).toBeInTheDocument();
+  });
+
+  it("takes a new order and holds its stock", async () => {
+    renderApp(<App />, { route: "/orders" });
+    await userEvent.click(screen.getByRole("button", { name: "New order" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add order" }));
+    expect(within(dialog).getByText("Who is the order for?")).toBeInTheDocument();
+
+    await userEvent.type(within(dialog).getByLabelText("Customer"), "Lena");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Product 1"), "Croissant");
+    expect(within(dialog).getByLabelText("Price each 1")).toHaveValue(3.75);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add order" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Order 1013 for Lena is ready to pack.");
+    expect(within(card("1013")).getByText(/Lena/)).toBeInTheDocument();
+  });
+
+  it("puts returned items back in stock", async () => {
+    renderApp(<App />, { route: "/orders" });
+    await userEvent.click(screen.getByRole("tab", { name: /Shipped/ }));
+    await userEvent.click(within(card("#1041")).getByRole("button", { name: "Return items" }));
+    const dialog = screen.getByRole("dialog");
+    const qty = within(dialog).getByLabelText("How many Pastry gift box, 6 pieces came back");
+    await userEvent.clear(qty);
+    await userEvent.type(qty, "1");
+    expect(within(dialog).getByText("$24.00")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Put back in stock" }));
+    expect(screen.getByRole("status")).toHaveTextContent("1 item from order #1041 went back in stock.");
+    expect(within(card("#1041")).getByText(/1 returned/, { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("shows stock held for orders on the product page", () => {
+    renderApp(<App />, { route: "/products/BKD-0006" });
+    const onHand = within(screen.getByRole("region", { name: "Key numbers" })).getByText("On hand").parentElement!.textContent;
+    expect(onHand).toMatch(/5 available · 15 held for orders/);
+  });
+});
