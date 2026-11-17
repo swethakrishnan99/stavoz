@@ -1,5 +1,37 @@
 import { SAMPLE_RECIPES } from "./recipes";
 
+/** What the demo bakery charges for what it bakes */
+const SAMPLE_PRICES: Record<string, number> = {
+  "BKD-0003": 9,
+  "BKD-0004": 4.25,
+  "BKD-0006": 4.5,
+  "BKD-0009": 3.75,
+  "BKD-0011": 3.5,
+  "BKD-0012": 2.25,
+  "BKD-0014": 12,
+  "BKD-0016": 6.5,
+};
+
+/** A gift box sold as a set: selling one takes 3 croissants, 3 cinnamon rolls and a box out */
+const SAMPLE_BUNDLE: Product = {
+  id: "BKD-0020",
+  name: "Pastry gift box, 6 pieces",
+  initial: "G",
+  tint: "#E6DCF5",
+  cat: "Baked goods",
+  loc: "Front counter",
+  qty: 0,
+  unit: "boxes",
+  reorder: 0,
+  unitCost: 0,
+  price: 24,
+  bundle: [
+    { productId: "BKD-0009", qty: 3 },
+    { productId: "BKD-0006", qty: 3 },
+    { productId: "PKG-0106", qty: 1 },
+  ],
+};
+
 /** Demo products that are sizes of one another */
 const SAMPLE_VARIANTS: Record<string, { groupId: string; option: string }> = {
   "PKG-0104": { groupId: "PKG-0104", option: "8 in" },
@@ -259,8 +291,10 @@ export function buildSampleData(today: string, nowMinutes = 24 * 60): { products
     const fields = sampleFields(p);
     const recipe = SAMPLE_RECIPES[p.id];
     const variant = SAMPLE_VARIANTS[p.id];
-    return { ...p, ...(fields && { fields }), ...(recipe && { recipe }), ...variant };
+    const price = SAMPLE_PRICES[p.id];
+    return { ...p, ...(fields && { fields }), ...(recipe && { recipe }), ...variant, ...(price && { price }) };
   });
+  products.push(SAMPLE_BUNDLE);
   const all = CATALOGUE.flatMap((p) => productHistory(p, today, nowMinutes)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.productId.localeCompare(b.productId)));
 
   // One purchase order per supplier per delivery day, numbered up to the first PO the app will use

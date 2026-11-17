@@ -3,6 +3,8 @@ import { ChevronLeft, Trash2 } from "lucide-react";
 import Button from "./Button";
 import RecipeCard from "./RecipeCard";
 import VariantsCard from "./VariantsCard";
+import BundleCard from "./BundleCard";
+import { margin } from "../lib/bundles";
 import VariantsDialog from "./VariantsDialog";
 import { variantsOf } from "../lib/variants";
 import RecipeEditor from "./RecipeEditor";
@@ -28,11 +30,12 @@ const MODES: [MovementKind, string][] = [
   ["count", "Set count"],
 ];
 
-function KeyNumber({ label, value }: { label: string; value: string | number }) {
+function KeyNumber({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
     <div className="bg-card border border-line rounded-[14px] p-[18px]">
       <div className="text-sm text-muted">{label}</div>
       <div className="font-display text-[28px] font-bold mt-1 leading-tight">{value}</div>
+      {note && <div className="text-[13px] text-muted mt-0.5">{note}</div>}
     </div>
   );
 }
@@ -60,7 +63,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
   const [qty, setQty] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
   const [note, setNote] = useState("");
-  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | "variants" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | "variants" | "bundle" | null>(null);
   const [notice, setNotice] = useState("");
   const [canUndo, setCanUndo] = useState(false); // the notice is about a movement that can be taken back
   const [batchForm, setBatchForm] = useState<{ code: string; bestBefore: string; qty: string } | null>(null);
@@ -147,16 +150,17 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
-          {!order && can("order") && (
+          {!order && !p.bundle && can("order") && (
             <Button variant={p.status === "ok" ? "secondary" : "primary"} onClick={() => onReorder(p.id)}>
               Reorder
             </Button>
           )}
-          <Button onClick={() => onNavigate("scan", { id: p.id })}>Scan to count</Button>
-          {can("editProducts") && <Button onClick={() => setDialog("move")}>Move stock</Button>}
+          {!p.bundle && <Button onClick={() => onNavigate("scan", { id: p.id })}>Scan to count</Button>}
+          {can("editProducts") && !p.bundle && <Button onClick={() => setDialog("move")}>Move stock</Button>}
           {can("editProducts") && <Button onClick={() => setDialog("edit")}>Edit product</Button>}
-          {can("editProducts") && !p.recipe && <Button onClick={() => setDialog("recipe")}>Add recipe</Button>}
-          {can("editProducts") && !p.groupId && <Button onClick={() => setDialog("variants")}>Add sizes or colours</Button>}
+          {can("editProducts") && !p.recipe && !p.bundle && <Button onClick={() => setDialog("recipe")}>Add recipe</Button>}
+          {can("editProducts") && !p.groupId && !p.bundle && <Button onClick={() => setDialog("variants")}>Add sizes or colours</Button>}
+          {can("editProducts") && !p.bundle && !p.recipe && p.qty === 0 && <Button onClick={() => setDialog("bundle")}>Make it a bundle</Button>}
           <Button variant="outline" onClick={() => setDialog("label")}>Print label</Button>
         </div>
       </header>
@@ -188,13 +192,18 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
       )}
 
       <section aria-label="Key numbers" className="anim-stagger grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
-        <KeyNumber label="On hand" value={`${p.qty} ${p.unit}`} />
-        <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />
-        <KeyNumber label="Unit cost" value={money(p.unitCost)} />
-        <KeyNumber label="Stock value" value={p.value} />
+        <KeyNumber label={p.bundle ? "Can sell" : "On hand"} value={`${p.qty} ${p.unit}`} />
+        {!p.bundle && <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />}
+        <KeyNumber label={p.bundle ? "Items cost" : "Unit cost"} value={money(p.unitCost)} />
+        {p.price ? (
+          <KeyNumber label="Selling price" value={money(p.price)} note={`${Math.round((margin(p.price, p.unitCost) ?? 0) * 100)}% margin · ${money(p.price - p.unitCost)} profit each`} />
+        ) : (
+          !p.bundle && <KeyNumber label="Stock value" value={p.value} />
+        )}
       </section>
 
       <div className="anim-stagger flex flex-wrap items-start gap-4">
+        {!p.bundle && (
         <section
           aria-labelledby="adj-h"
           className="flex-[1_1_340px] bg-card border border-line rounded-[14px] p-5 flex flex-col gap-4"
@@ -250,8 +259,22 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
             Save movement
           </button>
         </section>
+        )}
 
         <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
+          {p.bundle && (
+            <BundleCard
+              product={{ ...p, bundle: p.bundle }}
+              products={products}
+              canEdit={can("editProducts")}
+              onEdit={() => setDialog("bundle")}
+              onSell={(n) => {
+                recordMovement(p.id, { mode: "out", qty: n, reason: "Sold", note: "" });
+                setNotice(`Recorded ${n} sold. Each item in the bundle was taken out of stock.`);
+                setCanUndo(false);
+              }}
+            />
+          )}
           {p.groupId && <VariantsCard product={p} variants={variantsOf(products, p)} canEdit={can("editProducts")} onAdd={() => setDialog("variants")} />}
           {p.recipe && (
             <RecipeCard
@@ -267,6 +290,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
               }}
             />
           )}
+          {!p.bundle && (
           <section aria-labelledby="bat-h" className="bg-card border border-line rounded-[14px] p-5">
             <div className="box-head flex justify-between items-center gap-3">
               <div>
@@ -345,6 +369,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
               </div>
             )}
           </section>
+          )}
 
           <section aria-labelledby="his-h" className="bg-card border border-line rounded-[14px] p-5">
             <div className="box-head mb-1! flex justify-between items-center">
@@ -394,6 +419,20 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           </section>
         </div>
       </div>
+      {dialog === "bundle" && (
+        <RecipeEditor
+          bundle
+          product={p}
+          products={products}
+          onClose={() => setDialog(null)}
+          onSave={(recipe) => {
+            updateProduct(p.id, { bundle: recipe?.lines });
+            setDialog(null);
+            setNotice(recipe ? "Bundle saved. It's available as long as its items are in stock." : "It's a regular product again.");
+            setCanUndo(false);
+          }}
+        />
+      )}
       {dialog === "variants" && (
         <VariantsDialog
           product={p}

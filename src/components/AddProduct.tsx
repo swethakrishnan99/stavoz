@@ -53,6 +53,7 @@ interface FormState {
   qty: string;
   reorder: string;
   cost: string;
+  price: string;
   supplier: string;
 }
 type FormErrors = Partial<Record<keyof FormState, string>>;
@@ -91,6 +92,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           qty: String(product.qty),
           reorder: String(product.reorder),
           cost: String(product.unitCost),
+          price: product.price ? String(product.price) : "",
           supplier: product.supplier ?? "",
         }
       : {
@@ -103,6 +105,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           qty: "",
           reorder: "",
           cost: "",
+          price: "",
           supplier: "",
         }
   );
@@ -122,6 +125,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
   const qty = Number(form.qty) || 0;
   const reorder = Number(form.reorder) || 0;
   const cost = Number(form.cost) || 0;
+  const price = Number(form.price) || 0;
   const name = form.name.trim();
 
   function validate() {
@@ -133,6 +137,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
     if (form.qty === "" || qty < 0 || !Number.isInteger(qty)) er.qty = "Enter a whole number, 0 or more.";
     if (form.reorder !== "" && (reorder < 0 || !Number.isInteger(reorder))) er.reorder = "Enter a whole number.";
     if (form.cost !== "" && cost < 0) er.cost = "Enter 0 or more.";
+    if (form.price !== "" && price < 0) er.price = "Enter 0 or more.";
     return { er, sku };
   }
 
@@ -146,7 +151,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
     setFieldErrors(fer);
     const firstBad = Object.keys(er)[0] ?? (Object.keys(fer)[0] && `field-${Object.keys(fer)[0]}`);
     if (firstBad) {
-      if (er.reorder || er.cost || er.sku || Object.keys(fer).length) setMoreOpen(true);
+      if (er.reorder || er.cost || er.price || er.sku || Object.keys(fer).length) setMoreOpen(true);
       const form = e.currentTarget;
       const focus = () => form.querySelector<HTMLElement>(`[name="${firstBad}"]`)?.focus();
       if (form.querySelector(`[name="${firstBad}"]`)) focus();
@@ -163,6 +168,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
         unit: form.unit.trim(),
         reorder,
         unitCost: cost,
+        price: price || undefined,
         supplier: form.supplier,
         barcode: form.barcode.trim(),
         photo: photo || undefined,
@@ -181,6 +187,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
       unit: form.unit.trim(),
       reorder,
       unitCost: cost,
+      ...(price > 0 && { price }),
       supplier: form.supplier,
       barcode: form.barcode.trim(),
       ...(photo && { photo }),
@@ -256,7 +263,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
             <ChevronDown className={`w-4 h-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden="true" />
             {moreOpen
               ? "Fewer details"
-              : `More details: reorder point, cost, supplier, SKU, barcode${customFields.length ? `, ${customFields.map((f) => f.name.toLowerCase()).join(", ")}` : ""}`}
+              : `More details: reorder point, cost, price, supplier, SKU, barcode${customFields.length ? `, ${customFields.map((f) => f.name.toLowerCase()).join(", ")}` : ""}`}
           </button>
           {moreOpen && (
             <>
@@ -265,6 +272,9 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           </Field>
           <Field label="Unit cost" hint="(CAD, optional)" error={errors.cost}>
             <input name="cost" type="number" min="0" step="0.01" inputMode="decimal" value={form.cost} onChange={set("cost")} placeholder="0.00" className={`${inputClass} ${border("cost")}`} aria-invalid={!!errors.cost} />
+          </Field>
+          <Field label="Selling price" hint="(CAD, optional)" error={errors.price}>
+            <input name="price" type="number" min="0" step="0.01" inputMode="decimal" value={form.price} onChange={set("price")} placeholder="0.00" className={`${inputClass} ${border("price")}`} aria-invalid={!!errors.price} />
           </Field>
           <Field label="Supplier" hint="(optional, used when you reorder)" >
             <select name="supplier" value={form.supplier} onChange={set("supplier")} className={`${inputClass} border-input`}>

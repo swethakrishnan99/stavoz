@@ -11,7 +11,7 @@ const STATUS_ORDER: Record<StockStatus, number> = { out: 0, low: 1, ok: 2 };
 
 /** Adds the fields that depend on quantity: status and stock value. */
 export function withDerived(p: Product): DerivedProduct {
-  const valueNum = p.qty * p.unitCost;
+  const valueNum = p.bundle ? 0 : p.qty * p.unitCost; // a bundle's value is already in its items
   return { ...p, status: stockStatus(p.qty, p.reorder), valueNum, value: money(valueNum) };
 }
 
@@ -20,15 +20,15 @@ export function summarize(products: DerivedProduct[]): Summary {
     products: products.length,
     categories: new Set(products.map((p) => p.cat)).size,
     stockValue: money(products.reduce((n, p) => n + p.valueNum, 0)),
-    low: products.filter((p) => p.status === "low").length,
-    out: products.filter((p) => p.status === "out").length,
+    low: products.filter((p) => p.status === "low" && !p.bundle).length,
+    out: products.filter((p) => p.status === "out" && !p.bundle).length,
   };
 }
 
 /** Low and out-of-stock products, out of stock first. Shape used by the Reorder pop-up. */
 export function needsReorder(products: DerivedProduct[]): ReorderItem[] {
   return products
-    .filter((p) => p.status !== "ok")
+    .filter((p) => p.status !== "ok" && !p.bundle) // bundles are restocked through their items
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
     .map(reorderItem);
 }

@@ -37,7 +37,7 @@ describe("custom fields", () => {
     await userEvent.clear(screen.getByRole("searchbox", { name: "Search products" }));
     await userEvent.selectOptions(screen.getByLabelText("Field"), "Shelf life");
     await userEvent.selectOptions(screen.getByLabelText("Shelf life is"), "1 day");
-    expect(screen.getByText(/Showing 1–1 of 1 \(51/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–1 of 1 \(52/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Croissant" })).toBeInTheDocument();
   });
 

@@ -61,6 +61,15 @@ describe("matching Square items to products", () => {
     ]);
     expect(unmatched).toEqual([{ name: "Latte, Large" }]);
   });
+
+  it("sells a bundle by taking each of its items out", () => {
+    const box: StavozProduct = { id: "BKD-0099", name: "Pastry box", unit: "boxes", loc: "Front counter", unitCost: 0, bundle: [{ productId: "BKD-0009", qty: 3 }, { productId: "BKD-0003", qty: 1 }] };
+    const { movements } = saleMovements("ORD2", [{ uid: "x", name: "Pastry box", quantity: 2 }], [...products, box], "2026-11-16T09:05");
+    expect(movements.map((m) => [m.id, m.productId, m.qty])).toEqual([
+      ["sq-ORD2-x-BKD-0009", "BKD-0009", 6],
+      ["sq-ORD2-x-BKD-0003", "BKD-0003", 2],
+    ]);
+  });
 });
 
 describe("the Square webhook", () => {
