@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import App from "../App";
 import { renderApp } from "../test/render";
-import { shopifyConnectUrl, shopifyLaunchShop, shopifyPush, shopifyStatus, shouldRetryLaunch } from "../lib/shopifyApi";
+import { shopifyConnectUrl, shopifyPush, shopifyStatus, shouldRetryLaunch, takeShopifyLaunch } from "../lib/shopifyApi";
 
 describe("Shopify in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -42,10 +42,10 @@ describe("talking to the Shopify server", () => {
 describe("when Shopify opens Stavoz after installing the app", () => {
   afterEach(() => sessionStorage.clear());
 
-  it("only trusts a Shopify store address", () => {
-    expect(shopifyLaunchShop("Stavoz-Test.myshopify.com")).toBe("stavoz-test.myshopify.com");
-    expect(shopifyLaunchShop("evil.com")).toBeNull();
-    expect(shopifyLaunchShop(null)).toBeNull();
+  it("hands over what Shopify opened Stavoz with, once", () => {
+    sessionStorage.setItem("stavoz.shopifyLaunch", "shop=stavoz-test.myshopify.com&hmac=abc");
+    expect(takeShopifyLaunch()).toBe("shop=stavoz-test.myshopify.com&hmac=abc");
+    expect(takeShopifyLaunch()).toBeNull();
   });
 
   it("asks Shopify again at most once every two minutes, so it can't loop", () => {

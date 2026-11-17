@@ -189,4 +189,55 @@ describe("Shopify webhooks and connecting", () => {
     const res = await handleShopify(new Request(`https://stavoz.app/api/shopify/callback?${params}`), env);
     expect(res.headers.get("Location")).toBe("https://stavoz.app/settings?shopify=failed");
   });
+
+  describe("finishing after Shopify installed the app its own way", () => {
+    const launchFor = async (shop: string, timestamp = Math.floor(Date.now() / 1000)) => {
+      const params = new URLSearchParams({ host: "abc", shop, timestamp: String(timestamp) });
+      const sorted = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("&");
+      params.set("hmac", await mac(sorted, "hex"));
+      return params.toString();
+    };
+    const BIZ = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+    const call = (launch: string) =>
+      handleShopify(new Request("https://stavoz.app/api/shopify/installed", { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, launch }) }), env);
+
+    function servers(clientCredentials: boolean, calls: { url: string; body?: unknown }[] = []) {
+      return vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, body: init?.body });
+        if (url.endsWith("/auth/v1/user")) return new Response(JSON.stringify({ id: "u1" }));
+        if (url.includes("/rest/v1/rpc/my_role")) return new Response(JSON.stringify("Owner"));
+        if (url.includes("/admin/oauth/access_token")) return clientCredentials ? new Response(JSON.stringify({ access_token: "cc-token", expires_in: 86399 })) : new Response("nope", { status: 400 });
+        if (url.includes("/graphql.json")) {
+          const q = String(init?.body);
+          if (q.includes("ianaTimezone")) return new Response(JSON.stringify({ data: { shop: { name: "Stavoz test", ianaTimezone: "America/Toronto" }, locations: { nodes: [{ id: "gid://shopify/Location/1", isActive: true, fulfillsOnlineOrders: true }] } } }));
+          return new Response(JSON.stringify({ data: { webhookSubscriptionCreate: { userErrors: [] } } }));
+        }
+        if (url.includes("shopify_connections")) return new Response(init?.method === "GET" || !init?.method ? JSON.stringify([]) : null, { status: init?.method === "POST" ? 201 : 200 });
+        return new Response("unexpected " + url, { status: 500 });
+      });
+    }
+
+    it("connects a store in the app's own organization with the app's keys", async () => {
+      const calls: { url: string; body?: unknown }[] = [];
+      vi.stubGlobal("fetch", servers(true, calls));
+      expect(await (await call(await launchFor("stavoz-test.myshopify.com"))).json()).toEqual({ result: "connected" });
+      const token = calls.find((c) => c.url.includes("/admin/oauth/access_token"))!;
+      expect(String(token.body)).toContain("grant_type=client_credentials");
+      const saved = calls.find((c) => c.url.includes("shopify_connections?on_conflict"))!;
+      expect(JSON.parse(String(saved.body))).toMatchObject({ business_id: BIZ, shop: "stavoz-test.myshopify.com", access_token: "cc-token", refresh_token: "" });
+    });
+
+    it("sends any other store to Shopify's permission page", async () => {
+      vi.stubGlobal("fetch", servers(false));
+      const { url } = (await (await call(await launchFor("someone-else.myshopify.com"))).json()) as { url: string };
+      expect(url).toMatch(/^https:\/\/someone-else\.myshopify\.com\/admin\/oauth\/authorize\?client_id=client/);
+    });
+
+    it("refuses a launch link that wasn't signed by Shopify or is old", async () => {
+      vi.stubGlobal("fetch", servers(true));
+      expect((await call("shop=stavoz-test.myshopify.com&timestamp=1&hmac=bad")).status).toBe(400);
+      expect((await call(await launchFor("stavoz-test.myshopify.com", Math.floor(Date.now() / 1000) - 3600))).status).toBe(400);
+    });
+  });
 });

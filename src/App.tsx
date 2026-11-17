@@ -215,9 +215,6 @@ export default function App() {
         <AuthGate />
       </>
     );
-  // Opened from Shopify at the home page or dashboard: go to Settings, where the Shopify card finishes connecting
-  if (signedIn && mode !== null && (location.pathname === "/" || location.pathname === "/dashboard") && new URLSearchParams(location.search).has("hmac") && new URLSearchParams(location.search).has("shop"))
-    return <Navigate to={`/settings${location.search}`} replace />;
   // The home page: always for visitors. Signed in, go to the app (or pick a business if none is open here).
   if (location.pathname === "/" && signedIn && mode !== null) return <Navigate to="/dashboard" replace />;
   if (location.pathname === "/" || mode === null)

@@ -12,7 +12,7 @@ export interface ShopifyStatus {
   unmatched?: { name: string; sku?: string; at: string }[];
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed", body: Record<string, string>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -42,18 +42,27 @@ export const SHOPIFY_RESULTS: Record<string, { ok: boolean; text: string }> = {
   failed: { ok: false, text: "Shopify couldn't be connected. Try again in a minute." },
 };
 
-/** What Shopify adds when it opens Stavoz (after installing the app, or "Open app" in Shopify admin) */
-export const SHOPIFY_LAUNCH_PARAMS = ["shop", "hmac", "host", "timestamp", "embedded", "session", "id_token", "locale"];
+/** Finishes connecting after Shopify opened Stavoz (launch = that address's query). Either it's done, or here's Shopify's page. */
+export const shopifyInstalled = (businessId: string, launch: string, token: string) =>
+  call<{ result?: "connected" | "nolocation" | "taken"; url?: string }>("installed", { businessId, launch }, token);
 
-/** The store Shopify opened Stavoz from, if the address looks like a Shopify store */
-export const shopifyLaunchShop = (shop: string | null) => (shop && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(shop) ? shop.toLowerCase() : null);
+/** The address query Shopify opened Stavoz with (saved on start-up), taken once */
+export function takeShopifyLaunch(): string | null {
+  try {
+    const launch = sessionStorage.getItem("stavoz.shopifyLaunch");
+    sessionStorage.removeItem("stavoz.shopifyLaunch");
+    return launch;
+  } catch {
+    return null;
+  }
+}
 
-/** Ask Shopify for the sign-in code again at most once every two minutes, so a misconfigured app can't loop */
+/** Send the owner to Shopify's page at most once every two minutes, so a misconfigured app can't loop */
 export function shouldRetryLaunch(now = Date.now()) {
   try {
-    const last = Number(sessionStorage.getItem("stavoz.shopifyLaunch") ?? 0);
+    const last = Number(sessionStorage.getItem("stavoz.shopifyRetry") ?? 0);
     if (now - last < 120_000) return false;
-    sessionStorage.setItem("stavoz.shopifyLaunch", String(now));
+    sessionStorage.setItem("stavoz.shopifyRetry", String(now));
   } catch {
     // no storage: try once
   }

@@ -224,10 +224,14 @@ async function tokenRequest(env: Env, shop: string, fields: Record<string, strin
 
 const expiresAt = (t: Tokens) => new Date(Date.now() + (t.expires_in || 3600) * 1000).toISOString();
 
-/** An access token good for at least five more minutes (they last an hour; each refresh replaces both tokens) */
+/**
+ * An access token good for at least five more minutes. Tokens from the sign-in page last an hour and
+ * each refresh replaces both tokens; a store in the app's own Shopify organization (no refresh token)
+ * just asks for a new one with the app's keys.
+ */
 async function freshToken(env: Env, conn: Connection) {
   if (new Date(conn.expires_at).getTime() - Date.now() > 5 * 60_000) return conn.access_token;
-  const t = await tokenRequest(env, conn.shop, { grant_type: "refresh_token", refresh_token: conn.refresh_token });
+  const t = await tokenRequest(env, conn.shop, conn.refresh_token ? { grant_type: "refresh_token", refresh_token: conn.refresh_token } : { grant_type: "client_credentials" });
   const changes = { access_token: t.access_token, refresh_token: t.refresh_token ?? conn.refresh_token, expires_at: expiresAt(t) };
   await patchConnection(env, conn.business_id, changes);
   Object.assign(conn, changes);
@@ -338,6 +342,47 @@ async function connect(env: Env, request: Request) {
   return json({ url: url.toString() });
 }
 
+/** Saves a store's sign-in for a business, asks Shopify for order webhooks, and sends stock the first time */
+async function finishConnect(env: Env, origin: string, businessId: string, shop: string, t: Tokens, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<"connected" | "nolocation" | "taken"> {
+  const info = await gql<{ shop: { name: string; ianaTimezone: string }; locations: { nodes: { id: string; isActive: boolean; fulfillsOnlineOrders: boolean }[] } }>(
+    shop,
+    t.access_token,
+    `{ shop { name ianaTimezone } locations(first: 20) { nodes { id isActive fulfillsOnlineOrders } } }`
+  );
+  const location = info.locations.nodes.find((l) => l.isActive && l.fulfillsOnlineOrders) ?? info.locations.nodes.find((l) => l.isActive);
+  if (!location) return "nolocation";
+  const res = await db(env, "shopify_connections?on_conflict=business_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      business_id: businessId,
+      shop,
+      shop_name: info.shop.name,
+      time_zone: info.shop.ianaTimezone || "America/Toronto",
+      access_token: t.access_token,
+      refresh_token: t.refresh_token,
+      expires_at: expiresAt(t),
+      location_id: location.id,
+      unmatched: [],
+      pushed: {},
+      matched: 0,
+      connected_at: new Date().toISOString(),
+    }),
+  });
+  if (res.status === 409) return "taken"; // this store is already linked to another business
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
+  for (const topic of TOPICS) {
+    await gql(shop, t.access_token, `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`, {
+      topic,
+      uri: `${origin}/api/shopify/webhook`,
+    }).catch((e) => console.error("shopify webhook", topic, e));
+  }
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
+  return "connected";
+}
+
 /** GET /api/shopify/callback: Shopify sends the owner back here after they allow access */
 async function callback(env: Env, request: Request, ctx?: { waitUntil(p: Promise<unknown>): void }) {
   const url = new URL(request.url);
@@ -350,47 +395,44 @@ async function callback(env: Env, request: Request, ctx?: { waitUntil(p: Promise
   if (!code || !SHOP.test(shop) || shop !== stateShop || !(await verifyCallback(url.searchParams, env.SHOPIFY_CLIENT_SECRET!))) return back("failed");
   try {
     const t = await tokenRequest(env, shop, { code, expiring: "1" });
-    const info = await gql<{ shop: { name: string; ianaTimezone: string }; locations: { nodes: { id: string; isActive: boolean; fulfillsOnlineOrders: boolean }[] } }>(
-      shop,
-      t.access_token,
-      `{ shop { name ianaTimezone } locations(first: 20) { nodes { id isActive fulfillsOnlineOrders } } }`
-    );
-    const location = info.locations.nodes.find((l) => l.isActive && l.fulfillsOnlineOrders) ?? info.locations.nodes.find((l) => l.isActive);
-    if (!location) return back("nolocation");
-    const res = await db(env, "shopify_connections?on_conflict=business_id", {
-      method: "POST",
-      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-      body: JSON.stringify({
-        business_id: businessId,
-        shop,
-        shop_name: info.shop.name,
-        time_zone: info.shop.ianaTimezone || "America/Toronto",
-        access_token: t.access_token,
-        refresh_token: t.refresh_token,
-        expires_at: expiresAt(t),
-        location_id: location.id,
-        unmatched: [],
-        pushed: {},
-        matched: 0,
-        connected_at: new Date().toISOString(),
-      }),
-    });
-    if (res.status === 409) return back("taken"); // this store is already linked to another business
-    if (!res.ok) throw new Error(`database ${res.status}`);
-    // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
-    for (const topic of TOPICS) {
-      await gql(shop, t.access_token, `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`, {
-        topic,
-        uri: `${url.origin}/api/shopify/webhook`,
-      }).catch((e) => console.error("shopify webhook", topic, e));
-    }
-    const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
-    if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
+    const result = await finishConnect(env, url.origin, businessId, shop, t, ctx);
+    if (result !== "connected") return back(result);
     return back("connected");
   } catch (e) {
     console.error("shopify callback", e);
     return back("failed");
   }
+}
+
+/**
+ * POST /api/shopify/installed { businessId, launch }: Shopify opened Stavoz (launch = that address's
+ * query, signed by Shopify) after installing the app its own way, so no sign-in code came to the callback.
+ * For a store in the app's own Shopify organization, the app's keys get an access token directly.
+ * Otherwise the answer is Shopify's permission page, as with Connect.
+ */
+async function installed(env: Env, request: Request, ctx?: { waitUntil(p: Promise<unknown>): void }) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId, launch } = (await request.json()) as { businessId: string; launch: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can connect Shopify" }, 403);
+  const params = new URLSearchParams(launch ?? "");
+  const shop = params.get("shop") ?? "";
+  const age = Date.now() / 1000 - Number(params.get("timestamp") ?? 0);
+  if (!SHOP.test(shop) || !(age < 15 * 60 && age > -60) || !(await verifyCallback(params, env.SHOPIFY_CLIENT_SECRET!)))
+    return json({ error: "That link from Shopify has expired. Open Stavoz from Shopify again, or use Connect Shopify." }, 400);
+  let tokens: Tokens;
+  try {
+    tokens = await tokenRequest(env, shop, { grant_type: "client_credentials" });
+  } catch {
+    // Not one of the app's own stores: ask the owner on Shopify's permission page
+    const url = new URL(`https://${shop}/admin/oauth/authorize`);
+    url.searchParams.set("client_id", env.SHOPIFY_CLIENT_ID!);
+    url.searchParams.set("scope", SCOPES.join(","));
+    url.searchParams.set("redirect_uri", `${new URL(request.url).origin}/api/shopify/callback`);
+    url.searchParams.set("state", await makeState(`${businessId} ${shop}`, env.SHOPIFY_CLIENT_SECRET!));
+    return json({ url: url.toString() });
+  }
+  const result = await finishConnect(env, new URL(request.url).origin, businessId, shop, { ...tokens, refresh_token: "" }, ctx);
+  return json({ result });
 }
 
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
@@ -494,6 +536,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/connect" && request.method === "POST") return await connect(env, request);
     if (path === "/api/shopify/disconnect" && request.method === "POST") return await disconnect(env, request);
     if (path === "/api/shopify/push" && request.method === "POST") return await push(env, request);
+    if (path === "/api/shopify/installed" && request.method === "POST") return await installed(env, request, ctx);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     console.error("shopify", path, e);

@@ -4,7 +4,7 @@ import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import { SHOPIFY_LAUNCH_PARAMS, SHOPIFY_RESULTS, shopifyLaunchShop, shouldRetryLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
+import { SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -19,16 +19,17 @@ export default function ShopifyCard() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [result] = useState(() => SHOPIFY_RESULTS[params.get("shopify") ?? ""]);
-  // Opened from Shopify (after installing the app, or "Open app" in Shopify): ?shop=…&hmac=…
-  const [launch] = useState(() => (params.has("hmac") ? shopifyLaunchShop(params.get("shop")) : null));
+  const [fromAddress] = useState(() => SHOPIFY_RESULTS[params.get("shopify") ?? ""]);
+  // Opened from Shopify (after installing the app, or "Open app" in Shopify); saved on start-up
+  const [launch] = useState(takeShopifyLaunch);
+  const [launchResult, setLaunchResult] = useState<string | null>(null);
+  const result = launchResult ? SHOPIFY_RESULTS[launchResult] : fromAddress;
   const businessId = cloud.businessId;
   const manage = can("manageBusiness");
 
   // Coming back from Shopify's page: show the result once, and tidy the address
   useEffect(() => {
-    const extra = ["shopify", ...SHOPIFY_LAUNCH_PARAMS].filter((k) => params.has(k));
-    if (extra.length) setParams((p) => (extra.forEach((k) => p.delete(k)), p), { replace: true });
+    if (params.has("shopify")) setParams((p) => (p.delete("shopify"), p), { replace: true });
   }, [params, setParams]);
 
   const [launching, setLaunching] = useState(false);
@@ -40,15 +41,24 @@ export default function ShopifyCard() {
       .then(async (token) => {
         const s: ShopifyStatus = token ? await shopifyStatus(businessId, token) : { configured: false };
         if (!live) return;
-        // Shopify installs the app on its own and then opens Stavoz without Stavoz's sign-in code.
-        // Ask Shopify for the code once more: now that the app is installed, it sends it straight back.
+        // Shopify installed the app its own way and opened Stavoz, so no sign-in code reached the server.
+        // Finish here: directly for a store in the app's own Shopify organization, or via Shopify's page.
         if (token && launch && manage && s.configured && s.connected === false) {
-          if (shouldRetryLaunch()) {
-            setLaunching(true);
-            window.location.assign(await shopifyConnectUrl(businessId, launch, token));
+          setLaunching(true);
+          const r = await shopifyInstalled(businessId, launch, token).catch((e: Error) => ({ error: e.message }) as { error: string; url?: string; result?: string });
+          if (!live) return;
+          setLaunching(false);
+          if ("error" in r) setError(r.error);
+          else if (r.result === "connected") {
+            setLaunchResult("connected");
+            setState(await shopifyStatus(businessId, token));
             return;
-          }
-          setError("Shopify sent you back without finishing. In your Shopify app's version, check the redirect URL is https://stavoz.app/api/shopify/callback, then connect again.");
+          } else if (r.result) setLaunchResult(r.result);
+          else if (r.url && shouldRetryLaunch()) {
+            setLaunching(true);
+            window.location.assign(r.url);
+            return;
+          } else setError("Shopify sent you back without finishing. In your Shopify app's version, check the redirect URL is https://stavoz.app/api/shopify/callback, then connect again.");
         }
         setState(s);
       })
