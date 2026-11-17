@@ -22,6 +22,19 @@ export interface Product {
   barcode?: string;
   photo?: string; // small JPEG as a data URL
   fields?: Record<string, string>; // custom field id → value (see Business.customFields)
+  recipe?: Recipe; // for things made in-house: what one batch uses
+}
+
+/** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */
+export interface RecipeLine {
+  productId: string;
+  qty: number;
+}
+
+/** One batch makes `makes` of the product (in its unit) from these ingredients */
+export interface Recipe {
+  makes: number;
+  lines: RecipeLine[];
 }
 
 /** A product with the values worked out from its quantity */
