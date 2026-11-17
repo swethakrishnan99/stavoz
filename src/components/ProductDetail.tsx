@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ChevronLeft, Trash2 } from "lucide-react";
 import Button from "./Button";
+import RecipeCard from "./RecipeCard";
+import RecipeEditor from "./RecipeEditor";
 import StatusChip from "./StatusChip";
 import ProductTile from "./ProductTile";
 import { ModeToggle, StepButton } from "./MovementControls";
@@ -50,12 +52,12 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ productId, onNavigate, onReorder, onReceive, onDelete }: ProductDetailProps) {
-  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, addBatch, removeBatch, can, business } = useInventory();
+  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addBatch, removeBatch, can, business } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
   const [note, setNote] = useState("");
-  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | null>(null);
   const [notice, setNotice] = useState("");
   const [canUndo, setCanUndo] = useState(false); // the notice is about a movement that can be taken back
   const [batchForm, setBatchForm] = useState<{ code: string; bestBefore: string; qty: string } | null>(null);
@@ -150,6 +152,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           <Button onClick={() => onNavigate("scan", { id: p.id })}>Scan to count</Button>
           {can("editProducts") && <Button onClick={() => setDialog("move")}>Move stock</Button>}
           {can("editProducts") && <Button onClick={() => setDialog("edit")}>Edit product</Button>}
+          {can("editProducts") && !p.recipe && <Button onClick={() => setDialog("recipe")}>Add recipe</Button>}
           <Button variant="outline" onClick={() => setDialog("label")}>Print label</Button>
         </div>
       </header>
@@ -245,6 +248,20 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         </section>
 
         <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
+          {p.recipe && (
+            <RecipeCard
+              product={{ ...p, recipe: p.recipe }}
+              products={products}
+              canEdit={can("editProducts")}
+              onEdit={() => setDialog("recipe")}
+              onMake={(n) => {
+                const made = Math.round(p.recipe!.makes * n * 1000) / 1000;
+                makeBatches(p.id, n);
+                setNotice(`Made ${made} ${p.unit}. The ingredients were taken out of stock.`);
+                setCanUndo(false);
+              }}
+            />
+          )}
           <section aria-labelledby="bat-h" className="bg-card border border-line rounded-[14px] p-5">
             <div className="box-head flex justify-between items-center gap-3">
               <div>
@@ -372,6 +389,19 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           </section>
         </div>
       </div>
+      {dialog === "recipe" && (
+        <RecipeEditor
+          product={p}
+          products={products}
+          onClose={() => setDialog(null)}
+          onSave={(recipe) => {
+            updateProduct(p.id, { recipe });
+            setDialog(null);
+            setNotice(recipe ? "Recipe saved." : "Recipe removed.");
+            setCanUndo(false);
+          }}
+        />
+      )}
       {dialog === "edit" && (
         <AddProduct
           product={p}

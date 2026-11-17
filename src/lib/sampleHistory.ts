@@ -1,3 +1,4 @@
+import { SAMPLE_RECIPES } from "./recipes";
 // Sample data for Maple Street Bakery: 51 products and six weeks of stock movements.
 //
 // The history is generated, not typed out: it walks backwards from today's quantities, so every
@@ -248,7 +249,8 @@ export function buildSampleData(today: string, nowMinutes = 24 * 60): { products
   // drop the simulation settings and add custom field values
   const products: Product[] = CATALOGUE.map(({ sim, ...p }) => {
     const fields = sampleFields(p);
-    return fields ? { ...p, fields } : p;
+    const recipe = SAMPLE_RECIPES[p.id];
+    return { ...p, ...(fields && { fields }), ...(recipe && { recipe }) };
   });
   const all = CATALOGUE.flatMap((p) => productHistory(p, today, nowMinutes)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.productId.localeCompare(b.productId)));
 

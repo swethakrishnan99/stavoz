@@ -49,6 +49,8 @@ export interface Inventory {
   transferStock: (productId: string, toLocation: string, qty: number) => string | null; // id of the entry the stock went to
   addProduct: (product: Product) => void;
   updateProduct: (productId: string, changes: Partial<Product>) => void;
+  /** Makes batches of a product from its recipe: ingredients out, the product in */
+  makeBatches: (productId: string, batches: number) => void;
   importProducts: (rows: ImportRow[]) => void;
   deleteProduct: (productId: string) => void;
   restoreProduct: (product: Product) => void;
