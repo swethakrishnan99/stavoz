@@ -3,7 +3,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "stavoz",
   "compatibility_date": "2026-10-01",
-  // Server code for /api/* (Square). Everything else is the app's files, served without running it.
+  // Server code for /api/* (Square and Shopify). Everything else is the app's files, served without running it.
   "main": "./worker/index.ts",
   // Build the app before every deploy and preview, whatever the dashboard's build command says
   "build": { "command": "npm run build" },
@@ -17,8 +17,11 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Sends each connected Shopify store what's available, every 10 minutes
+  "triggers": { "crons": ["*/10 * * * *"] },
   // Not secret (the app has these too). The secrets are set in Cloudflare: Worker → Settings → Variables and Secrets:
-  // SUPABASE_SERVICE_KEY, SQUARE_APP_ID, SQUARE_APP_SECRET, SQUARE_WEBHOOK_KEY (and SQUARE_ENV=sandbox for testing)
+  // SUPABASE_SERVICE_KEY, SQUARE_APP_ID, SQUARE_APP_SECRET, SQUARE_WEBHOOK_KEY (and SQUARE_ENV=sandbox for testing),
+  // SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET
   "vars": {
     "SUPABASE_URL": "https://dfvbyxwkrncrhzwbsdsr.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_FPKpAOV3wjeBBQadLGkCuA_MSZM_jnL"

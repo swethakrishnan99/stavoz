@@ -285,3 +285,23 @@ create table if not exists public.square_connections (
 );
 alter table public.square_connections enable row level security;
 revoke all on public.square_connections from anon, authenticated, public;
+
+-- A Shopify store linked to a business. Like Square, only the server (worker/shopify.ts) reads it.
+create table if not exists public.shopify_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  shop text not null unique,                     -- maple-bakery.myshopify.com
+  shop_name text not null default '',
+  time_zone text not null default 'America/Toronto',
+  access_token text not null,                    -- lasts an hour, refreshed by the server
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  location_id text not null,                     -- the Shopify location whose stock Stavoz sets
+  unmatched jsonb not null default '[]'::jsonb,  -- recent items ordered in Shopify that matched no product
+  pushed jsonb not null default '{}'::jsonb,     -- Shopify inventory item → available last sent
+  matched int not null default 0,                -- Shopify items matched to a product, at the last send
+  last_order_at timestamptz,
+  last_push_at timestamptz,
+  connected_at timestamptz not null default now()
+);
+alter table public.shopify_connections enable row level security;
+revoke all on public.shopify_connections from anon, authenticated, public;

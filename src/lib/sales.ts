@@ -68,8 +68,8 @@ export function nextOrderNumber(sales: SalesOrder[]): string {
   return String(Math.max(1000, ...used) + 1);
 }
 
-/** Lines that can still come back, with how many */
-export const returnable = (o: SalesOrder) => o.lines.map((l) => ({ ...l, left: round3(l.qty - (l.returned ?? 0)) })).filter((l) => l.left > 0);
+/** Lines that can still come back (an item from a store that matched no product can't), with how many */
+export const returnable = (o: SalesOrder) => o.lines.map((l) => ({ ...l, left: round3(l.qty - (l.returned ?? 0)) })).filter((l) => l.productId && l.left > 0);
 
 /** Adds returned quantities to an order's lines */
 export function withReturns(lines: SalesLine[], back: { productId: string; qty: number }[]): SalesLine[] {
