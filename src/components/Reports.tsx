@@ -9,7 +9,8 @@ import { useState } from "react";
 import { money, suggestedOrder } from "../lib/sampleData";
 import { PERIODS, buildReport, chartTop, type Bucket, type ProductTotal } from "../lib/reports";
 import type { ReactNode } from "react";
-import { clockTime, monthDay, todayISO } from "../lib/dates";
+import { clockTime, dayLabel, monthDay, todayISO } from "../lib/dates";
+import { QUIET_DAYS, bestSellers, quietStock, salesByChannel } from "../lib/channels";
 import { useInventory } from "../state/inventoryContext";
 import { downloadCsv } from "../lib/csv";
 
@@ -164,12 +165,17 @@ function TopItems({ used, wasted }: { used: ProductTotal[]; wasted: ProductTotal
 }
 
 export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () => void }) {
-  const { movements, products, summary, reorderList, orders, can, categoryValues } = useInventory();
+  const { movements, products, summary, reorderList, orders, can, categoryValues, sales } = useInventory();
   const [periodId, setPeriodId] = useState("4w");
   const period = PERIODS.find((p) => p.id === periodId) ?? PERIODS[0];
   const report = buildReport(movements, products, period, todayISO());
   const range = `${monthDay(report.from)} – ${monthDay(report.to)}`;
   const outCount = products.filter((p) => p.status === "out").length;
+  const channels = salesByChannel(movements, sales, products, report.from, report.to);
+  const salesTotal = channels.reduce((n, c) => n + c.revenue, 0);
+  const best = bestSellers(movements, products, report.from, report.to);
+  const quiet = quietStock(products, movements, todayISO());
+  const quietValue = quiet.reduce((n, q) => n + q.value, 0);
 
   const exports = [
     {
@@ -196,6 +202,16 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
       title: "Reorder list",
       hint: "Low and out-of-stock items with suggested order",
       run: exportReorder,
+    },
+    {
+      title: "Sales by channel",
+      hint: `${period.label}: revenue, orders and units per channel`,
+      run: () =>
+        downloadCsv(
+          "stavoz-sales-by-channel.csv",
+          ["Channel", "Revenue", "Orders or sales", "Units"],
+          channels.map((c) => [c.label, c.revenue.toFixed(2), c.orders, c.units])
+        ),
     },
   ];
 
@@ -251,6 +267,80 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         </Card>
         <TopItems used={report.topUsed} wasted={report.topWaste} />
       </div>
+
+      <div className="anim-stagger grid lg:grid-cols-2 gap-4 items-stretch">
+        <Card id="channel-h" title="Sales by channel" subtitle={salesTotal > 0 ? `${money(salesTotal)} in this period, at the price sold for` : "At the price sold for"}>
+          {channels.length === 0 ? (
+            <p className="text-sm text-muted py-4">No sales in this period. Sales recorded on products, Square sales and shipped orders show up here.</p>
+          ) : (
+            <div className="flex flex-col gap-3.5">
+              {channels.map((c) => {
+                const share = salesTotal > 0 ? Math.round((c.revenue / salesTotal) * 100) : 0;
+                return (
+                  <div key={c.channel}>
+                    <div className="flex justify-between gap-3 text-sm mb-1.5">
+                      <span className="font-medium min-w-0 truncate">
+                        {c.label} <span className="text-muted font-normal">· {share === 0 && c.revenue > 0 ? "under 1" : share}%</span>
+                      </span>
+                      <span className="font-semibold whitespace-nowrap">{money(c.revenue)}</span>
+                    </div>
+                    <div className="h-2.5 bg-cream rounded-md overflow-hidden" role="img" aria-label={`${share}% of sales`}>
+                      <div className="h-2.5 rounded-md bg-navy bar-grow" style={{ width: `${Math.max(share, 1)}%` }} />
+                    </div>
+                    <div className="mt-1 text-[13px] text-muted">
+                      {c.orders.toLocaleString()} {c.channel === "In store" || c.channel === "Square" ? (c.orders === 1 ? "sale" : "sales") : c.orders === 1 ? "order" : "orders"} · {c.units.toLocaleString()} units
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+        <Card id="best-h" title="Best sellers" subtitle="By sales value in this period">
+          <BarList
+            rows={best.map((b) => ({ ...b, value: b.revenue, qty: b.units, sortBy: b.revenue }))}
+            value={(r) => `${r.qty.toLocaleString()} ${r.unit} · ${short(r.value)}`}
+            empty="Nothing sold in this period."
+            tone="bg-success"
+          />
+        </Card>
+      </div>
+
+      <Card
+        id="quiet-h"
+        title="Not moving"
+        subtitle={quiet.length ? `Nothing sold or used in ${QUIET_DAYS} days · ${money(quietValue)} tied up at cost` : `Everything has sold or been used in the last ${QUIET_DAYS} days`}
+      >
+        {quiet.length === 0 ? (
+          <p className="text-sm text-muted py-2">Nice: no stock is sitting still.</p>
+        ) : (
+          <div className="overflow-x-auto -mx-5 px-5">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th scope="col" className="py-2 font-semibold">Product</th>
+                  <th scope="col" className="py-2 px-3 font-semibold text-right">On hand</th>
+                  <th scope="col" className="py-2 px-3 font-semibold">Last went out</th>
+                  <th scope="col" className="py-2 font-semibold text-right">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {quiet.slice(0, 8).map((q) => (
+                  <tr key={q.id} className="border-t border-line-soft">
+                    <td className="py-3 font-semibold">{q.name}</td>
+                    <td className="py-3 px-3 text-right">
+                      {q.qty} {q.unit}
+                    </td>
+                    <td className="py-3 px-3 text-muted">{q.lastOut ? dayLabel(q.lastOut) : "Not in the history"}</td>
+                    <td className="py-3 text-right font-semibold">{money(q.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {quiet.length > 8 && <p className="pt-3 text-[13px] text-muted">And {quiet.length - 8} more. A sale, discount or smaller next order would free up the cash.</p>}
+          </div>
+        )}
+      </Card>
 
       <Card id="val-h" title="Stock value by category" subtitle="On your shelves now, at cost">
         <div className="grid sm:grid-cols-2 gap-x-10 gap-y-3">

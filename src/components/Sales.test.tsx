@@ -60,3 +60,13 @@ describe("orders", () => {
     expect(onHand).toMatch(/5 available · 15 held for orders/);
   });
 });
+
+describe("sales reports", () => {
+  it("shows sales by channel, best sellers and stock that isn't moving", () => {
+    renderApp(<App />, { route: "/reports" });
+    const channels = screen.getByRole("region", { name: "Sales by channel" });
+    expect(within(channels).getByText(/^In store/)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Best sellers" })).getAllByText(/\$/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("region", { name: "Not moving" })).toBeInTheDocument();
+  });
+});
