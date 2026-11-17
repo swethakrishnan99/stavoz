@@ -6,7 +6,7 @@
   "homepage": "https://stavoz.app",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p . && vite build",
+    "build": "tsc -p . && tsc -p tsconfig.worker.json && vite build",
     "lint": "eslint .",
     "typecheck": "tsc -p .",
     "test": "vitest run",

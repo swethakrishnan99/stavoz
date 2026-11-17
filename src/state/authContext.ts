@@ -28,6 +28,8 @@ export interface Auth {
   startTwoStep: () => Promise<TotpEnrollment>;
   finishTwoStep: (factorId: string, code: string) => Promise<void>;
   turnOffTwoStep: () => Promise<void>;
+  /** The signed-in session's token, for calling Stavoz's own server (null when signed out) */
+  accessToken: () => Promise<string | null>;
 }
 
 const OFF: Auth = {
@@ -45,6 +47,7 @@ const OFF: Auth = {
   startTwoStep: async () => ({ factorId: "", qrCode: "", secret: "" }),
   finishTwoStep: async () => {},
   turnOffTwoStep: async () => {},
+  accessToken: async () => null,
 };
 
 export const AuthContext = createContext<Auth>(OFF);
