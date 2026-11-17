@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { isDemoSite, isMainSite } from "../lib/site";
 import { planBatch, round3 } from "../lib/recipes";
 import { planVariants } from "../lib/variants";
+import { bundleAvailable, bundleCost } from "../lib/bundles";
+import { isOpen, reservedByProduct, sampleSales, stockForLines, withReturns } from "../lib/sales";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
@@ -30,6 +32,7 @@ import type {
   Product,
   PurchaseOrder,
   Role,
+  SalesOrder,
   Supplier,
   TeamMember,
 } from "../types";
@@ -72,19 +75,23 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const [batches, setBatches] = usePersistentState<Batch[]>("batches", () => sampleBatches(todayISO()));
   const [alerts, setAlerts] = usePersistentState<Alerts>("alerts", DEFAULT_ALERTS);
   const [nextPo, setNextPo] = usePersistentState<number>("nextPo", FIRST_PO_NUMBER); // PO numbers never repeat
+  const [sales, setSales] = usePersistentState<SalesOrder[]>("sales", () => (hasSavedData("products") ? [] : sampleSales(todayISO()))); // customer orders, newest first
 
-  const products = useMemo(() => rawProducts.map(withDerived), [rawProducts]);
+  const products = useMemo(
+    () => rawProducts.map((p) => withDerived(p.bundle ? { ...p, qty: bundleAvailable(p.bundle, rawProducts), unitCost: bundleCost(p.bundle, rawProducts) } : p)),
+    [rawProducts]
+  );
   // Saved data from older versions may be missing newer fields
   const business = useMemo(() => upgradeBusiness(savedBusiness, rawProducts), [savedBusiness, rawProducts]);
 
   // ── Cloud sync (only while signed in and connected to a cloud business) ──
   const auth = useAuth();
   const snapshot = useMemo(
-    (): SyncedState => ({ products: rawProducts, movements, orders, locations: locationInfo, suppliers, batches, business, alerts, nextPo }),
-    [rawProducts, movements, orders, locationInfo, suppliers, batches, business, alerts, nextPo]
+    (): SyncedState => ({ products: rawProducts, movements, orders, locations: locationInfo, suppliers, batches, sales, business, alerts, nextPo }),
+    [rawProducts, movements, orders, locationInfo, suppliers, batches, sales, business, alerts, nextPo]
   );
   const emptyBusiness = useMemo(
-    (): SyncedState => ({ products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO }),
+    (): SyncedState => ({ products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO }),
     []
   );
   const applySynced = useCallback(
@@ -95,11 +102,12 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setLocationInfo(s.locations);
       setSuppliers(s.suppliers);
       setBatches(s.batches);
+      setSales(s.sales);
       setBusiness(s.business);
       setAlerts(s.alerts);
       setNextPo(s.nextPo);
     },
-    [setProducts, setMovements, setOrders, setLocationInfo, setSuppliers, setBatches, setBusiness, setAlerts, setNextPo]
+    [setProducts, setMovements, setOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo]
   );
   const cloud = useCloudSync({
     auth,
@@ -156,6 +164,21 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     (productId: string, { mode: kind, qty, reason, note }: MovementInput) => {
       const product = rawProducts.find((p) => p.id === productId);
       if (!product) return;
+      if (product.bundle) {
+        // Selling a bundle takes each of its items out; a bundle has no stock of its own to add or count
+        if (kind !== "out") return;
+        const after = new Map<string, number>();
+        const moves = product.bundle.flatMap((l) => {
+          const item = rawProducts.find((p) => p.id === l.productId);
+          if (!item) return [];
+          const used = round3(l.qty * qty);
+          after.set(item.id, round3(Math.max(0, item.qty - used)));
+          return [makeMovement(item, { kind: "out", qty: used, reason, note: [`${qty} × ${product.name}`, note].filter(Boolean).join(" · "), before: item.qty })];
+        });
+        setProducts((list) => list.map((p) => (after.has(p.id) ? { ...p, qty: after.get(p.id)! } : p)));
+        setMovements((list) => [...moves, ...list]);
+        return;
+      }
       const after = newOnHand(product.qty, kind, qty);
       setProducts((list) => list.map((p) => (p.id === productId ? { ...p, qty: after } : p)));
       setMovements((list) => [makeMovement(product, { kind, qty, reason, note, before: product.qty }), ...list]);
@@ -407,6 +430,72 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [orders, rawProducts, recordMovement, removeOrder, addBatch]
   );
 
+  // ── Customer orders ──
+  const reserved = useMemo(() => reservedByProduct(sales, rawProducts), [sales, rawProducts]);
+
+  /** Adds a customer order (or skips it when an order from the same store is already here) */
+  const addSale = useCallback(
+    (order: Omit<SalesOrder, "id" | "status"> & { id?: string }) =>
+      setSales((list) => (order.externalId && list.some((o) => o.channel === order.channel && o.externalId === order.externalId) ? list : [{ ...order, id: order.id ?? newId("so"), status: "toPack" }, ...list])),
+    [setSales]
+  );
+
+  const changeSale = useCallback((id: string, changes: Partial<SalesOrder>) => setSales((list) => list.map((o) => (o.id === id ? { ...o, ...changes } : o))), [setSales]);
+
+  /** Takes stock in or out for some lines at once, one movement per product */
+  const moveForLines = useCallback(
+    (lines: { productId: string; qty: number }[], kind: "in" | "out", reason: string, note: string) => {
+      const plan = stockForLines(lines, rawProducts).filter((s) => s.qty > 0);
+      const after = new Map(plan.map((s) => [s.product.id, kind === "in" ? round3(s.product.qty + s.qty) : round3(Math.max(0, s.product.qty - s.qty))]));
+      setProducts((list) => list.map((p) => (after.has(p.id) ? { ...p, qty: after.get(p.id)! } : p)));
+      setMovements((list) => [...plan.map((s) => makeMovement(s.product, { kind, qty: s.qty, reason, note, before: s.product.qty })), ...list]);
+      if (kind === "out" && alerts.lowStock) {
+        for (const s of plan) {
+          const left = after.get(s.product.id)!;
+          if (crossedReorder(s.product.qty, left, s.product.reorder)) notifyDevice(left === 0 ? `${s.product.name} is out of stock` : `${s.product.name} is running low`, `${left} ${s.product.unit} left · reorder at ${s.product.reorder}`);
+        }
+      }
+    },
+    [rawProducts, setProducts, setMovements, makeMovement, alerts.lowStock]
+  );
+
+  const packSale = useCallback((id: string) => changeSale(id, { status: "packed", packedAt: nowStamp() }), [changeSale]);
+  const unpackSale = useCallback((id: string) => changeSale(id, { status: "toPack", packedAt: undefined }), [changeSale]);
+
+  /** Ships an order: its stock leaves on hand as "Sold" */
+  const shipSale = useCallback(
+    (id: string, tracking = "") => {
+      const order = sales.find((o) => o.id === id);
+      if (!order || !isOpen(order)) return;
+      // Already shipped in the store (its movements came from the server), but this device hadn't heard yet
+      const shippedThere = order.externalId && movements.some((m) => m.id.startsWith(`${order.channel.toLowerCase()}-${order.externalId}-`));
+      if (!shippedThere) moveForLines(order.lines, "out", "Sold", `Order ${order.number} · ${order.channel}${order.customer ? ` · ${order.customer}` : ""}`);
+      changeSale(id, { status: "shipped", shippedAt: nowStamp(), tracking: tracking.trim() || undefined });
+    },
+    [sales, movements, moveForLines, changeSale]
+  );
+
+  /** Cancels an order that hasn't shipped; the stock it held is free again */
+  const cancelSale = useCallback(
+    (id: string) => {
+      const order = sales.find((o) => o.id === id);
+      if (order && isOpen(order)) changeSale(id, { status: "cancelled" });
+    },
+    [sales, changeSale]
+  );
+
+  /** Puts returned items from a shipped order back on hand as "Customer return" */
+  const returnSale = useCallback(
+    (id: string, back: { productId: string; qty: number }[], note = "") => {
+      const order = sales.find((o) => o.id === id);
+      const lines = back.filter((b) => b.qty > 0);
+      if (!order || order.status !== "shipped" || !lines.length) return;
+      moveForLines(lines, "in", "Customer return", [`Order ${order.number} · ${order.channel}`, note.trim()].filter(Boolean).join(" · "));
+      changeSale(id, { lines: withReturns(order.lines, lines) });
+    },
+    [sales, moveForLines, changeSale]
+  );
+
   /** Removes a product. Its past movements stay in Stock movements; an open order for it is cancelled. */
   const deleteProduct = useCallback(
     (productId: string) => {
@@ -450,9 +539,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setBatches(d.batches);
       setAlerts(d.alerts);
       setNextPo(d.nextPo);
+      setSales(d.sales ?? []);
       setMe(user);
     },
-    [setMode, setBusiness, setProducts, setMovements, setOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setMe]
+    [setMode, setBusiness, setProducts, setMovements, setOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setSales, setMe]
   );
 
   const { disconnect } = cloud;
@@ -474,6 +564,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
         batches: sampleBatches(todayISO()),
         alerts: DEFAULT_ALERTS,
         nextPo: FIRST_PO_NUMBER,
+        sales: sampleSales(todayISO()),
       },
       TEAM[0].email
     );
@@ -510,6 +601,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
           batches: [],
           alerts: DEFAULT_ALERTS,
           nextPo: OWN_FIRST_PO,
+          sales: [],
         },
         owner.email
       );
@@ -533,8 +625,9 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       batches,
       alerts,
       nextPo,
+      sales,
     }),
-    [mode, business, rawProducts, movements, orders, locationInfo, team, suppliers, batches, alerts, nextPo]
+    [mode, business, rawProducts, movements, orders, locationInfo, team, suppliers, batches, alerts, nextPo, sales]
   );
 
   const restoreBackup = useCallback(
@@ -565,6 +658,14 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       suppliers,
       batches,
       alerts,
+      sales,
+      reserved,
+      addSale,
+      packSale,
+      unpackSale,
+      shipSale,
+      cancelSale,
+      returnSale,
       recordMovement,
       undoMovement,
       transferStock,
@@ -600,7 +701,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;

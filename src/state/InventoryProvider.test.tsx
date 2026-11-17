@@ -25,8 +25,8 @@ const qtyOf = (inv: ReturnType<typeof setup>, id: string) => inv.current.product
 describe("InventoryProvider", () => {
   it("starts with the sample bakery", () => {
     const inv = setup();
-    expect(inv.current.products).toHaveLength(51);
-    expect(inv.current.summary).toMatchObject({ products: 51, low: 3, out: 3 });
+    expect(inv.current.products).toHaveLength(52);
+    expect(inv.current.summary).toMatchObject({ products: 52, low: 3, out: 3 });
     expect(inv.current.reorderList.map((i) => i.id)).toEqual(["ING-0044", "PKG-0102", "PKG-0118", "ING-0012", "ING-0031", "ING-0052"]);
   });
 
@@ -140,7 +140,7 @@ describe("InventoryProvider", () => {
       inv.current.transferStock("ING-0008", "Fridge", 999);
     });
     expect(inv.current.rawProduct("ING-0008")).toMatchObject({ qty: 14, loc: "Fridge" });
-    expect(inv.current.summary.products).toBe(52);
+    expect(inv.current.summary.products).toBe(53);
   });
 
   it("undoes the latest movement of a product, but not older ones", () => {

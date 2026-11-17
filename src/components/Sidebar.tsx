@@ -1,4 +1,4 @@
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag } from "lucide-react";
 import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
@@ -11,6 +11,7 @@ import { useSignOut } from "../lib/useSignOut";
 const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
   { key: "products", label: "Products", icon: Package, also: ["product"] },
+  { key: "sales", label: "Orders", icon: ShoppingBag },
   { key: "movements", label: "Stock movements", icon: ArrowLeftRight },
   { key: "locations", label: "Locations", icon: MapPin },
   { key: "reports", label: "Reports", icon: BarChart3 },

@@ -25,6 +25,8 @@ export interface Product {
   recipe?: Recipe; // for things made in-house: what one batch uses
   groupId?: string; // variants of one product share this (see lib/variants)
   option?: string; // this variant's size, colour or flavour, also at the end of its name
+  price?: number; // selling price per unit, CAD
+  bundle?: RecipeLine[]; // a set sold together: its items and how many of each (no stock of its own)
 }
 
 /** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */
@@ -80,6 +82,36 @@ export interface PurchaseOrder {
   due: string; // YYYY-MM-DD
   total: number;
   note: string;
+}
+
+/** Where a customer order came from */
+export type SalesChannel = "Manual" | "Shopify" | "Square" | "WooCommerce" | "Etsy";
+export type SalesStatus = "toPack" | "packed" | "shipped" | "cancelled";
+
+/** One product on a customer order, with the price it sold for */
+export interface SalesLine {
+  productId: string;
+  name: string; // product name when ordered
+  qty: number;
+  price: number; // per unit, CAD
+  returned?: number; // how many came back
+}
+
+/** A customer order to pack and ship. Its stock is held (reserved) until it ships. */
+export interface SalesOrder {
+  id: string;
+  number: string; // shown to people, e.g. "1001" or Shopify's "#1042"
+  channel: SalesChannel;
+  customer: string;
+  address?: string;
+  at: string; // local timestamp when ordered, YYYY-MM-DDTHH:MM
+  lines: SalesLine[];
+  status: SalesStatus;
+  packedAt?: string;
+  shippedAt?: string;
+  tracking?: string;
+  note?: string;
+  externalId?: string; // the order's id in the store it came from
 }
 
 export interface LocationInfo {
@@ -184,7 +216,7 @@ export interface ImportError {
 }
 
 /** Screens the app can open, with an optional filter */
-export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan";
+export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan" | "sales";
 
 export interface NavFilter {
   id?: string;
@@ -234,4 +266,5 @@ export interface BackupData {
   batches: Batch[];
   alerts: Alerts;
   nextPo: number;
+  sales?: SalesOrder[]; // customer orders (missing in backups made before orders existed)
 }

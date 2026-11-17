@@ -1,0 +1,43 @@
+// Talks to Stavoz's own server (worker/shopify.ts) about the business's Shopify store.
+
+export interface ShopifyStatus {
+  configured: boolean;
+  connected?: boolean;
+  shop?: string;
+  shopName?: string;
+  connectedAt?: string;
+  lastOrderAt?: string | null;
+  lastPushAt?: string | null;
+  matched?: number;
+  unmatched?: { name: string; sku?: string; at: string }[];
+}
+
+async function call<T>(action: "status" | "connect" | "disconnect" | "push", body: Record<string, string>, token: string): Promise<T> {
+  const res = await fetch(`/api/shopify/${action}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  // No server here (for example the app running on a computer during development)
+  if (res.status === 404 && action === "status") return { configured: false } as T;
+  if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
+    if (action === "status") return { configured: false } as T;
+    throw new Error("Shopify isn't available here.");
+  }
+  const data = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? "Something went wrong. Try again.");
+  return data;
+}
+
+export const shopifyStatus = (businessId: string, token: string) => call<ShopifyStatus>("status", { businessId }, token);
+export const shopifyConnectUrl = (businessId: string, shop: string, token: string) => call<{ url: string }>("connect", { businessId, shop }, token).then((r) => r.url);
+export const shopifyDisconnect = (businessId: string, token: string) => call<{ ok: true }>("disconnect", { businessId }, token);
+export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
+
+/** What came back from Shopify's permission page (?shopify=… on /settings) */
+export const SHOPIFY_RESULTS: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: "Shopify is connected. New orders will show up in Orders, and your store's stock now follows Stavoz." },
+  taken: { ok: false, text: "That Shopify store is already connected to another Stavoz business." },
+  nolocation: { ok: false, text: "Shopify was connected, but the store has no active location to keep stock at. Add one in Shopify, then connect again." },
+  failed: { ok: false, text: "Shopify couldn't be connected. Try again in a minute." },
+};

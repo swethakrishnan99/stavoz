@@ -1,0 +1,194 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
+import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
+import Button from "./Button";
+import { useInventory } from "../state/inventoryContext";
+import { useAuth } from "../state/authContext";
+import { SHOPIFY_RESULTS, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** Settings → Business: connect a Shopify store. Orders come in to pack; available stock goes out to the store. */
+export default function ShopifyCard() {
+  const { cloud, can } = useInventory();
+  const auth = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [state, setState] = useState<ShopifyStatus | null>(null);
+  const [shop, setShop] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [result] = useState(() => SHOPIFY_RESULTS[params.get("shopify") ?? ""]);
+  const businessId = cloud.businessId;
+  const manage = can("manageBusiness");
+
+  // Coming back from Shopify's page: show the result once, and tidy the address
+  useEffect(() => {
+    if (params.has("shopify")) setParams((p) => (p.delete("shopify"), p), { replace: true });
+  }, [params, setParams]);
+
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    auth
+      .accessToken()
+      .then((token) => (token ? shopifyStatus(businessId, token) : { configured: false }))
+      .then((s) => live && setState(s))
+      .catch(() => live && setState({ configured: false }));
+    return () => {
+      live = false;
+    };
+  }, [businessId, auth]);
+
+  async function act(fn: (businessId: string, token: string) => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setSent("");
+    try {
+      const token = await auth.accessToken();
+      if (!token || !businessId) throw new Error("Sign in again to continue.");
+      await fn(businessId, token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const connect = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!shop.trim()) return setError("Type your store's address, like maple-bakery.myshopify.com.");
+    act(async (b, t) => window.location.assign(await shopifyConnectUrl(b, shop, t)));
+  };
+  const push = () =>
+    act(async (b, t) => {
+      const r = await shopifyPush(b, t);
+      setSent(r.sent ? `Sent ${r.sent} stock ${r.sent === 1 ? "level" : "levels"} to Shopify.` : "Shopify already has the latest stock.");
+      setState((s) => (s ? { ...s, matched: r.matched, lastPushAt: new Date().toISOString() } : s));
+    });
+  const disconnect = () =>
+    act(async (b, t) => {
+      await shopifyDisconnect(b, t);
+      setState({ configured: true, connected: false });
+      setConfirming(false);
+    });
+
+  return (
+    <section aria-labelledby="shopify-h" className="bg-card border border-line rounded-[14px] p-5">
+      <div className="box-head">
+        <h2 id="shopify-h" className="text-lg font-bold">
+          Shopify
+        </h2>
+        <p className="text-[13px] text-muted mt-0.5">Web orders come in to pack, and your store shows what you really have.</p>
+      </div>
+
+      {result && (
+        <p role="status" className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${result.ok ? "bg-success-100 text-success" : "bg-danger-100 text-danger"}`}>
+          {result.text}
+        </p>
+      )}
+
+      {!businessId ? (
+        <p className="text-sm text-muted">Sign in and save your business to the cloud first (Account tab, Account and sync). Then you can connect Shopify here.</p>
+      ) : !state ? (
+        <p className="text-sm text-muted">Checking…</p>
+      ) : !state.configured ? (
+        <p className="text-sm text-muted">Shopify isn't switched on for this site yet.</p>
+      ) : state.connected ? (
+        <div className="flex flex-col gap-4">
+          <p className="flex items-start gap-2.5 text-[15px]">
+            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Connected to <strong>{state.shopName || state.shop}</strong>
+              {state.connectedAt && <span className="text-muted"> · since {when(state.connectedAt)}</span>}
+              <span className="block text-sm text-muted">
+                {state.matched ?? 0} Shopify {state.matched === 1 ? "item follows" : "items follow"} Stavoz stock
+                {state.lastPushAt && ` · last sent ${when(state.lastPushAt)}`}
+                {state.lastOrderAt && ` · last order ${when(state.lastOrderAt)}`}
+              </span>
+            </span>
+          </p>
+          {!!state.unmatched?.length && (
+            <div className="rounded-xl bg-warning-100 border border-warning-border p-4 text-sm">
+              <p className="font-semibold text-warning">Ordered in Shopify but not found in Stavoz</p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {state.unmatched.map((u) => (
+                  <li key={u.name} className="px-2.5 py-1 rounded-full bg-white border border-warning-border">
+                    {u.name}
+                    {u.sku && <span className="text-muted"> · {u.sku}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-muted">Give the item in Shopify the same SKU as the product in Stavoz (like BKD-0009), and its stock and orders will follow.</p>
+            </div>
+          )}
+          {sent && (
+            <p role="status" className="text-sm font-semibold text-success">
+              {sent}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button className="px-4 text-sm" disabled={busy} onClick={push}>
+              <RefreshCw className="w-4 h-4" />
+              {busy ? "Sending…" : "Send stock now"}
+            </Button>
+            {manage &&
+              (confirming ? (
+                <>
+                  <span className="text-sm">Stop syncing with Shopify?</span>
+                  <Button className="px-4 text-sm" onClick={() => setConfirming(false)}>
+                    Keep connected
+                  </Button>
+                  <Button variant="primary" className="px-4 text-sm" disabled={busy} onClick={disconnect}>
+                    Disconnect
+                  </Button>
+                </>
+              ) : (
+                <Button className="px-4 text-sm" onClick={() => setConfirming(true)}>
+                  <Unlink className="w-4 h-4" />
+                  Disconnect Shopify
+                </Button>
+              ))}
+          </div>
+          {confirming && <p className="text-[13px] text-muted">To remove Stavoz from the store completely, also uninstall it in Shopify (Settings → Apps).</p>}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <ul className="list-disc pl-5 text-sm text-muted flex flex-col gap-1">
+            <li>New Shopify orders appear in Orders, ready to pack. Their stock is held so nobody else gets it.</li>
+            <li>Your Shopify store shows what's available in Stavoz, updated every 10 minutes and after each order.</li>
+            <li>Items are matched by SKU: give each Shopify variant the same SKU as in Stavoz (like BKD-0009).</li>
+          </ul>
+          {manage ? (
+            <form onSubmit={connect} className="flex flex-wrap items-end gap-3" noValidate>
+              <label className="flex flex-col gap-2 text-sm font-semibold flex-[1_1_240px]">
+                Store address
+                <input
+                  value={shop}
+                  onChange={(e) => setShop(e.target.value)}
+                  placeholder="maple-bakery.myshopify.com"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink"
+                />
+              </label>
+              <Button type="submit" variant="primary" className="px-[18px]" disabled={busy}>
+                <Link2 className="w-[18px] h-[18px]" />
+                {busy ? "Opening Shopify…" : "Connect Shopify"}
+              </Button>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">Ask an owner or manager to connect Shopify.</p>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

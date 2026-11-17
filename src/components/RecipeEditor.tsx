@@ -9,6 +9,8 @@ const inputClass =
   "h-11 w-full px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink";
 
 interface RecipeEditorProps {
+  /** A bundle: one set holds these items (no "makes") */
+  bundle?: boolean;
   product: Product;
   products: Product[];
   onSave: (recipe: Recipe | undefined) => void;
@@ -18,11 +20,12 @@ interface RecipeEditorProps {
 type Row = { productId: string; qty: string };
 
 /** Add or change what one batch of a product uses */
-export default function RecipeEditor({ product, products, onSave, onClose }: RecipeEditorProps) {
-  const [makes, setMakes] = useState(String(product.recipe?.makes ?? ""));
-  const [rows, setRows] = useState<Row[]>(product.recipe?.lines.map((l) => ({ productId: l.productId, qty: String(l.qty) })) ?? [{ productId: "", qty: "" }]);
+export default function RecipeEditor({ bundle = false, product, products, onSave, onClose }: RecipeEditorProps) {
+  const existing = bundle ? product.bundle : product.recipe?.lines;
+  const [makes, setMakes] = useState(bundle ? "1" : String(product.recipe?.makes ?? ""));
+  const [rows, setRows] = useState<Row[]>(existing?.map((l) => ({ productId: l.productId, qty: String(l.qty) })) ?? [{ productId: "", qty: "" }]);
   const [error, setError] = useState("");
-  const choices = products.filter((p) => p.id !== product.id).sort((a, b) => a.name.localeCompare(b.name));
+  const choices = products.filter((p) => p.id !== product.id && !p.bundle).sort((a, b) => a.name.localeCompare(b.name));
   const setRow = (i: number, changes: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...changes } : r)));
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -34,9 +37,14 @@ export default function RecipeEditor({ product, products, onSave, onClose }: Rec
   }
 
   return (
-    <Modal title={product.recipe ? `Recipe for ${product.name}` : `Add a recipe for ${product.name}`} subtitle="Making a batch takes these out of stock" onClose={onClose}>
+    <Modal
+      title={bundle ? `What's in ${product.name}` : product.recipe ? `Recipe for ${product.name}` : `Add a recipe for ${product.name}`}
+      subtitle={bundle ? "Selling one takes each of these out of stock" : "Making a batch takes these out of stock"}
+      onClose={onClose}
+    >
       <form onSubmit={submit} noValidate>
         <div className="px-5 py-5 flex flex-col gap-5">
+          {!bundle && (
           <label className="flex flex-col gap-2 text-sm font-semibold">
             One batch makes
             <span className="flex items-center gap-3">
@@ -53,9 +61,10 @@ export default function RecipeEditor({ product, products, onSave, onClose }: Rec
               <span className="font-normal text-muted">{product.unit}</span>
             </span>
           </label>
+          )}
 
           <fieldset className="flex flex-col gap-3">
-            <legend className="text-sm font-semibold mb-2">Ingredients for one batch</legend>
+            <legend className="text-sm font-semibold mb-2">{bundle ? "Items in one bundle" : "Ingredients for one batch"}</legend>
             {rows.map((r, i) => {
               const unit = products.find((p) => p.id === r.productId)?.unit;
               return (
@@ -92,7 +101,7 @@ export default function RecipeEditor({ product, products, onSave, onClose }: Rec
                 </div>
               );
             })}
-            <p className="text-[13px] text-muted">Amounts are in each product's own unit, so half a 20 kg bag of flour is 0.5.</p>
+            <p className="text-[13px] text-muted">{bundle ? "How many of each item one bundle holds." : "Amounts are in each product's own unit, so half a 20 kg bag of flour is 0.5."}</p>
             <div>
               <Button className="px-4 text-sm" onClick={() => setRows((list) => [...list, { productId: "", qty: "" }])}>
                 <Plus className="w-4 h-4" />
@@ -109,15 +118,15 @@ export default function RecipeEditor({ product, products, onSave, onClose }: Rec
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-3 px-5 py-4 border-t border-line-soft pb-[max(16px,env(safe-area-inset-bottom))]">
-          {product.recipe && (
+          {(bundle ? product.bundle : product.recipe) && (
             <button type="button" onClick={() => onSave(undefined)} className="sm:mr-auto min-h-11 text-sm font-semibold text-danger cursor-pointer">
-              Remove recipe
+              {bundle ? "Stop being a bundle" : "Remove recipe"}
             </button>
           )}
           <div className="flex flex-col-reverse sm:flex-row gap-3 sm:ml-auto">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary" className="px-[18px]">
-              Save recipe
+              {bundle ? "Save bundle" : "Save recipe"}
             </Button>
           </div>
         </div>

@@ -1,0 +1,502 @@
+// Shopify for Stavoz, both ways:
+//  • Shopify → Stavoz: new web orders arrive on the Orders page to pack, cancelled ones are cancelled,
+//    and orders fulfilled in Shopify take their stock out as "Sold".
+//  • Stavoz → Shopify: what's available (on hand minus what open orders hold) is sent to Shopify,
+//    so the store never sells what isn't there. Every 10 minutes, after each order, and on request.
+// Products are matched by SKU (the Shopify variant's SKU is the Stavoz SKU, like BKD-0009) or barcode.
+import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
+
+export const SHOPIFY_API = "2026-10";
+const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "APP_UNINSTALLED"];
+const KEEP_UNMATCHED = 20;
+
+export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
+
+// ── Small pure helpers (tested) ───────────────────────────────────────────────────────────────
+
+const SHOP = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/;
+
+/** "maple-bakery", "maple-bakery.myshopify.com" or an admin link → "maple-bakery.myshopify.com" */
+export function shopDomain(input: string): string | null {
+  const text = input.trim().toLowerCase().replace(/^https?:\/\//, "");
+  const admin = text.match(/^admin\.shopify\.com\/store\/([a-z0-9][a-z0-9-]*)/);
+  const name = admin ? admin[1] : text.split("/")[0].replace(/\.myshopify\.com$/, "");
+  const shop = `${name}.myshopify.com`;
+  return SHOP.test(shop) ? shop : null;
+}
+
+async function hmacHex(key: string, message: string) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Shopify signs the return from its permission page: hex HMAC of the other parameters, sorted */
+export async function verifyCallback(params: URLSearchParams, secret: string) {
+  const given = params.get("hmac");
+  if (!given) return false;
+  const message = [...params.entries()]
+    .filter(([k]) => k !== "hmac" && k !== "signature")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("&");
+  return same(await hmacHex(secret, message), given.toLowerCase());
+}
+
+/** Shopify signs each webhook: base64 HMAC-SHA256 of the raw body with the app's secret */
+export async function verifyWebhook(rawBody: string, signature: string | null, secret: string) {
+  if (!signature) return false;
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return same(b64(await crypto.subtle.sign("HMAC", k, enc.encode(rawBody))), signature);
+}
+
+export interface ShopifyOrder {
+  id: number | string;
+  name: string; // "#1042"
+  created_at: string;
+  note?: string | null;
+  customer?: { first_name?: string | null; last_name?: string | null } | null;
+  shipping_address?: { name?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
+  line_items: { id: number | string; title: string; variant_title?: string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
+  fulfillments?: { tracking_number?: string | null; tracking_company?: string | null }[];
+}
+
+export interface SaleLine {
+  productId: string; // empty when nothing in Stavoz matches
+  name: string;
+  qty: number;
+  price: number;
+}
+
+const variantOf = (v?: string | null) => (v && v !== "Default Title" ? v : undefined);
+
+/** A Shopify order as a Stavoz customer order (to pack), and the items that match no product */
+export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], timeZone: string) {
+  const unmatched: { name: string; sku?: string }[] = [];
+  const lines: SaleLine[] = order.line_items
+    .filter((l) => l.quantity > 0)
+    .map((l) => {
+      const sold: SoldLine = { uid: String(l.id), name: l.title, variation: variantOf(l.variant_title), sku: l.sku ?? undefined, quantity: l.quantity };
+      const p = matchProduct(sold, products);
+      const name = sold.variation ? `${l.title}, ${sold.variation}` : l.title;
+      if (!p) unmatched.push({ name, ...(l.sku && { sku: l.sku }) });
+      return { productId: p?.id ?? "", name: p?.name ?? name, qty: l.quantity, price: Number(l.price) || 0 };
+    });
+  const a = order.shipping_address;
+  const person = [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(" ");
+  const address = a ? [a.address1, a.address2, [a.city, a.province_code, a.zip].filter(Boolean).join(" ")].filter((x) => x && x.trim()).join(", ") : "";
+  const sale = {
+    id: `shopify-${order.id}`,
+    number: order.name,
+    channel: "Shopify",
+    customer: a?.name || person || "Shopify customer",
+    ...(address && { address }),
+    ...(order.note && { note: order.note }),
+    at: localStamp(order.created_at, timeZone),
+    lines,
+    status: "toPack",
+    externalId: String(order.id),
+  };
+  return { sale, unmatched };
+}
+
+/** "Sold" movements for an order shipped from Shopify: one per product, a bundle's items instead of the bundle */
+export function shippedMovements(sale: { externalId?: string; number: string; customer: string; lines: SaleLine[] }, products: StavozProduct[], at: string) {
+  const out = new Map<string, number>();
+  for (const l of sale.lines) {
+    const p = products.find((x) => x.id === l.productId);
+    if (!p) continue;
+    for (const [id, qty] of p.bundle?.length ? p.bundle.map((b) => [b.productId, b.qty * l.qty] as const) : [[p.id, l.qty] as const]) {
+      out.set(id, Math.round(((out.get(id) ?? 0) + qty) * 1000) / 1000);
+    }
+  }
+  return [...out].flatMap(([id, qty]) => {
+    const p = products.find((x) => x.id === id);
+    if (!p) return [];
+    return [{ id: `shopify-${sale.externalId}-${id}`.slice(0, 200), kind: "out", qty, unit: p.unit, productId: id, product: p.name, reason: "Sold", note: `Order ${sale.number} · Shopify · ${sale.customer}`, loc: p.loc, who: "Shopify", at, unitCost: p.unitCost }];
+  });
+}
+
+export interface StockProduct extends StavozProduct {
+  qty: number;
+}
+
+/** What each product can still sell: on hand minus what open orders hold. Bundles: how many can be made up. */
+export function availableNow(products: StockProduct[], openSales: { lines: SaleLine[] }[]): Map<string, number> {
+  const held = new Map<string, number>();
+  for (const l of openSales.flatMap((s) => s.lines)) {
+    const p = products.find((x) => x.id === l.productId);
+    if (!p) continue;
+    for (const [id, qty] of p.bundle?.length ? p.bundle.map((b) => [b.productId, b.qty * l.qty] as const) : [[p.id, l.qty] as const]) held.set(id, (held.get(id) ?? 0) + qty);
+  }
+  const free = new Map(products.filter((p) => !p.bundle?.length).map((p) => [p.id, Math.max(0, Math.floor(p.qty - (held.get(p.id) ?? 0)))]));
+  for (const p of products.filter((x) => x.bundle?.length)) {
+    free.set(p.id, Math.min(...p.bundle!.map((b) => (b.qty > 0 ? Math.floor((free.get(b.productId) ?? 0) / b.qty) : Infinity))));
+  }
+  return free;
+}
+
+export interface ShopifyVariant {
+  sku?: string | null;
+  barcode?: string | null;
+  inventoryItem: { id: string; tracked: boolean };
+}
+
+/** The Shopify stock levels to set: tracked variants that match a product and changed since the last send */
+export function pushPlan(variants: ShopifyVariant[], products: StavozProduct[], available: Map<string, number>, lastSent: Record<string, number>) {
+  const send: { inventoryItemId: string; quantity: number }[] = [];
+  let matched = 0;
+  for (const v of variants) {
+    if (!v.inventoryItem.tracked) continue;
+    const sku = v.sku?.trim();
+    const p =
+      (sku && products.find((x) => norm(x.id) === norm(sku))) ||
+      (v.barcode && digits(v.barcode).length >= 6 && products.find((x) => x.barcode && digits(x.barcode) === digits(v.barcode!))) ||
+      (sku && digits(sku).length >= 6 && products.find((x) => x.barcode && digits(x.barcode) === digits(sku)));
+    if (!p || !available.has(p.id)) continue;
+    matched++;
+    const quantity = available.get(p.id)!;
+    if (lastSent[v.inventoryItem.id] !== quantity) send.push({ inventoryItemId: v.inventoryItem.id, quantity });
+  }
+  return { send, matched };
+}
+
+// ── Database ──────────────────────────────────────────────────────────────────────────────────
+
+interface Connection {
+  business_id: string;
+  shop: string;
+  shop_name: string;
+  time_zone: string;
+  access_token: string;
+  refresh_token: string;
+  expires_at: string;
+  location_id: string;
+  unmatched: { name: string; sku?: string; at: string }[];
+  pushed: Record<string, number>; // Shopify inventory item → available last sent
+  matched: number;
+  last_order_at: string | null;
+  last_push_at: string | null;
+  connected_at: string;
+}
+
+async function connectionWhere(env: Env, filter: string): Promise<Connection | null> {
+  const res = await db(env, `shopify_connections?${filter}&select=*`);
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  return ((await res.json()) as Connection[])[0] ?? null;
+}
+
+const patchConnection = (env: Env, businessId: string, changes: Partial<Connection>) =>
+  db(env, `shopify_connections?business_id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify(changes) });
+
+async function recordsOf<T>(env: Env, businessId: string, collection: string): Promise<T[]> {
+  const res = await db(env, `records?business_id=eq.${businessId}&collection=eq.${collection}&deleted=eq.false&select=id,data`);
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  return ((await res.json()) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }));
+}
+
+async function recordById<T>(env: Env, businessId: string, collection: string, id: string): Promise<T | null> {
+  const res = await db(env, `records?business_id=eq.${businessId}&collection=eq.${collection}&id=eq.${encodeURIComponent(id)}&deleted=eq.false&select=data`);
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  return ((await res.json()) as { data: T }[])[0]?.data ?? null;
+}
+
+const saveRecord = (env: Env, businessId: string, collection: string, id: string, data: unknown) =>
+  db(env, `records?business_id=eq.${businessId}&collection=eq.${collection}&id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ data }) });
+
+// ── Shopify API ───────────────────────────────────────────────────────────────────────────────
+
+interface Tokens {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+}
+
+async function tokenRequest(env: Env, shop: string, fields: Record<string, string>): Promise<Tokens> {
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({ client_id: env.SHOPIFY_CLIENT_ID!, client_secret: env.SHOPIFY_CLIENT_SECRET!, ...fields }),
+  });
+  if (!res.ok) throw new Error(`Shopify token ${res.status}`);
+  return (await res.json()) as Tokens;
+}
+
+const expiresAt = (t: Tokens) => new Date(Date.now() + (t.expires_in || 3600) * 1000).toISOString();
+
+/** An access token good for at least five more minutes (they last an hour; each refresh replaces both tokens) */
+async function freshToken(env: Env, conn: Connection) {
+  if (new Date(conn.expires_at).getTime() - Date.now() > 5 * 60_000) return conn.access_token;
+  const t = await tokenRequest(env, conn.shop, { grant_type: "refresh_token", refresh_token: conn.refresh_token });
+  const changes = { access_token: t.access_token, refresh_token: t.refresh_token ?? conn.refresh_token, expires_at: expiresAt(t) };
+  await patchConnection(env, conn.business_id, changes);
+  Object.assign(conn, changes);
+  return t.access_token;
+}
+
+async function gql<T>(shop: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  const res = await fetch(`https://${shop}/admin/api/${SHOPIFY_API}/graphql.json`, {
+    method: "POST",
+    headers: { "X-Shopify-Access-Token": token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (!res.ok) throw new Error(`Shopify GraphQL ${res.status}`);
+  const body = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  if (body.errors?.length || !body.data) throw new Error(`Shopify GraphQL: ${body.errors?.map((e) => e.message).join("; ") ?? "no data"}`);
+  return body.data;
+}
+
+const VARIANTS = `query($after: String) {
+  productVariants(first: 250, after: $after) {
+    nodes { sku barcode inventoryItem { id tracked } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+
+const SET_QUANTITIES = `mutation($input: InventorySetQuantitiesInput!, $key: String!) {
+  inventorySetQuantities(input: $input) @idempotent(key: $key) {
+    userErrors { code field message }
+  }
+}`;
+
+/** Sends what's available in Stavoz to the Shopify store's location. Returns how many levels were sent. */
+export async function pushStock(env: Env, conn: Connection) {
+  const token = await freshToken(env, conn);
+  const [products, sales] = await Promise.all([
+    recordsOf<StockProduct>(env, conn.business_id, "products"),
+    recordsOf<{ status: string; lines: SaleLine[] }>(env, conn.business_id, "sales"),
+  ]);
+  const available = availableNow(
+    products,
+    sales.filter((s) => s.status === "toPack" || s.status === "packed")
+  );
+  const variants: ShopifyVariant[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 20; page++) {
+    const data: { productVariants: { nodes: ShopifyVariant[]; pageInfo: { hasNextPage: boolean; endCursor: string } } } = await gql(conn.shop, token, VARIANTS, { after });
+    variants.push(...data.productVariants.nodes);
+    if (!data.productVariants.pageInfo.hasNextPage) break;
+    after = data.productVariants.pageInfo.endCursor;
+  }
+  const { send, matched } = pushPlan(variants, products, available, conn.pushed ?? {});
+  const pushed = { ...(conn.pushed ?? {}) };
+  for (let i = 0; i < send.length; i += 100) {
+    const chunk = send.slice(i, i + 100);
+    const result: { inventorySetQuantities: { userErrors: { message: string }[] } } = await gql(conn.shop, token, SET_QUANTITIES, {
+      key: crypto.randomUUID(),
+      input: {
+        name: "available",
+        reason: "correction",
+        referenceDocumentUri: "stavoz://available-stock",
+        quantities: chunk.map((s) => ({ inventoryItemId: s.inventoryItemId, locationId: conn.location_id, quantity: s.quantity, changeFromQuantity: null })),
+      },
+    });
+    if (result.inventorySetQuantities.userErrors.length) throw new Error(`Shopify stock: ${result.inventorySetQuantities.userErrors.map((e) => e.message).join("; ")}`);
+    for (const s of chunk) pushed[s.inventoryItemId] = s.quantity;
+  }
+  await patchConnection(env, conn.business_id, { pushed, matched, last_push_at: new Date().toISOString() });
+  return { sent: send.length, matched };
+}
+
+/** Every connected store, every 10 minutes (also keeps the sign-in fresh) */
+export async function pushAll(env: Env) {
+  if (!shopifyConfigured(env)) return;
+  const res = await db(env, "shopify_connections?select=*");
+  if (!res.ok) return;
+  for (const conn of (await res.json()) as Connection[]) {
+    await pushStock(env, conn).catch((e) => console.error("shopify push", conn.shop, e));
+  }
+}
+
+// ── Requests from the app ─────────────────────────────────────────────────────────────────────
+
+/** POST /api/shopify/status { businessId } → whether a store is connected, for any team member */
+async function status(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ configured: false });
+  const { businessId } = (await request.json()) as { businessId: string };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  const c = await connectionWhere(env, `business_id=eq.${businessId}`);
+  return json({
+    configured: true,
+    connected: !!c,
+    ...(c && { shop: c.shop, shopName: c.shop_name, connectedAt: c.connected_at, lastOrderAt: c.last_order_at, lastPushAt: c.last_push_at, matched: c.matched, unmatched: c.unmatched }),
+  });
+}
+
+/** POST /api/shopify/connect { businessId, shop } → Shopify's page where the owner allows Stavoz in */
+async function connect(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId, shop: typed } = (await request.json()) as { businessId: string; shop: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can connect Shopify" }, 403);
+  const shop = shopDomain(typed ?? "");
+  if (!shop) return json({ error: "That doesn't look like a Shopify store address. It ends in .myshopify.com." }, 400);
+  const url = new URL(`https://${shop}/admin/oauth/authorize`);
+  url.searchParams.set("client_id", env.SHOPIFY_CLIENT_ID!);
+  url.searchParams.set("scope", SCOPES.join(","));
+  url.searchParams.set("redirect_uri", `${new URL(request.url).origin}/api/shopify/callback`);
+  url.searchParams.set("state", await makeState(`${businessId} ${shop}`, env.SHOPIFY_CLIENT_SECRET!));
+  return json({ url: url.toString() });
+}
+
+/** GET /api/shopify/callback: Shopify sends the owner back here after they allow access */
+async function callback(env: Env, request: Request, ctx?: { waitUntil(p: Promise<unknown>): void }) {
+  const url = new URL(request.url);
+  const back = (result: string) => Response.redirect(`${url.origin}/settings?shopify=${result}`, 302);
+  if (!shopifyConfigured(env)) return back("failed");
+  const shop = url.searchParams.get("shop") ?? "";
+  const code = url.searchParams.get("code");
+  const note = await readState(url.searchParams.get("state") ?? "", env.SHOPIFY_CLIENT_SECRET!);
+  const [businessId, stateShop] = note?.split(" ") ?? [];
+  if (!code || !SHOP.test(shop) || shop !== stateShop || !(await verifyCallback(url.searchParams, env.SHOPIFY_CLIENT_SECRET!))) return back("failed");
+  try {
+    const t = await tokenRequest(env, shop, { code, expiring: "1" });
+    const info = await gql<{ shop: { name: string; ianaTimezone: string }; locations: { nodes: { id: string; isActive: boolean; fulfillsOnlineOrders: boolean }[] } }>(
+      shop,
+      t.access_token,
+      `{ shop { name ianaTimezone } locations(first: 20) { nodes { id isActive fulfillsOnlineOrders } } }`
+    );
+    const location = info.locations.nodes.find((l) => l.isActive && l.fulfillsOnlineOrders) ?? info.locations.nodes.find((l) => l.isActive);
+    if (!location) return back("nolocation");
+    const res = await db(env, "shopify_connections?on_conflict=business_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        business_id: businessId,
+        shop,
+        shop_name: info.shop.name,
+        time_zone: info.shop.ianaTimezone || "America/Toronto",
+        access_token: t.access_token,
+        refresh_token: t.refresh_token,
+        expires_at: expiresAt(t),
+        location_id: location.id,
+        unmatched: [],
+        pushed: {},
+        matched: 0,
+        connected_at: new Date().toISOString(),
+      }),
+    });
+    if (res.status === 409) return back("taken"); // this store is already linked to another business
+    if (!res.ok) throw new Error(`database ${res.status}`);
+    // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
+    for (const topic of TOPICS) {
+      await gql(shop, t.access_token, `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`, {
+        topic,
+        uri: `${url.origin}/api/shopify/webhook`,
+      }).catch((e) => console.error("shopify webhook", topic, e));
+    }
+    const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+    if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
+    return back("connected");
+  } catch (e) {
+    console.error("shopify callback", e);
+    return back("failed");
+  }
+}
+
+/** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
+async function disconnect(env: Env, request: Request) {
+  const { businessId } = (await request.json()) as { businessId: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can disconnect Shopify" }, 403);
+  await db(env, `shopify_connections?business_id=eq.${businessId}`, { method: "DELETE" });
+  return json({ ok: true });
+}
+
+/** POST /api/shopify/push { businessId }: send stock to Shopify now (any team member) */
+async function push(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId } = (await request.json()) as { businessId: string };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  return json({ ok: true, ...(await pushStock(env, conn)) });
+}
+
+// ── Webhooks from Shopify ─────────────────────────────────────────────────────────────────────
+
+async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<unknown>): void }) {
+  if (!shopifyConfigured(env)) return json({ ok: false }, 503);
+  const raw = await request.text();
+  if (!(await verifyWebhook(raw, request.headers.get("x-shopify-hmac-sha256"), env.SHOPIFY_CLIENT_SECRET!))) return json({ error: "Bad signature" }, 401);
+  const topic = request.headers.get("x-shopify-topic") ?? "";
+  const shop = request.headers.get("x-shopify-shop-domain") ?? "";
+  const conn = SHOP.test(shop) ? await connectionWhere(env, `shop=eq.${shop}`) : null;
+  if (!conn) return json({ ok: true }); // not linked to a business (any more)
+  const body = JSON.parse(raw) as Record<string, unknown>;
+  const pushLater = () => ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify push", e)));
+
+  if (topic === "app/uninstalled" || topic === "shop/redact") {
+    await db(env, `shopify_connections?business_id=eq.${conn.business_id}`, { method: "DELETE" });
+    return json({ ok: true });
+  }
+  if (topic === "customers/data_request") return json({ ok: true }); // Stavoz keeps only the name and address on each order
+  if (topic === "customers/redact") {
+    for (const id of (body.orders_to_redact as (string | number)[] | undefined) ?? []) {
+      const sale = await recordById<Record<string, unknown>>(env, conn.business_id, "sales", `shopify-${id}`);
+      if (sale) await saveRecord(env, conn.business_id, "sales", `shopify-${id}`, { ...sale, customer: "Removed at the customer's request", address: undefined });
+    }
+    return json({ ok: true });
+  }
+
+  const order = body as unknown as ShopifyOrder;
+  const id = `shopify-${order.id}`;
+  const products = await recordsOf<StockProduct>(env, conn.business_id, "products");
+
+  if (topic === "orders/create") {
+    const { sale, unmatched } = salesOrderFrom(order, products, conn.time_zone);
+    const ins = await db(env, "records", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ business_id: conn.business_id, collection: "sales", id, data: sale }]) });
+    if (ins.status === 409) return json({ ok: true, duplicate: true });
+    if (!ins.ok) throw new Error(`database ${ins.status}`);
+    const seen = new Set(unmatched.map((u) => u.name));
+    await patchConnection(env, conn.business_id, {
+      last_order_at: new Date().toISOString(),
+      unmatched: [...unmatched.map((u) => ({ ...u, at: sale.at })), ...(conn.unmatched ?? []).filter((u) => !seen.has(u.name))].slice(0, KEEP_UNMATCHED),
+    });
+    pushLater();
+    return json({ ok: true, lines: sale.lines.length, unmatched: unmatched.length });
+  }
+
+  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[] }>(env, conn.business_id, "sales", id);
+  if (!sale || (sale.status !== "toPack" && sale.status !== "packed")) return json({ ok: true }); // unknown, or already shipped or cancelled
+
+  if (topic === "orders/cancelled") {
+    await saveRecord(env, conn.business_id, "sales", id, { ...sale, status: "cancelled" });
+    pushLater();
+    return json({ ok: true, cancelled: true });
+  }
+
+  if (topic === "orders/fulfilled") {
+    const at = localStamp(new Date().toISOString(), conn.time_zone);
+    const movements = shippedMovements({ ...sale, externalId: String(order.id) }, products, at);
+    if (movements.length) {
+      const ins = await db(env, "records", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(movements.map((m) => ({ business_id: conn.business_id, collection: "movements", id: m.id, data: m }))),
+      });
+      if (!ins.ok && ins.status !== 409) throw new Error(`database ${ins.status}`);
+    }
+    const f = order.fulfillments?.find((x) => x.tracking_number);
+    const tracking = f ? [f.tracking_company, f.tracking_number].filter(Boolean).join(" ") : undefined;
+    await saveRecord(env, conn.business_id, "sales", id, { ...sale, status: "shipped", shippedAt: at, ...(tracking && { tracking }) });
+    pushLater();
+    return json({ ok: true, shipped: true, recorded: movements.length });
+  }
+  return json({ ok: true });
+}
+
+/** Everything under /api/shopify */
+export async function handleShopify(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  const path = new URL(request.url).pathname.replace(/\/+$/, "");
+  try {
+    if (path === "/api/shopify/webhook" && request.method === "POST") return await webhook(env, request, ctx);
+    if (path === "/api/shopify/callback" && request.method === "GET") return await callback(env, request, ctx);
+    if (path === "/api/shopify/status" && request.method === "POST") return await status(env, request);
+    if (path === "/api/shopify/connect" && request.method === "POST") return await connect(env, request);
+    if (path === "/api/shopify/disconnect" && request.method === "POST") return await disconnect(env, request);
+    if (path === "/api/shopify/push" && request.method === "POST") return await push(env, request);
+    return json({ error: "Not found" }, 404);
+  } catch (e) {
+    console.error("shopify", path, e);
+    return json({ error: "Something went wrong" }, 500);
+  }
+}

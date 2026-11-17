@@ -44,7 +44,7 @@ create table if not exists public.invites (
 -- Deleting sets `deleted`, so other devices learn about it when they sync.
 create table if not exists public.records (
   business_id uuid not null references public.businesses (id) on delete cascade,
-  collection text not null check (collection in ('products', 'movements', 'orders', 'locations', 'suppliers', 'batches', 'settings')),
+  collection text not null,
   id text not null check (char_length(id) between 1 and 200),
   data jsonb,
   deleted boolean not null default false,
@@ -54,6 +54,12 @@ create table if not exists public.records (
   check (data is null or pg_column_size(data) <= 200000)
 );
 create index if not exists records_changes on public.records (business_id, updated_at);
+
+-- Which kinds of record there are. Dropped and added again so running this file again
+-- on an existing database picks up new kinds (customer orders are "sales").
+alter table public.records drop constraint if exists records_collection_check;
+alter table public.records add constraint records_collection_check
+  check (collection in ('products', 'movements', 'orders', 'locations', 'suppliers', 'batches', 'sales', 'settings'));
 
 -- The server decides when a record changed and who changed it, never the device
 create or replace function public.stamp_record() returns trigger
@@ -279,3 +285,23 @@ create table if not exists public.square_connections (
 );
 alter table public.square_connections enable row level security;
 revoke all on public.square_connections from anon, authenticated, public;
+
+-- A Shopify store linked to a business. Like Square, only the server (worker/shopify.ts) reads it.
+create table if not exists public.shopify_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  shop text not null unique,                     -- maple-bakery.myshopify.com
+  shop_name text not null default '',
+  time_zone text not null default 'America/Toronto',
+  access_token text not null,                    -- lasts an hour, refreshed by the server
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  location_id text not null,                     -- the Shopify location whose stock Stavoz sets
+  unmatched jsonb not null default '[]'::jsonb,  -- recent items ordered in Shopify that matched no product
+  pushed jsonb not null default '{}'::jsonb,     -- Shopify inventory item → available last sent
+  matched int not null default 0,                -- Shopify items matched to a product, at the last send
+  last_order_at timestamptz,
+  last_push_at timestamptz,
+  connected_at timestamptz not null default now()
+);
+alter table public.shopify_connections enable row level security;
+revoke all on public.shopify_connections from anon, authenticated, public;

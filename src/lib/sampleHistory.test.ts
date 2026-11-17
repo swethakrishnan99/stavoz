@@ -6,9 +6,9 @@ const TODAY = "2026-11-06";
 const sample = buildSampleData(TODAY, 10 * 60);
 
 describe("sample data", () => {
-  it("has 51 products, six needing reorder", () => {
-    expect(sample.products).toHaveLength(51);
-    const reorder = sample.products.filter((p) => stockStatus(p.qty, p.reorder) !== "ok").map((p) => p.id);
+  it("has 52 products, six needing reorder", () => {
+    expect(sample.products).toHaveLength(52);
+    const reorder = sample.products.filter((p) => !p.bundle && stockStatus(p.qty, p.reorder) !== "ok").map((p) => p.id);
     expect(reorder.sort()).toEqual(["ING-0012", "ING-0031", "ING-0044", "ING-0052", "PKG-0102", "PKG-0118"]);
   });
 

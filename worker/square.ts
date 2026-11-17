@@ -2,27 +2,14 @@
 // into "Sold" stock movements. Everything that touches Square or the database's service key runs
 // here, on the server; the app never sees either.
 
-export interface Env {
-  ASSETS: { fetch(request: Request): Promise<Response> };
-  SUPABASE_URL: string;
-  SUPABASE_PUBLISHABLE_KEY: string;
-  /** secret: Supabase → Project Settings → API Keys → secret key */
-  SUPABASE_SERVICE_KEY?: string;
-  /** secret: Square Developer Console → your app → Credentials → Application ID */
-  SQUARE_APP_ID?: string;
-  /** secret: … → Credentials → Application secret */
-  SQUARE_APP_SECRET?: string;
-  /** secret: … → Webhooks → your subscription → Signature key */
-  SQUARE_WEBHOOK_KEY?: string;
-  /** "production" (default) or "sandbox" */
-  SQUARE_ENV?: string;
-  /** Override the webhook URL used in the signature (default: the URL Square called) */
-  SQUARE_WEBHOOK_URL?: string;
-}
+import { db, hmac, json, localStamp, makeState, matchProduct, MANAGE, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
+
+// Older imports (and the tests) find these here
+export { localStamp, makeState, matchProduct, readState };
+export type { Env, SoldLine, StavozProduct };
 
 export const SQUARE_VERSION = "2026-08-19";
 const SCOPES = ["MERCHANT_PROFILE_READ", "ORDERS_READ", "PAYMENTS_READ", "ITEMS_READ"];
-const STATE_MINUTES = 15;
 const KEEP_UNMATCHED = 20;
 
 export const configured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SQUARE_APP_ID && env.SQUARE_APP_SECRET && env.SQUARE_WEBHOOK_KEY);
@@ -30,86 +17,10 @@ const squareBase = (env: Env) => (env.SQUARE_ENV === "sandbox" ? "https://connec
 
 // ── Small pure helpers (tested) ───────────────────────────────────────────────────────────────
 
-const enc = new TextEncoder();
-const b64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const b64url = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64url = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
-
-async function hmac(key: string, message: string) {
-  const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64(await crypto.subtle.sign("HMAC", k, enc.encode(message)));
-}
-
-/** Same length and same characters, without stopping early */
-function same(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 /** Square signs base64(HMAC-SHA256(key, notification URL + raw body)) */
 export async function verifySquareSignature(rawBody: string, signature: string | null, key: string, url: string) {
   if (!signature) return false;
   return same(await hmac(key, url + rawBody), signature);
-}
-
-/** A tamper-proof note of which business is connecting, valid for 15 minutes */
-export async function makeState(businessId: string, secret: string, now = Date.now()) {
-  const body = b64url(JSON.stringify({ b: businessId, exp: now + STATE_MINUTES * 60_000 }));
-  return `${body}.${b64url(await hmac(secret, body))}`;
-}
-
-export async function readState(state: string, secret: string, now = Date.now()): Promise<string | null> {
-  const [body, sig] = state.split(".");
-  if (!body || !sig || !same(b64url(await hmac(secret, body)), sig)) return null;
-  try {
-    const { b, exp } = JSON.parse(unb64url(body)) as { b: string; exp: number };
-    return exp > now && typeof b === "string" ? b : null;
-  } catch {
-    return null;
-  }
-}
-
-/** "2026-11-16T14:05:00Z" in a time zone, as the app writes times: "2026-11-16T09:05" */
-export function localStamp(iso: string, timeZone = "America/Toronto") {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date(iso))
-      .map((p) => [p.type, p.value])
-  );
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-}
-
-export interface StavozProduct {
-  id: string;
-  name: string;
-  unit: string;
-  loc: string;
-  unitCost: number;
-  barcode?: string;
-}
-
-export interface SoldLine {
-  uid: string;
-  name: string; // item name as sold
-  variation?: string;
-  sku?: string;
-  quantity: number;
-}
-
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-const digits = (s: string) => s.replace(/\D/g, "");
-
-/** A Square item's SKU matches a Stavoz SKU or barcode; otherwise the names match ("Croissant" or "Croissant, Regular") */
-export function matchProduct(line: SoldLine, products: StavozProduct[]): StavozProduct | null {
-  const sku = line.sku?.trim();
-  if (sku) {
-    const bySku = products.find((p) => norm(p.id) === norm(sku)) ?? (digits(sku).length >= 6 ? products.find((p) => p.barcode && digits(p.barcode) === digits(sku)) : undefined);
-    if (bySku) return bySku;
-  }
-  const names = [line.name, line.variation && line.variation !== "Regular" ? `${line.name}, ${line.variation}` : null, line.variation ? `${line.name} ${line.variation}` : null].filter(Boolean) as string[];
-  return products.find((p) => names.some((n) => norm(n) === norm(p.name))) ?? null;
 }
 
 /** The stock movements a Square order makes, and the lines that match no product */
@@ -124,6 +35,16 @@ export function saleMovements(orderId: string, lines: SoldLine[], products: Stav
       continue;
     }
     const id = `sq-${orderId}-${line.uid}`.slice(0, 200);
+    if (p.bundle?.length) {
+      // A bundle has no stock of its own: each of its items goes out instead
+      for (const item of p.bundle) {
+        const c = products.find((x) => x.id === item.productId);
+        if (!c) continue;
+        const qty = Math.round(item.qty * line.quantity * 1000) / 1000;
+        movements.push({ id: `${id}-${c.id}`.slice(0, 200), kind: "out", qty, unit: c.unit, productId: c.id, product: c.name, reason: "Sold", note: `Square sale · ${line.quantity} × ${p.name}`, loc: c.loc, who: "Square", at, unitCost: c.unitCost });
+      }
+      continue;
+    }
     movements.push({ id, kind: "out", qty: line.quantity, unit: p.unit, productId: p.id, product: p.name, reason: "Sold", note: "Square sale", loc: p.loc, who: "Square", at, unitCost: p.unitCost });
   }
   return { movements, unmatched };
@@ -144,14 +65,6 @@ interface Connection {
   connected_at: string;
 }
 
-function db(env: Env, path: string, init: RequestInit = {}) {
-  const key = env.SUPABASE_SERVICE_KEY!;
-  return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
-    ...init,
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers as Record<string, string>) },
-  });
-}
-
 async function connectionWhere(env: Env, filter: string): Promise<Connection | null> {
   const res = await db(env, `square_connections?${filter}&select=*`);
   if (!res.ok) throw new Error(`database ${res.status}`);
@@ -159,18 +72,6 @@ async function connectionWhere(env: Env, filter: string): Promise<Connection | n
   return rows[0] ?? null;
 }
 
-/** The caller's role in the business, checked with their own sign-in (null if not a member) */
-async function roleOf(env: Env, request: Request, businessId: string): Promise<string | null> {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
-  if (!token || !/^[0-9a-f-]{36}$/.test(businessId)) return null;
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/my_role`, {
-    method: "POST",
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ b: businessId }),
-  });
-  if (!res.ok) return null;
-  return ((await res.json()) as string | null) ?? null;
-}
 
 // ── Square API ────────────────────────────────────────────────────────────────────────────────
 
@@ -205,9 +106,6 @@ async function freshToken(env: Env, conn: Connection) {
 }
 
 // ── Requests ──────────────────────────────────────────────────────────────────────────────────
-
-const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-const MANAGE = ["Owner", "Manager"];
 
 /** POST /api/square/status { businessId } → whether Square is connected, for any team member */
 async function status(env: Env, request: Request) {

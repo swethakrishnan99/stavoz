@@ -16,7 +16,7 @@ const FREE = [
   "Works offline and syncs when you're back",
 ];
 
-const PRO = ["More than 500 products", "Square sales sync: stock goes down as you sell", "Priority email support"];
+const PRO = ["More than 500 products", "Shopify and Square sync: stock follows every sale", "Priority email support"];
 
 const FAQ = [
   ["Is the free plan really free?", `Yes. No card, no time limit. It covers up to ${PLAN.limit} products, which is plenty for most small and home businesses.`],
