@@ -1,4 +1,12 @@
 import { SAMPLE_RECIPES } from "./recipes";
+
+/** Demo products that are sizes of one another */
+const SAMPLE_VARIANTS: Record<string, { groupId: string; option: string }> = {
+  "PKG-0104": { groupId: "PKG-0104", option: "8 in" },
+  "PKG-0102": { groupId: "PKG-0104", option: "10 in" },
+  "PKG-0110": { groupId: "PKG-0110", option: "medium" },
+  "PKG-0112": { groupId: "PKG-0110", option: "large" },
+};
 // Sample data for Maple Street Bakery: 51 products and six weeks of stock movements.
 //
 // The history is generated, not typed out: it walks backwards from today's quantities, so every
@@ -250,7 +258,8 @@ export function buildSampleData(today: string, nowMinutes = 24 * 60): { products
   const products: Product[] = CATALOGUE.map(({ sim, ...p }) => {
     const fields = sampleFields(p);
     const recipe = SAMPLE_RECIPES[p.id];
-    return { ...p, ...(fields && { fields }), ...(recipe && { recipe }) };
+    const variant = SAMPLE_VARIANTS[p.id];
+    return { ...p, ...(fields && { fields }), ...(recipe && { recipe }), ...variant };
   });
   const all = CATALOGUE.flatMap((p) => productHistory(p, today, nowMinutes)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.productId.localeCompare(b.productId)));
 

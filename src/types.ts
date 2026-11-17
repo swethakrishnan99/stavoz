@@ -23,6 +23,8 @@ export interface Product {
   photo?: string; // small JPEG as a data URL
   fields?: Record<string, string>; // custom field id → value (see Business.customFields)
   recipe?: Recipe; // for things made in-house: what one batch uses
+  groupId?: string; // variants of one product share this (see lib/variants)
+  option?: string; // this variant's size, colour or flavour, also at the end of its name
 }
 
 /** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */
