@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import App from "../App";
 import { renderApp } from "../test/render";
-import { shopifyConnectUrl, shopifyPush, shopifyStatus } from "../lib/shopifyApi";
+import { shopifyConnectUrl, shopifyLaunchShop, shopifyPush, shopifyStatus, shouldRetryLaunch } from "../lib/shopifyApi";
 
 describe("Shopify in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -36,5 +36,21 @@ describe("talking to the Shopify server", () => {
   it("asks the server to send stock now", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => reply({ ok: true, sent: 3, matched: 12 })));
     expect(await shopifyPush("biz", "tok")).toEqual({ ok: true, sent: 3, matched: 12 });
+  });
+});
+
+describe("when Shopify opens Stavoz after installing the app", () => {
+  afterEach(() => sessionStorage.clear());
+
+  it("only trusts a Shopify store address", () => {
+    expect(shopifyLaunchShop("Stavoz-Test.myshopify.com")).toBe("stavoz-test.myshopify.com");
+    expect(shopifyLaunchShop("evil.com")).toBeNull();
+    expect(shopifyLaunchShop(null)).toBeNull();
+  });
+
+  it("asks Shopify again at most once every two minutes, so it can't loop", () => {
+    expect(shouldRetryLaunch(1_000_000)).toBe(true);
+    expect(shouldRetryLaunch(1_060_000)).toBe(false);
+    expect(shouldRetryLaunch(1_130_000)).toBe(true);
   });
 });
