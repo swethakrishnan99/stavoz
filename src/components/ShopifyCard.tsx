@@ -4,7 +4,7 @@ import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import { SHOPIFY_RESULTS, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
+import { SHOPIFY_LAUNCH_PARAMS, SHOPIFY_RESULTS, shopifyLaunchShop, shouldRetryLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -20,26 +20,43 @@ export default function ShopifyCard() {
   const [sent, setSent] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [result] = useState(() => SHOPIFY_RESULTS[params.get("shopify") ?? ""]);
+  // Opened from Shopify (after installing the app, or "Open app" in Shopify): ?shop=…&hmac=…
+  const [launch] = useState(() => (params.has("hmac") ? shopifyLaunchShop(params.get("shop")) : null));
   const businessId = cloud.businessId;
   const manage = can("manageBusiness");
 
   // Coming back from Shopify's page: show the result once, and tidy the address
   useEffect(() => {
-    if (params.has("shopify")) setParams((p) => (p.delete("shopify"), p), { replace: true });
+    const extra = ["shopify", ...SHOPIFY_LAUNCH_PARAMS].filter((k) => params.has(k));
+    if (extra.length) setParams((p) => (extra.forEach((k) => p.delete(k)), p), { replace: true });
   }, [params, setParams]);
 
+  const [launching, setLaunching] = useState(false);
   useEffect(() => {
     if (!businessId) return;
     let live = true;
     auth
       .accessToken()
-      .then((token) => (token ? shopifyStatus(businessId, token) : { configured: false }))
-      .then((s) => live && setState(s))
+      .then(async (token) => {
+        const s: ShopifyStatus = token ? await shopifyStatus(businessId, token) : { configured: false };
+        if (!live) return;
+        // Shopify installs the app on its own and then opens Stavoz without Stavoz's sign-in code.
+        // Ask Shopify for the code once more: now that the app is installed, it sends it straight back.
+        if (token && launch && manage && s.configured && s.connected === false) {
+          if (shouldRetryLaunch()) {
+            setLaunching(true);
+            window.location.assign(await shopifyConnectUrl(businessId, launch, token));
+            return;
+          }
+          setError("Shopify sent you back without finishing. In your Shopify app's version, check the redirect URL is https://stavoz.app/api/shopify/callback, then connect again.");
+        }
+        setState(s);
+      })
       .catch(() => live && setState({ configured: false }));
     return () => {
       live = false;
     };
-  }, [businessId, auth]);
+  }, [businessId, auth, launch, manage]);
 
   async function act(fn: (businessId: string, token: string) => Promise<void>) {
     setBusy(true);
@@ -91,8 +108,8 @@ export default function ShopifyCard() {
 
       {!businessId ? (
         <p className="text-sm text-muted">Sign in and save your business to the cloud first (Account tab, Account and sync). Then you can connect Shopify here.</p>
-      ) : !state ? (
-        <p className="text-sm text-muted">Checking…</p>
+      ) : !state || launching ? (
+        <p className="text-sm text-muted">{launching ? "Finishing the Shopify connection…" : "Checking…"}</p>
       ) : !state.configured ? (
         <p className="text-sm text-muted">Shopify isn't switched on for this site yet.</p>
       ) : state.connected ? (

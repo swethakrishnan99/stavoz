@@ -41,3 +41,21 @@ export const SHOPIFY_RESULTS: Record<string, { ok: boolean; text: string }> = {
   nolocation: { ok: false, text: "Shopify was connected, but the store has no active location to keep stock at. Add one in Shopify, then connect again." },
   failed: { ok: false, text: "Shopify couldn't be connected. Try again in a minute." },
 };
+
+/** What Shopify adds when it opens Stavoz (after installing the app, or "Open app" in Shopify admin) */
+export const SHOPIFY_LAUNCH_PARAMS = ["shop", "hmac", "host", "timestamp", "embedded", "session", "id_token", "locale"];
+
+/** The store Shopify opened Stavoz from, if the address looks like a Shopify store */
+export const shopifyLaunchShop = (shop: string | null) => (shop && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(shop) ? shop.toLowerCase() : null);
+
+/** Ask Shopify for the sign-in code again at most once every two minutes, so a misconfigured app can't loop */
+export function shouldRetryLaunch(now = Date.now()) {
+  try {
+    const last = Number(sessionStorage.getItem("stavoz.shopifyLaunch") ?? 0);
+    if (now - last < 120_000) return false;
+    sessionStorage.setItem("stavoz.shopifyLaunch", String(now));
+  } catch {
+    // no storage: try once
+  }
+  return true;
+}
