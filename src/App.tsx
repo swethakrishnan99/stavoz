@@ -3,6 +3,9 @@ import { goToMainSite, isDemoSite } from "./lib/site";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import Sidebar from "./components/Sidebar";
 import BottomNav from "./components/BottomNav";
+import Pricing from "./components/Pricing";
+import Help from "./components/Help";
+import Privacy from "./components/Privacy";
 import Dashboard from "./components/Dashboard";
 import Products from "./components/Products";
 import ProductDetail from "./components/ProductDetail";
@@ -170,6 +173,11 @@ export default function App() {
       },
     });
   }
+
+  // Public pages, the same for everyone
+  if (location.pathname === "/pricing") return <Pricing />;
+  if (location.pathname === "/help") return <Help />;
+  if (location.pathname === "/privacy") return <Privacy />;
 
   // demo.stavoz.app: only the demo. Sign-in and setup are on stavoz.app; the home page is the dashboard.
   if (isDemoSite()) {

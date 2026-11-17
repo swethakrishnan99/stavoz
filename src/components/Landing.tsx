@@ -4,6 +4,7 @@ import { BarChart3, BellRing, ClipboardList, ScanBarcode, Users, WifiOff } from 
 import type { LucideIcon } from "lucide-react";
 import LogoMark from "./Logo";
 import HeroStockCard from "./HeroStockCard";
+import { SiteFooter } from "./PublicPage";
 import { useReveal } from "../lib/useReveal";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
@@ -53,6 +54,9 @@ export default function Landing() {
           <a href="#features" onClick={(e) => { e.preventDefault(); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); }} className="hidden sm:inline hover:text-ink">
             Features
           </a>
+          <button type="button" onClick={() => navigate("/pricing")} className="hidden sm:inline hover:text-ink cursor-pointer">
+            Pricing
+          </button>
           {auth.enabled && !signedIn && (
             <button type="button" onClick={() => navigate("/login")} className="hover:text-ink cursor-pointer">
               Sign in
@@ -130,6 +134,7 @@ export default function Landing() {
           </div>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }
