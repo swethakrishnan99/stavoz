@@ -9,6 +9,7 @@ import GettingStarted from "./GettingStarted";
 import Notifications from "./Notifications";
 import { useInventory } from "../state/inventoryContext";
 import { addDays, longDate, shortDate, todayISO } from "../lib/dates";
+import { forecastLine } from "../lib/forecast";
 import { currentAlerts, daySummary } from "../lib/alerts";
 import type { ReactNode } from "react";
 import type { Navigate, ReorderItem } from "../types";
@@ -58,11 +59,14 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorder, onReceive, onOrderBySupplier }: DashboardProps) {
-  const { products, movements, batches, alerts, summary, reorderList, recent, orders, can, currentUser } = useInventory();
+  const { products, movements, batches, alerts, summary, reorderList, orderSoonList, forecasts, recent, orders, can, currentUser } = useInventory();
+  const today = todayISO();
+  // Low and out first, then products that will need ordering within a week at the speed they're going
+  const reorderRows = [...reorderList, ...orderSoonList];
   const [showAlerts, setShowAlerts] = useState(false);
   const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length;
   const yesterday = daySummary(movements, addDays(todayISO(), -1));
-  const toOrder = reorderList.filter((i) => !orders[i.id]);
+  const toOrder = reorderRows.filter((i) => !orders[i.id]);
   const canOrderMany = can("order") && toOrder.length > 1;
   const suppliers = new Set(toOrder.map((i) => i.supplier).filter(Boolean)).size;
 
@@ -160,9 +164,11 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
               <TextLink onClick={() => onNavigate("products", { status: "reorder" })}>View all</TextLink>
             }
           >
-            {reorderList.length === 0 && <p className="py-6 border-t border-line-soft text-sm text-muted">Everything is above its reorder point.</p>}
-            {reorderList.map((item, i) => {
+            {reorderRows.length === 0 && <p className="py-6 border-t border-line-soft text-sm text-muted">Everything is above its reorder point.</p>}
+            {reorderRows.map((item, i) => {
               const order = orders[item.id];
+              const forecast = forecasts[item.id];
+              const soon = item.status === "ok";
               return (
                 <div key={item.id} style={{ animationDelay: `${0.75 + i * 0.06}s` }} className="dash-slide flex items-center gap-3 py-3 px-2 -mx-2 rounded-xl border-t border-line-soft hover:bg-cream transition-colors">
                   <div className="flex-1 min-w-0">
@@ -172,6 +178,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
                         ? `PO #${order.po} · ${order.qty} ${order.unit} from ${order.supplier} · due ${shortDate(order.due)}`
                         : `${item.left} left · reorder at ${item.reorder} · ${item.loc}`}
                     </div>
+                    {!order && forecast && <div className={`text-[13px] font-semibold ${forecast.late ? "text-danger" : "text-ink"}`}>{forecastLine(forecast, item.unit, today)}</div>}
                   </div>
                   {order ? (
                     <>
@@ -182,7 +189,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
                     </>
                   ) : (
                     <>
-                      <StatusChip status={item.status} label={item.status === "out" ? "Out" : "Low"} />
+                      <StatusChip status={soon ? "low" : item.status} label={soon ? "Soon" : item.status === "out" ? "Out" : "Low"} />
                       {can("order") && (
                         <Button className="px-3.5 text-sm" onClick={() => onReorder(item)} aria-label={`Reorder ${item.name}`}>
                           Reorder
@@ -198,7 +205,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
                 type="button"
                 onClick={onOrderBySupplier}
                 aria-label={`Order by supplier: ${toOrder.length} items to reorder`}
-                style={{ animationDelay: `${0.8 + reorderList.length * 0.06}s` }}
+                style={{ animationDelay: `${0.8 + reorderRows.length * 0.06}s` }}
                 className="dash-rise dash-shine mt-3 mb-2 w-full flex items-center gap-3 px-4 py-3 rounded-[14px] bg-navy text-white text-sm text-left cursor-pointer hover:bg-navy-700"
               >
                 <Truck className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />

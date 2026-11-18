@@ -10,7 +10,8 @@ import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
 import { buildSampleData, sampleBatches } from "../lib/sampleHistory";
 import { addDays, nowStamp, shortDate, todayISO } from "../lib/dates";
-import { withDerived, summarize, needsReorder, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
+import { withDerived, summarize, needsReorder, reorderItem, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
+import { forecastAll, orderSoon } from "../lib/forecast";
 import { can as roleCan, type Permission } from "../lib/permissions";
 import { crossedReorder, TRANSFER } from "../lib/alerts";
 import { notifyDevice } from "../lib/deviceNotify";
@@ -739,6 +740,9 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [loadAll, me, disconnect]
   );
 
+  // How fast each product goes and when to order it; worked out again when stock or suppliers change
+  const forecasts = useMemo(() => forecastAll(products, movements, suppliers, todayISO()), [products, movements, suppliers]);
+
   const value = useMemo(
     (): Inventory => ({
       mode,
@@ -748,6 +752,8 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       business,
       summary: summarize(products),
       reorderList: needsReorder(products),
+      forecasts,
+      orderSoonList: orderSoon(products, forecasts, orders, todayISO()).map(reorderItem),
       recent: recentActivity(movements),
       categoryValues: valueByCategory(products, business.categories),
       locations: locationSummary(products, locationInfo),
@@ -806,7 +812,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;

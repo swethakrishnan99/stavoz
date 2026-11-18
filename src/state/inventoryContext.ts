@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Permission } from "../lib/permissions";
+import type { Forecast } from "../lib/forecast";
 import type { NewBusiness } from "./InventoryProvider";
 import type { CloudSync } from "./useCloudSync";
 import type {
@@ -33,6 +34,8 @@ export interface Inventory {
   business: Business;
   summary: Summary;
   reorderList: ReorderItem[];
+  forecasts: Record<string, Forecast>; // by product id, for products being used (see lib/forecast)
+  orderSoonList: ReorderItem[]; // not low yet, but to order within a week so it arrives in time
   recent: ActivityRow[];
   categoryValues: CategoryValue[];
   locations: LocationSummary[];
