@@ -57,6 +57,9 @@ export default function Landing() {
           <button type="button" onClick={() => navigate("/pricing")} className="hidden sm:inline hover:text-ink cursor-pointer">
             Pricing
           </button>
+          <a href="/blog/" className="hidden sm:inline hover:text-ink">
+            Blog
+          </a>
           {auth.enabled && !signedIn && (
             <button type="button" onClick={() => navigate("/login")} className="hover:text-ink cursor-pointer">
               Sign in

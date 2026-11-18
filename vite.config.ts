@@ -35,9 +35,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // Offline, any app address (/dashboard, /products/…) opens the saved app.
-        // Never server addresses: Shopify's and Square's return links (/api/…/callback) must reach the server.
+        // Never server addresses (Shopify's and Square's return links, /api/…/callback, must reach the server),
+        // and never the blog, which is plain pages built after the app (scripts/blog.mjs)
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/blog(\/|$)/, /^\/(sitemap\.xml|robots\.txt)$/],
       },
     }),
   ],
