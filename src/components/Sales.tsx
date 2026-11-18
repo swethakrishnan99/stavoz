@@ -1,36 +1,42 @@
 import { useState } from "react";
-import { Check, FileText, PackageCheck, Plus, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { Check, ExternalLink, FileText, PackageCheck, Plus, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
-import { STATUS_LABELS, isOpen, orderTotal, returnable, shortItems } from "../lib/sales";
+import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
 import { downloadPackingSlip } from "../lib/packingSlip";
 import { useInventory } from "../state/inventoryContext";
 import type { SalesOrder, SalesStatus } from "../types";
 
-const TABS: SalesStatus[] = ["toPack", "packed", "shipped", "cancelled"];
-const EMPTY: Record<SalesStatus, string> = {
+type Tab = SalesStatus | "delivered";
+const TABS: Tab[] = ["toPack", "packed", "shipped", "delivered", "cancelled"];
+const TAB_LABELS: Record<Tab, string> = { ...STATUS_LABELS, shipped: "On the way", delivered: "Delivered" };
+const EMPTY: Record<Tab, string> = {
   toPack: "Nothing to pack. New orders show up here.",
   packed: "Nothing packed and waiting to ship.",
-  shipped: "No orders shipped yet.",
+  shipped: "Nothing on the way to customers.",
+  delivered: "No deliveries yet.",
   cancelled: "No cancelled orders.",
 };
+/** Which tab an order is in: shipped orders move to Delivered when they arrive */
+const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, packSale, unpackSale, cancelSale } = useInventory();
-  const [tab, setTab] = useState<SalesStatus>("toPack");
+  const { sales, products, business, reserved, packSale, unpackSale, cancelSale, markDelivered } = useInventory();
+  const [tab, setTab] = useState<Tab>("toPack");
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
   const [returning, setReturning] = useState<SalesOrder | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
-  const count = (s: SalesStatus) => sales.filter((o) => o.status === s).length;
-  const rows = sales.filter((o) => o.status === tab);
+  const count = (t: Tab) => sales.filter((o) => tabOf(o) === t).length;
+  const rows = sales.filter((o) => tabOf(o) === tab);
   const today = todayISO();
   const shippedToday = sales.filter((o) => o.status === "shipped" && o.shippedAt?.startsWith(today)).length;
   const openValue = sales.filter(isOpen).reduce((n, o) => n + orderTotal(o), 0);
@@ -78,7 +84,7 @@ export default function Sales() {
               tab === s ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
             }`}
           >
-            {STATUS_LABELS[s]} <span className={tab === s ? "text-white/70" : "text-muted"}>{count(s)}</span>
+            {TAB_LABELS[s]} <span className={tab === s ? "text-white/70" : "text-muted"}>{count(s)}</span>
           </button>
         ))}
       </div>
@@ -126,13 +132,24 @@ export default function Sales() {
                 {short.length > 0 && (
                   <p className="text-[13px] font-semibold text-warning">Not enough on hand yet: {short.join(", ")}</p>
                 )}
-                {o.status === "shipped" && (
-                  <p className="text-[13px] text-muted">
-                    Shipped {o.shippedAt ? `${dayLabel(o.shippedAt.slice(0, 10)).toLowerCase()}, ${clockTime(o.shippedAt)}` : ""}
-                    {o.tracking ? ` · ${o.tracking}` : ""}
-                    {back > 0 ? ` · ${back} returned` : ""}
+                {o.status !== "cancelled" && <Steps steps={saleSteps(o)} />}
+                {o.status === "shipped" && (o.carrier || o.tracking) && (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <Truck className="w-4 h-4 text-muted" aria-hidden="true" />
+                    <span>
+                      {o.carrier ?? "Tracking"}
+                      {o.tracking && <span className="text-muted"> · {o.tracking}</span>}
+                    </span>
+                    {saleTrackingUrl(o) && (
+                      <a href={saleTrackingUrl(o)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+                        Track parcel <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="sr-only">(opens the carrier's page)</span>
+                      </a>
+                    )}
                   </p>
                 )}
+                {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
+                <History events={saleTimeline(o)} />
 
                 {cancelling === o.id ? (
                   <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
@@ -172,6 +189,11 @@ export default function Sales() {
                           <Undo2 className="w-4 h-4" /> Not packed
                         </Button>
                       </>
+                    )}
+                    {o.status === "shipped" && !o.deliveredAt && (
+                      <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
+                        <PackageCheck className="w-4 h-4" /> Mark delivered
+                      </Button>
                     )}
                     {o.status === "shipped" && returnable(o).length > 0 && (
                       <Button className="text-sm px-3.5" onClick={() => setReturning(o)}>

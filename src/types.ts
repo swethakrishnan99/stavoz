@@ -126,7 +126,12 @@ export interface SalesOrder {
   status: SalesStatus;
   packedAt?: string;
   shippedAt?: string;
+  carrier?: string; // e.g. "Canada Post"
   tracking?: string;
+  trackingUrl?: string; // the carrier's page, when the store gave one (Shopify does)
+  delivery?: string; // latest word from the carrier, e.g. "Out for delivery"
+  deliveredAt?: string;
+  events?: PoEvent[]; // its history, oldest first
   note?: string;
   externalId?: string; // the order's id in the store it came from
 }

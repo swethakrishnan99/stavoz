@@ -8,8 +8,10 @@ import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, 
 
 export const SHOPIFY_API = "2026-10";
 const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
-const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "APP_UNINSTALLED"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED"];
 const KEEP_UNMATCHED = 20;
+/** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
+const WEBHOOKS_VERSION = 2;
 
 export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
 
@@ -58,7 +60,7 @@ export interface ShopifyOrder {
   customer?: { first_name?: string | null; last_name?: string | null } | null;
   shipping_address?: { name?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
   line_items: { id: number | string; title: string; variant_title?: string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
-  fulfillments?: { tracking_number?: string | null; tracking_company?: string | null }[];
+  fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
 }
 
 export interface SaleLine {
@@ -96,6 +98,7 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
     lines,
     status: "toPack",
     externalId: String(order.id),
+    events: [{ at: localStamp(order.created_at, timeZone), what: "Ordered on Shopify" }],
   };
   return { sale, unmatched };
 }
@@ -263,9 +266,26 @@ const SET_QUANTITIES = `mutation($input: InventorySetQuantitiesInput!, $key: Str
   }
 }`;
 
+const SUBSCRIBE = `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`;
+
+/** Asks Shopify for every webhook in TOPICS (one it already sends just comes back as an error, which is fine) */
+async function subscribe(shop: string, token: string, uri: string) {
+  for (const topic of TOPICS) await gql(shop, token, SUBSCRIBE, { topic, uri }).catch((e) => console.error("shopify webhook", topic, e));
+}
+
+/** Stores connected before TOPICS grew: add the new webhooks, at the address the old ones use */
+async function upgradeWebhooks(conn: Connection, token: string) {
+  if ((conn.pushed?.webhooks ?? 1) >= WEBHOOKS_VERSION) return false;
+  const data = await gql<{ webhookSubscriptions: { nodes: { uri?: string | null }[] } }>(conn.shop, token, `{ webhookSubscriptions(first: 20) { nodes { uri } } }`);
+  const uri = data.webhookSubscriptions.nodes.map((n) => n.uri).find((u) => u?.endsWith("/api/shopify/webhook"));
+  if (uri) await subscribe(conn.shop, token, uri);
+  return true;
+}
+
 /** Sends what's available in Stavoz to the Shopify store's location. Returns how many levels were sent. */
 export async function pushStock(env: Env, conn: Connection) {
   const token = await freshToken(env, conn);
+  const upgraded = await upgradeWebhooks(conn, token).catch((e) => (console.error("shopify webhooks", e), false));
   const [products, sales] = await Promise.all([
     recordsOf<StockProduct>(env, conn.business_id, "products"),
     recordsOf<{ status: string; lines: SaleLine[] }>(env, conn.business_id, "sales"),
@@ -283,7 +303,7 @@ export async function pushStock(env: Env, conn: Connection) {
     after = data.productVariants.pageInfo.endCursor;
   }
   const { send, matched } = pushPlan(variants, products, available, conn.pushed ?? {});
-  const pushed = { ...(conn.pushed ?? {}) };
+  const pushed: Record<string, number> = { ...(conn.pushed ?? {}), ...(upgraded && { webhooks: WEBHOOKS_VERSION }) };
   for (let i = 0; i < send.length; i += 100) {
     const chunk = send.slice(i, i + 100);
     const result: { inventorySetQuantities: { userErrors: { message: string }[] } } = await gql(conn.shop, token, SET_QUANTITIES, {
@@ -310,6 +330,59 @@ export async function pushAll(env: Env) {
   for (const conn of (await res.json()) as Connection[]) {
     await pushStock(env, conn).catch((e) => console.error("shopify push", conn.shop, e));
   }
+}
+
+// ── Parcel updates from Shopify (Shopify follows the carrier for fulfilled orders) ──────────────
+
+export interface FulfillmentEvent {
+  order_id: number | string;
+  status: string; // in_transit, out_for_delivery, attempted_delivery, delivered, failure, …
+  happened_at?: string | null;
+  city?: string | null;
+  province?: string | null;
+}
+
+interface SaleEvent {
+  at: string;
+  what: string;
+  who?: string;
+}
+
+/** What each Shopify parcel status says, in Stavoz's words (statuses not listed are skipped) */
+export const DELIVERY_WORDS: Record<string, string> = {
+  in_transit: "In transit",
+  out_for_delivery: "Out for delivery",
+  attempted_delivery: "Delivery attempted",
+  ready_for_pickup: "Ready for pickup",
+  picked_up: "Picked up",
+  delivered: "Delivered",
+  failure: "Delivery failed",
+};
+
+/** The order with a parcel update in its history (delivered also sets when) */
+export function withDeliveryUpdate<T extends { deliveredAt?: string; delivery?: string; events?: SaleEvent[] }>(sale: T, e: FulfillmentEvent, timeZone: string): T | null {
+  const words = DELIVERY_WORDS[e.status];
+  if (!words) return null;
+  const at = localStamp(e.happened_at || new Date().toISOString(), timeZone);
+  const place = [e.city, e.province].filter(Boolean).join(" ");
+  const what = place ? `${words} · ${place}` : words;
+  if (sale.events?.some((x) => x.what === what && x.at === at)) return null; // Shopify repeats webhooks
+  return {
+    ...sale,
+    delivery: words,
+    ...(e.status === "delivered" && { deliveredAt: at }),
+    events: [...(sale.events ?? []), { at, what, who: "Shopify" }],
+  };
+}
+
+async function deliveryUpdate(env: Env, conn: Connection, e: FulfillmentEvent) {
+  const id = `shopify-${e.order_id}`;
+  const sale = await recordById<{ status: string; deliveredAt?: string; delivery?: string; events?: SaleEvent[] }>(env, conn.business_id, "sales", id);
+  if (!sale || sale.status === "cancelled") return { ok: true };
+  const updated = withDeliveryUpdate(sale, e, conn.time_zone);
+  if (!updated) return { ok: true };
+  await saveRecord(env, conn.business_id, "sales", id, updated);
+  return { ok: true, delivery: updated.delivery };
 }
 
 // ── Requests from the app ─────────────────────────────────────────────────────────────────────
@@ -364,7 +437,7 @@ async function finishConnect(env: Env, origin: string, businessId: string, shop:
       expires_at: expiresAt(t),
       location_id: location.id,
       unmatched: [],
-      pushed: {},
+      pushed: { webhooks: WEBHOOKS_VERSION },
       matched: 0,
       connected_at: new Date().toISOString(),
     }),
@@ -372,12 +445,7 @@ async function finishConnect(env: Env, origin: string, businessId: string, shop:
   if (res.status === 409) return "taken"; // this store is already linked to another business
   if (!res.ok) throw new Error(`database ${res.status}`);
   // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
-  for (const topic of TOPICS) {
-    await gql(shop, t.access_token, `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`, {
-      topic,
-      uri: `${origin}/api/shopify/webhook`,
-    }).catch((e) => console.error("shopify webhook", topic, e));
-  }
+  await subscribe(shop, t.access_token, `${origin}/api/shopify/webhook`);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
   return "connected";
@@ -497,7 +565,9 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
     return json({ ok: true, lines: sale.lines.length, unmatched: unmatched.length });
   }
 
-  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[] }>(env, conn.business_id, "sales", id);
+  if (topic === "fulfillment_events/create") return json(await deliveryUpdate(env, conn, body as unknown as FulfillmentEvent));
+
+  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[] }>(env, conn.business_id, "sales", id);
   if (!sale || (sale.status !== "toPack" && sale.status !== "packed")) return json({ ok: true }); // unknown, or already shipped or cancelled
 
   if (topic === "orders/cancelled") {
@@ -517,9 +587,19 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
       });
       if (!ins.ok && ins.status !== 409) throw new Error(`database ${ins.status}`);
     }
-    const f = order.fulfillments?.find((x) => x.tracking_number);
-    const tracking = f ? [f.tracking_company, f.tracking_number].filter(Boolean).join(" ") : undefined;
-    await saveRecord(env, conn.business_id, "sales", id, { ...sale, status: "shipped", shippedAt: at, ...(tracking && { tracking }) });
+    const f = order.fulfillments?.find((x) => x.tracking_number) ?? order.fulfillments?.[0];
+    const carrier = f?.tracking_company || undefined;
+    const tracking = f?.tracking_number || undefined;
+    const trackingUrl = f?.tracking_url || undefined;
+    await saveRecord(env, conn.business_id, "sales", id, {
+      ...sale,
+      status: "shipped",
+      shippedAt: at,
+      ...(carrier && { carrier }),
+      ...(tracking && { tracking }),
+      ...(trackingUrl && { trackingUrl }),
+      events: [...(sale.events ?? []), { at, what: `Shipped${carrier ? ` with ${carrier}` : ""}${tracking ? ` · ${tracking}` : ""}`, who: "Shopify" }],
+    });
     pushLater();
     return json({ ok: true, shipped: true, recorded: movements.length });
   }

@@ -17,12 +17,14 @@ describe("orders", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Croissant")).toBeInTheDocument(); // 3 in the gift box + 4 on their own
     expect(within(dialog).getByText("−7 pcs")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Sent with")).toHaveValue("Canada Post");
     await userEvent.type(within(dialog).getByLabelText(/Tracking number/), "CP123");
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark shipped" }));
     expect(screen.getByRole("status")).toHaveTextContent("Order #1043 shipped.");
 
-    await userEvent.click(screen.getByRole("tab", { name: /Shipped/ }));
-    expect(within(card("#1043")).getByText(/CP123/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /On the way/ }));
+    expect(within(card("#1043")).getAllByText(/CP123/).length).toBeGreaterThan(0);
+    expect(within(card("#1043")).getByRole("link", { name: /Track parcel/ })).toHaveAttribute("href", expect.stringContaining("canadapost"));
   });
 
   it("takes a new order and holds its stock", async () => {
@@ -40,9 +42,23 @@ describe("orders", () => {
     expect(within(card("1013")).getByText(/Lena/)).toBeInTheDocument();
   });
 
+  it("follows a shipped order until it's delivered, step by step", async () => {
+    renderApp(<App />, { route: "/orders" });
+    await userEvent.click(screen.getByRole("tab", { name: /On the way/ }));
+    const parcel = card("#1041");
+    expect(within(parcel).getByText("In transit")).toBeInTheDocument(); // the last step says where it is
+    await userEvent.click(within(parcel).getByText("Show history"));
+    expect(within(parcel).getByText("In transit · Toronto ON")).toBeInTheDocument();
+    await userEvent.click(within(parcel).getByRole("button", { name: "Mark delivered" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Order #1041 is marked delivered.");
+    await userEvent.click(screen.getByRole("tab", { name: /Delivered/ }));
+    expect(screen.getAllByRole("region", { name: /^Order / }).map((c) => c.getAttribute("aria-label"))).toEqual(["Order #1041", "Order #1038"]);
+    expect(within(card("#1041")).getByRole("list", { name: "Progress" })).toHaveTextContent(/Delivered \(done\)/);
+  });
+
   it("puts returned items back in stock", async () => {
     renderApp(<App />, { route: "/orders" });
-    await userEvent.click(screen.getByRole("tab", { name: /Shipped/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /On the way/ }));
     await userEvent.click(within(card("#1041")).getByRole("button", { name: "Return items" }));
     const dialog = screen.getByRole("dialog");
     const qty = within(dialog).getByLabelText("How many Pastry gift box, 6 pieces came back");

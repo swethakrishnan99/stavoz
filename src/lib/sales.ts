@@ -2,7 +2,9 @@
 // Stock is held (reserved) from the moment an order comes in and leaves on hand when it ships,
 // so "available" is what can still be promised to the next customer.
 import { round3 } from "./recipes";
-import type { Product, SalesLine, SalesOrder, SalesStatus } from "../types";
+import { addDays } from "./dates";
+import { trackingUrl as carrierUrl } from "./deliveries";
+import type { PoEvent, Product, SalesLine, SalesOrder, SalesStatus } from "../types";
 
 export const STATUS_LABELS: Record<SalesStatus, string> = {
   toPack: "To pack",
@@ -10,6 +12,33 @@ export const STATUS_LABELS: Record<SalesStatus, string> = {
   shipped: "Shipped",
   cancelled: "Cancelled",
 };
+
+/** Shipped and the carrier (or someone here) says it arrived */
+export const isDelivered = (o: SalesOrder) => o.status === "shipped" && !!o.deliveredAt;
+
+/** Ordered → Packed → Shipped → Delivered, and when each happened */
+export function saleSteps(o: SalesOrder): { label: string; at?: string; done: boolean }[] {
+  const shipped = o.status === "shipped";
+  return [
+    { label: "Ordered", at: o.at, done: true },
+    { label: "Packed", at: o.packedAt, done: !!o.packedAt || shipped },
+    { label: "Shipped", at: o.shippedAt, done: shipped },
+    { label: o.delivery && !o.deliveredAt ? o.delivery : "Delivered", at: o.deliveredAt, done: !!o.deliveredAt },
+  ];
+}
+
+/** The order's history, newest first (orders from before this was kept get what can be told) */
+export function saleTimeline(o: SalesOrder): PoEvent[] {
+  if (o.events?.length) return [...o.events].reverse();
+  const told: PoEvent[] = [{ at: o.at, what: o.channel === "Manual" ? "Order taken" : `Ordered on ${o.channel}` }];
+  if (o.packedAt) told.push({ at: o.packedAt, what: "Packed" });
+  if (o.shippedAt) told.push({ at: o.shippedAt, what: `Shipped${o.tracking ? ` · ${o.tracking}` : ""}` });
+  if (o.deliveredAt) told.push({ at: o.deliveredAt, what: "Delivered" });
+  return told.reverse();
+}
+
+/** Where to follow the parcel: the store's link, or the carrier's page for the number */
+export const saleTrackingUrl = (o: SalesOrder) => o.trackingUrl ?? carrierUrl(o);
 
 /** Orders whose stock is still held */
 export const isOpen = (o: SalesOrder) => o.status === "toPack" || o.status === "packed";
@@ -81,6 +110,7 @@ export function withReturns(lines: SalesLine[], back: { productId: string; qty: 
 
 /** A few orders for the demo bakery, ordered earlier today */
 export function sampleSales(today: string): SalesOrder[] {
+  const yesterday = addDays(today, -1);
   const line = (productId: string, name: string, qty: number, price: number): SalesLine => ({ productId, name, qty, price });
   return [
     {
@@ -115,7 +145,37 @@ export function sampleSales(today: string): SalesOrder[] {
       status: "shipped",
       packedAt: `${today}T08:10`,
       shippedAt: `${today}T08:25`,
-      tracking: "Canada Post 7023 4410 8892",
+      carrier: "Canada Post",
+      tracking: "7023 4410 8892",
+      delivery: "In transit",
+      events: [
+        { at: `${today}T07:55`, what: "Ordered on Shopify" },
+        { at: `${today}T08:10`, what: "Packed", who: "Priya" },
+        { at: `${today}T08:25`, what: "Shipped with Canada Post · 7023 4410 8892", who: "Priya" },
+        { at: `${today}T09:40`, what: "In transit · Toronto ON", who: "Shopify" },
+      ],
+    },
+    {
+      id: "so-demo-4",
+      number: "#1038",
+      channel: "Shopify",
+      customer: "Aisha Khan",
+      address: "301 Front St W, Toronto ON M5V 2T6",
+      at: `${yesterday}T10:05`,
+      lines: [line("BKD-0006", "Cinnamon roll", 6, 4.5)],
+      status: "shipped",
+      packedAt: `${yesterday}T10:40`,
+      shippedAt: `${yesterday}T11:15`,
+      carrier: "Canada Post",
+      tracking: "7023 4410 8811",
+      deliveredAt: `${today}T08:50`,
+      events: [
+        { at: `${yesterday}T10:05`, what: "Ordered on Shopify" },
+        { at: `${yesterday}T10:40`, what: "Packed", who: "Alex" },
+        { at: `${yesterday}T11:15`, what: "Shipped with Canada Post · 7023 4410 8811", who: "Alex" },
+        { at: `${today}T07:30`, what: "Out for delivery · Toronto ON", who: "Shopify" },
+        { at: `${today}T08:50`, what: "Delivered · Toronto ON", who: "Shopify" },
+      ],
     },
   ];
 }

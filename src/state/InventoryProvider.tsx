@@ -508,11 +508,14 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   /** Adds a customer order (or skips it when an order from the same store is already here) */
   const addSale = useCallback(
     (order: Omit<SalesOrder, "id" | "status"> & { id?: string }) =>
-      setSales((list) => (order.externalId && list.some((o) => o.channel === order.channel && o.externalId === order.externalId) ? list : [{ ...order, id: order.id ?? newId("so"), status: "toPack" }, ...list])),
-    [setSales]
+      setSales((list) =>
+        order.externalId && list.some((o) => o.channel === order.channel && o.externalId === order.externalId)
+          ? list
+          : [{ ...withEvent(order, order.channel === "Manual" ? "Order taken" : `Ordered on ${order.channel}`, order.at, order.channel === "Manual" ? who : undefined), id: order.id ?? newId("so"), status: "toPack" as const }, ...list]
+      ),
+    [setSales, who]
   );
 
-  const changeSale = useCallback((id: string, changes: Partial<SalesOrder>) => setSales((list) => list.map((o) => (o.id === id ? { ...o, ...changes } : o))), [setSales]);
 
   /** Takes stock in or out for some lines at once, one movement per product */
   const moveForLines = useCallback(
@@ -531,29 +534,50 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [rawProducts, setProducts, setMovements, makeMovement, alerts.lowStock]
   );
 
-  const packSale = useCallback((id: string) => changeSale(id, { status: "packed", packedAt: nowStamp() }), [changeSale]);
-  const unpackSale = useCallback((id: string) => changeSale(id, { status: "toPack", packedAt: undefined }), [changeSale]);
+  /** Changes an order and adds a line to its history */
+  const stepSale = useCallback(
+    (id: string, changes: Partial<SalesOrder>, what: string) => {
+      const at = nowStamp();
+      setSales((list) => list.map((o) => (o.id === id ? withEvent({ ...o, ...changes }, what, at, who) : o)));
+    },
+    [setSales, who]
+  );
+  const packSale = useCallback((id: string) => stepSale(id, { status: "packed", packedAt: nowStamp() }, "Packed"), [stepSale]);
+  const unpackSale = useCallback((id: string) => stepSale(id, { status: "toPack", packedAt: undefined }, "Moved back to To pack"), [stepSale]);
+  /** The customer has it (from the carrier's page, or they said so) */
+  const markDelivered = useCallback(
+    (id: string) => {
+      const order = sales.find((o) => o.id === id);
+      if (order?.status === "shipped" && !order.deliveredAt) stepSale(id, { deliveredAt: nowStamp(), delivery: "Delivered" }, "Marked delivered");
+    },
+    [sales, stepSale]
+  );
 
   /** Ships an order: its stock leaves on hand as "Sold" */
   const shipSale = useCallback(
-    (id: string, tracking = "") => {
+    (id: string, { carrier = "", tracking = "" }: { carrier?: string; tracking?: string } = {}) => {
       const order = sales.find((o) => o.id === id);
       if (!order || !isOpen(order)) return;
       // Already shipped in the store (its movements came from the server), but this device hadn't heard yet
       const shippedThere = order.externalId && movements.some((m) => m.id.startsWith(`${order.channel.toLowerCase()}-${order.externalId}-`));
       if (!shippedThere) moveForLines(order.lines, "out", "Sold", `Order ${order.number} · ${order.channel}${order.customer ? ` · ${order.customer}` : ""}`);
-      changeSale(id, { status: "shipped", shippedAt: nowStamp(), tracking: tracking.trim() || undefined });
+      const number = tracking.trim();
+      stepSale(
+        id,
+        { status: "shipped", shippedAt: nowStamp(), carrier: carrier || undefined, tracking: number || undefined },
+        `Shipped${carrier ? ` with ${carrier}` : ""}${number ? ` · ${number}` : ""}`
+      );
     },
-    [sales, movements, moveForLines, changeSale]
+    [sales, movements, moveForLines, stepSale]
   );
 
   /** Cancels an order that hasn't shipped; the stock it held is free again */
   const cancelSale = useCallback(
     (id: string) => {
       const order = sales.find((o) => o.id === id);
-      if (order && isOpen(order)) changeSale(id, { status: "cancelled" });
+      if (order && isOpen(order)) stepSale(id, { status: "cancelled" }, "Cancelled");
     },
-    [sales, changeSale]
+    [sales, stepSale]
   );
 
   /** Puts returned items from a shipped order back on hand as "Customer return" */
@@ -563,9 +587,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       const lines = back.filter((b) => b.qty > 0);
       if (!order || order.status !== "shipped" || !lines.length) return;
       moveForLines(lines, "in", "Customer return", [`Order ${order.number} · ${order.channel}`, note.trim()].filter(Boolean).join(" · "));
-      changeSale(id, { lines: withReturns(order.lines, lines) });
+      const count = lines.reduce((n, l) => n + l.qty, 0);
+      stepSale(id, { lines: withReturns(order.lines, lines) }, `${count} ${count === 1 ? "item" : "items"} returned${note.trim() ? ` · ${note.trim()}` : ""}`);
     },
-    [sales, moveForLines, changeSale]
+    [sales, moveForLines, stepSale]
   );
 
   /** Removes a product. Its past movements stay in Stock movements; an open order for it is cancelled. */
@@ -742,6 +767,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       shipSale,
       cancelSale,
       returnSale,
+      markDelivered,
       recordMovement,
       undoMovement,
       transferStock,
@@ -780,7 +806,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;
