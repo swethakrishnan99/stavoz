@@ -138,7 +138,8 @@ describe("account and sync", () => {
     await userEvent.type(screen.getByLabelText("Password"), "long enough");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeInTheDocument();
-    expect(localStorage.getItem("stocknest:v2:setupNext")).toBeNull();
+    // Forgotten once setup opens (right after it shows, which can take a moment on a slow computer)
+    await waitFor(() => expect(localStorage.getItem("stocknest:v2:setupNext")).toBeNull());
   });
 
   it("offers the demo, not a way around signing up, when setting up", async () => {

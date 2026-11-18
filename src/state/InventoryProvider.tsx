@@ -729,7 +729,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       nextPo,
       sales,
     }),
-    [mode, business, rawProducts, movements, orders, locationInfo, team, suppliers, batches, alerts, nextPo, sales]
+    [mode, business, rawProducts, movements, orders, pastOrders, locationInfo, team, suppliers, batches, alerts, nextPo, sales]
   );
 
   const restoreBackup = useCallback(
