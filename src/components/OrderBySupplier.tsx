@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Modal from "./Modal";
 import Button from "./Button";
-import { money, suggestedOrder } from "../lib/sampleData";
+import { money } from "../lib/sampleData";
+import { forecastLine, orderAmount } from "../lib/forecast";
 import { addDays, shortDate, todayISO } from "../lib/dates";
 import { useInventory } from "../state/inventoryContext";
 import { leadDays } from "../lib/purchaseOrder";
@@ -14,18 +15,19 @@ const NO_SUPPLIER = "No supplier set";
  * covers several products. Items already on order are left out.
  */
 export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: number) => void; onClose: () => void }) {
-  const { reorderList, orders, nextPo, placeOrders, suppliers } = useInventory();
-  const waiting = reorderList.filter((i) => !orders[i.id]);
+  const { reorderList, orderSoonList, forecasts, orders, nextPo, placeOrders, suppliers } = useInventory();
+  const today = todayISO();
+  const waiting = [...reorderList, ...orderSoonList].filter((i) => !orders[i.id]);
   const groups = [...new Set(waiting.map((i) => i.supplier || NO_SUPPLIER))].sort((a, b) => (a === NO_SUPPLIER ? 1 : b === NO_SUPPLIER ? -1 : a.localeCompare(b)));
   const firstOrderable = groups.find((g) => g !== NO_SUPPLIER) ?? "";
   const [supplier, setSupplier] = useState(firstOrderable);
-  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(waiting.map((i) => [i.id, suggestedOrder(i)])));
+  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(waiting.map((i) => [i.id, orderAmount(i, forecasts)])));
   const [picked, setPicked] = useState<Record<string, boolean>>(() => Object.fromEntries(waiting.map((i) => [i.id, true])));
 
   const items = waiting.filter((i) => (i.supplier || NO_SUPPLIER) === supplier);
   const lines = items.filter((i) => picked[i.id] && (qty[i.id] ?? 0) > 0);
   const total = lines.reduce((n, i) => n + qty[i.id] * i.unitCost, 0);
-  const due = addDays(todayISO(), leadDays(suppliers, supplier));
+  const due = addDays(today, leadDays(suppliers, supplier));
 
   function place() {
     const order: PurchaseOrder[] = lines.map((i) => ({
@@ -47,7 +49,7 @@ export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: 
     <Modal title="Order by supplier" subtitle={`One purchase order for several items · PO #${nextPo}`} onClose={onClose}>
       <div className="overflow-y-auto px-5 py-5 flex flex-col gap-4">
         {groups.length === 0 ? (
-          <p className="text-sm text-muted">Nothing needs ordering right now. Items already on order aren't listed.</p>
+          <p className="text-sm text-muted">Nothing needs ordering this week. Items already on order aren't listed.</p>
         ) : (
           <>
             <div role="tablist" aria-label="Supplier" className="flex flex-wrap gap-2">
@@ -88,6 +90,7 @@ export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: 
                       <span className="block text-[13px] text-muted">
                         {i.left} {i.unit} left · reorder at {i.reorder}
                       </span>
+                      {forecasts[i.id] && <span className={`block text-[13px] ${forecasts[i.id].late ? "text-danger font-semibold" : "text-ink"}`}>{forecastLine(forecasts[i.id], i.unit, today)}</span>}
                     </span>
                   </label>
                   <label className="flex items-center gap-2 text-sm">

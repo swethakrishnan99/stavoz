@@ -3,7 +3,8 @@ import Modal from "./Modal";
 import Button from "./Button";
 import StatusChip from "./StatusChip";
 import { StepButton } from "./MovementControls";
-import { money, suggestedOrder } from "../lib/sampleData";
+import { money } from "../lib/sampleData";
+import { COVER_DAYS, orderAmount, speed } from "../lib/forecast";
 import { useInventory } from "../state/inventoryContext";
 import { addDays, shortDate, todayISO } from "../lib/dates";
 import { leadDays } from "../lib/purchaseOrder";
@@ -21,11 +22,13 @@ interface ReorderDialogProps {
 }
 
 export default function ReorderDialog({ item, poNumber, onOrder, onClose }: ReorderDialogProps) {
-  const { suppliers } = useInventory();
+  const { suppliers, forecasts } = useInventory();
+  const suggested = orderAmount(item, forecasts);
+  const forecast = forecasts[item.id];
   // A product added without a supplier starts on the first one in the list
   const startSupplier = item.supplier || suppliers[0]?.name || "";
   const [supplier, setSupplier] = useState(startSupplier);
-  const [qty, setQty] = useState(suggestedOrder(item));
+  const [qty, setQty] = useState(suggested);
   const [due, setDue] = useState(addDays(todayISO(), leadDays(suppliers, startSupplier)));
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -79,16 +82,21 @@ export default function ReorderDialog({ item, poNumber, onOrder, onClose }: Reor
               </div>
               <StepButton dir="up" onClick={() => setQty((n) => n + 1)} />
               <span className="text-sm text-muted">{item.unit}</span>
-              {qty !== suggestedOrder(item) && (
+              {qty !== suggested && (
                 <button
                   type="button"
-                  onClick={() => setQty(suggestedOrder(item))}
+                  onClick={() => setQty(suggested)}
                   className="min-h-11 text-sm font-semibold text-accent hover:text-accent-800 cursor-pointer"
                 >
-                  Use suggested ({suggestedOrder(item)})
+                  Use suggested ({suggested})
                 </button>
               )}
             </div>
+            {forecast && (
+              <p className="mt-2 text-[13px] text-muted">
+                Suggested from recent use: {speed(forecast.perDay, item.unit)}, enough for the {forecast.lead}-day wait and {COVER_DAYS} days after it arrives.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

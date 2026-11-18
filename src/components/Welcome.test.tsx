@@ -81,7 +81,7 @@ describe("ordering several items at once", () => {
     renderApp(<App />);
     await userEvent.click(screen.getByRole("button", { name: /^Order by supplier: \d+ items to reorder$/ }));
     const dialog = screen.getByRole("dialog", { name: "Order by supplier" });
-    await userEvent.click(within(dialog).getByRole("tab", { name: "Dairyland Foods (1)" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: "Dairyland Foods (2)" }));
     await userEvent.click(within(dialog).getByRole("tab", { name: "PackRight (2)" }));
     expect(dialog).toHaveTextContent(/2 items · about \$\d/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Place order" }));

@@ -6,6 +6,7 @@ import VariantsCard from "./VariantsCard";
 import BundleCard from "./BundleCard";
 import { availableQty } from "../lib/sales";
 import { margin } from "../lib/bundles";
+import { lasts, lastsNote } from "../lib/forecast";
 import VariantsDialog from "./VariantsDialog";
 import { variantsOf } from "../lib/variants";
 import RecipeEditor from "./RecipeEditor";
@@ -59,7 +60,7 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ productId, onNavigate, onReorder, onReceive, onDelete }: ProductDetailProps) {
-  const { products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business, reserved } = useInventory();
+  const { forecasts, products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business, reserved } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
@@ -202,6 +203,12 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           note={!p.bundle && held > 0 ? `${availableQty(p.qty, held)} available · ${held} held for orders` : undefined}
         />
         {!p.bundle && <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />}
+        {!p.bundle &&
+          (forecasts[p.id] ? (
+            <KeyNumber label="Lasts about" value={lasts(forecasts[p.id].daysLeft)} note={lastsNote(forecasts[p.id], p.unit, !!orders[p.id], todayISO())} />
+          ) : (
+            <KeyNumber label="Lasts about" value="—" note="Not used in the last 4 weeks" />
+          ))}
         <KeyNumber label={p.bundle ? "Items cost" : "Unit cost"} value={money(p.unitCost)} />
         {p.price ? (
           <KeyNumber label="Selling price" value={money(p.price)} note={`${Math.round((margin(p.price, p.unitCost) ?? 0) * 100)}% margin · ${money(p.price - p.unitCost)} profit each`} />

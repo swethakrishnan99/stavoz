@@ -12,13 +12,13 @@ describe("App", () => {
     const dialog = screen.getByRole("dialog", { name: "Reorder Unsalted butter, 454 g" });
     await userEvent.click(within(dialog).getByRole("button", { name: /Place order/ }));
     const placed = screen.getByRole("dialog", { name: "PO #1046 placed" });
-    expect(placed).toHaveTextContent("Unsalted butter, 454 g · 20 blocks");
+    expect(placed).toHaveTextContent("Unsalted butter, 454 g · 52 blocks");
     expect(within(placed).getByRole("link", { name: "Email supplier" })).toHaveAttribute("href", expect.stringContaining("mailto:orders%40dairyland.example"));
     await userEvent.click(within(placed).getByRole("button", { name: "Done" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
     await userEvent.click(screen.getByRole("button", { name: "Mark as received" }));
-    expect(screen.getByRole("status")).toHaveTextContent("On hand is now 24.");
+    expect(screen.getByRole("status")).toHaveTextContent("On hand is now 56.");
     expect(screen.queryByRole("button", { name: /Reorder Unsalted butter/ })).not.toBeInTheDocument();
   });
 
@@ -33,7 +33,7 @@ describe("App", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /On order/ }));
     expect(screen.getByText(/Showing 1–5 of 5 \(52/)).toBeInTheDocument(); // with the demo's 3 orders
-    expect(screen.getByText(/On order · PO #1046 · 20 blocks due/)).toBeInTheDocument();
+    expect(screen.getByText(/On order · PO #1046 · 52 blocks due/)).toBeInTheDocument();
     expect(screen.getByText(/On order · PO #1047 · 6 bottles due/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
