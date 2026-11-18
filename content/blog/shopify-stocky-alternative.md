@@ -52,4 +52,4 @@ If a tool does those five well, it can replace Stocky for a small business. Ever
 
 We built [Stavoz](/) for exactly this size of business. It has purchase orders grouped by supplier, receiving with part deliveries, a delivery tracker for what's on its way, phone barcode counting that works offline, and low-stock alerts. Stock is held for open customer orders, so what you can sell is always clear.
 
-Our Shopify connection, which sends orders in and available stock out, is going through Shopify's app review. Until it's listed, you can import your products from a spreadsheet and start counting and ordering in Stavoz today. It's free for up to 500 items.
+Our Shopify connection, which sends orders in and available stock out, is on its way to the Shopify App Store. Until it's listed, you can import your products from a spreadsheet and start counting and ordering in Stavoz today. It's free for up to 500 items.
