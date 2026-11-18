@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
+import ShopifyImport from "./ShopifyImport";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
@@ -147,9 +148,10 @@ export default function ShopifyCard() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-muted">Give the item in Shopify the same SKU as the product in Stavoz (like BKD-0009), and its stock and orders will follow.</p>
+              <p className="mt-2 text-muted">Give the item in Shopify the same SKU as the product in Stavoz (like BKD-0009), or use Import products below, and its stock and orders will follow.</p>
             </div>
           )}
+          {manage && businessId && <ShopifyImport businessId={businessId} />}
           {sent && (
             <p role="status" className="text-sm font-semibold text-success">
               {sent}
@@ -185,7 +187,7 @@ export default function ShopifyCard() {
           <ul className="list-disc pl-5 text-sm text-muted flex flex-col gap-1">
             <li>New Shopify orders appear in Orders, ready to pack. Their stock is held so nobody else gets it.</li>
             <li>Your Shopify store shows what's available in Stavoz. It updates by itself a few seconds after stock changes here.</li>
-            <li>Items are matched by SKU: give each Shopify variant the same SKU as in Stavoz (like BKD-0009).</li>
+            <li>Once connected, import your Shopify products in one go. Products you already have here are matched by SKU or barcode.</li>
           </ul>
           {manage ? (
             <form onSubmit={connect} className="flex flex-wrap items-end gap-3" noValidate>

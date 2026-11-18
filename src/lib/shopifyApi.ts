@@ -1,4 +1,5 @@
 // Talks to Stavoz's own server (worker/shopify.ts) about the business's Shopify store.
+import type { ShopifyItem } from "./shopifyImport";
 
 export interface ShopifyStatus {
   configured: boolean;
@@ -12,7 +13,7 @@ export interface ShopifyStatus {
   unmatched?: { name: string; sku?: string; at: string }[];
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products", body: Record<string, string>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -32,6 +33,7 @@ async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "i
 export const shopifyStatus = (businessId: string, token: string) => call<ShopifyStatus>("status", { businessId }, token);
 export const shopifyConnectUrl = (businessId: string, shop: string, token: string) => call<{ url: string }>("connect", { businessId, shop }, token).then((r) => r.url);
 export const shopifyDisconnect = (businessId: string, token: string) => call<{ ok: true }>("disconnect", { businessId }, token);
+export const shopifyProducts = (businessId: string, token: string) => call<{ items: ShopifyItem[] }>("products", { businessId }, token).then((r) => r.items);
 export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
 
 /** What came back from Shopify's permission page (?shopify=… on /settings) */

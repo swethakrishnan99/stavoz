@@ -59,7 +59,7 @@ export interface ShopifyOrder {
   note?: string | null;
   customer?: { first_name?: string | null; last_name?: string | null } | null;
   shipping_address?: { name?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
-  line_items: { id: number | string; title: string; variant_title?: string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
+  line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
 }
 
@@ -78,7 +78,7 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
   const lines: SaleLine[] = order.line_items
     .filter((l) => l.quantity > 0)
     .map((l) => {
-      const sold: SoldLine = { uid: String(l.id), name: l.title, variation: variantOf(l.variant_title), sku: l.sku ?? undefined, quantity: l.quantity };
+      const sold: SoldLine = { uid: String(l.id), name: l.title, variation: variantOf(l.variant_title), sku: l.sku ?? undefined, quantity: l.quantity, ...(l.variant_id && { shopifyVariant: String(l.variant_id) }) };
       const p = matchProduct(sold, products);
       const name = sold.variation ? `${l.title}, ${sold.variation}` : l.title;
       if (!p) unmatched.push({ name, ...(l.sku && { sku: l.sku }) });
@@ -153,6 +153,7 @@ export function pushPlan(variants: ShopifyVariant[], products: StavozProduct[], 
     if (!v.inventoryItem.tracked) continue;
     const sku = v.sku?.trim();
     const p =
+      products.find((x) => x.shopify?.item === v.inventoryItem.id) ||
       (sku && products.find((x) => norm(x.id) === norm(sku))) ||
       (v.barcode && digits(v.barcode).length >= 6 && products.find((x) => x.barcode && digits(x.barcode) === digits(v.barcode!))) ||
       (sku && digits(sku).length >= 6 && products.find((x) => x.barcode && digits(x.barcode) === digits(sku)));
@@ -503,6 +504,93 @@ async function installed(env: Env, request: Request, ctx?: { waitUntil(p: Promis
   return json({ result });
 }
 
+/** One Shopify variant, as the app's import needs it */
+export interface ShopifyItem {
+  variant: string; // variant id (the number Shopify's orders use)
+  item: string; // inventory item id (gid), what stock levels are set on
+  product: string; // product title
+  productId: string; // the Shopify product's number; variants of one product share it
+  option?: string; // variant title, when the product has several
+  sku?: string;
+  barcode?: string;
+  type?: string; // product type, used as the category
+  price?: number;
+  cost?: number;
+  onHand: number; // at the store's location
+  tracked: boolean;
+}
+
+const PRODUCTS = `query($after: String, $loc: ID!) {
+  products(first: 50, after: $after, query: "status:active OR status:draft") {
+    nodes {
+      legacyResourceId title productType hasOnlyDefaultVariant
+      variants(first: 100) {
+        nodes {
+          legacyResourceId title sku barcode price
+          inventoryItem { id tracked unitCost { amount } inventoryLevel(locationId: $loc) { quantities(names: ["on_hand"]) { quantity } } }
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+
+export interface ShopifyProductNode {
+  legacyResourceId: string;
+  title: string;
+  productType?: string | null;
+  hasOnlyDefaultVariant: boolean;
+  variants: {
+    nodes: {
+      legacyResourceId: string;
+      title: string;
+      sku?: string | null;
+      barcode?: string | null;
+      price?: string | null;
+      inventoryItem: { id: string; tracked: boolean; unitCost?: { amount: string } | null; inventoryLevel?: { quantities: { quantity: number }[] } | null };
+    }[];
+  };
+}
+
+/** Shopify's products as one flat list of variants */
+export function flattenProducts(nodes: ShopifyProductNode[]): ShopifyItem[] {
+  return nodes.flatMap((p) =>
+    p.variants.nodes.map((v) => ({
+      variant: String(v.legacyResourceId),
+      item: v.inventoryItem.id,
+      product: p.title.trim(),
+      productId: String(p.legacyResourceId),
+      ...(!p.hasOnlyDefaultVariant && v.title && v.title !== "Default Title" && { option: v.title.trim() }),
+      ...(v.sku?.trim() && { sku: v.sku.trim() }),
+      ...(v.barcode?.trim() && { barcode: v.barcode.trim() }),
+      ...(p.productType?.trim() && { type: p.productType.trim() }),
+      ...(v.price && { price: Number(v.price) }),
+      ...(v.inventoryItem.unitCost?.amount && { cost: Number(v.inventoryItem.unitCost.amount) }),
+      onHand: Math.max(0, v.inventoryItem.inventoryLevel?.quantities[0]?.quantity ?? 0),
+      tracked: v.inventoryItem.tracked,
+    }))
+  );
+}
+
+/** POST /api/shopify/products { businessId }: the store's products, for importing into Stavoz */
+async function listProducts(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId } = (await request.json()) as { businessId: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can import products" }, 403);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const token = await freshToken(env, conn);
+  const nodes: ShopifyProductNode[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 40; page++) {
+    const data: { products: { nodes: ShopifyProductNode[]; pageInfo: { hasNextPage: boolean; endCursor: string } } } = await gql(conn.shop, token, PRODUCTS, { after, loc: conn.location_id });
+    nodes.push(...data.products.nodes);
+    if (!data.products.pageInfo.hasNextPage) break;
+    after = data.products.pageInfo.endCursor;
+  }
+  return json({ items: flattenProducts(nodes) });
+}
+
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
 async function disconnect(env: Env, request: Request) {
   const { businessId } = (await request.json()) as { businessId: string };
@@ -617,6 +705,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/disconnect" && request.method === "POST") return await disconnect(env, request);
     if (path === "/api/shopify/push" && request.method === "POST") return await push(env, request);
     if (path === "/api/shopify/installed" && request.method === "POST") return await installed(env, request, ctx);
+    if (path === "/api/shopify/products" && request.method === "POST") return await listProducts(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     console.error("shopify", path, e);

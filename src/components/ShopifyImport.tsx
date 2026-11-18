@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { Download } from "lucide-react";
+import Button from "./Button";
+import { useInventory } from "../state/inventoryContext";
+import { useAuth } from "../state/authContext";
+import { shopifyProducts } from "../lib/shopifyApi";
+import { planShopifyImport, type ShopifyImportPlan } from "../lib/shopifyImport";
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Shopify card, connected: bring the store's products into Stavoz, with a look before anything changes */
+export default function ShopifyImport({ businessId }: { businessId: string }) {
+  const { products, locationNames, business, importProducts } = useInventory();
+  const auth = useAuth();
+  const [plan, setPlan] = useState<ShopifyImportPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+
+  async function look() {
+    setBusy(true);
+    setError("");
+    setDone("");
+    try {
+      const token = await auth.accessToken();
+      if (!token) throw new Error("Sign in again to continue.");
+      const items = await shopifyProducts(businessId, token);
+      setPlan(planShopifyImport(items, products, business.categories, locationNames));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirm() {
+    if (!plan) return;
+    importProducts(plan.rows);
+    const parts = [plan.added.length && `added ${plural(plan.added.length, "product")}`, plan.linked.length && `linked ${plural(plan.linked.length, "product")} you already had`].filter(Boolean);
+    setDone(`Done: ${parts.join(" and ")}. Their stock and orders now follow Shopify.`);
+    setPlan(null);
+  }
+
+  const nothing = plan && !plan.rows.length;
+  return (
+    <div className="rounded-xl border border-line p-4 flex flex-col gap-3">
+      <div>
+        <p className="font-semibold">Import products from Shopify</p>
+        <p className="text-sm text-muted">Adds your Shopify products to Stavoz with their stock, price and cost. Products you already have here (same SKU or barcode) are linked, and keep the stock Stavoz has.</p>
+      </div>
+      {plan && (
+        <div role="status" className="text-sm flex flex-col gap-2">
+          {nothing ? (
+            <p className="font-semibold">Nothing new to import. {plan.already ? `All ${plural(plan.already, "Shopify item")} already follow Stavoz.` : "Your Shopify store has no products yet."}</p>
+          ) : (
+            <ul className="list-disc pl-5 flex flex-col gap-1">
+              {!!plan.added.length && (
+                <li>
+                  <strong>{plural(plan.added.length, "new product")}</strong> will be added
+                  {plan.added.length <= 6 && `: ${plan.added.map((p) => p.name).join(", ")}`}
+                </li>
+              )}
+              {!!plan.linked.length && (
+                <li>
+                  <strong>{plural(plan.linked.length, "product")}</strong> you already have will be linked: {plan.linked.slice(0, 6).map((l) => `${l.product.name} (by ${l.by})`).join(", ")}
+                  {plan.linked.length > 6 && ", …"}
+                </li>
+              )}
+              {!!plan.already && <li>{plural(plan.already, "item")} already linked, left as they are</li>}
+            </ul>
+          )}
+          {!!plan.untracked.length && (
+            <p className="text-muted">
+              Left out, because Shopify doesn't count their stock: {plan.untracked.slice(0, 6).join(", ")}
+              {plan.untracked.length > 6 && ", …"}. Turn on "Track quantity" for them in Shopify to import them.
+            </p>
+          )}
+        </div>
+      )}
+      {done && (
+        <p role="status" className="text-sm font-semibold text-success">
+          {done}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {plan && !nothing ? (
+          <>
+            <Button variant="primary" className="px-4 text-sm" onClick={confirm}>
+              Import {plural(plan.rows.length, "product")}
+            </Button>
+            <Button className="px-4 text-sm" onClick={() => setPlan(null)}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button className="px-4 text-sm" disabled={busy} onClick={look}>
+            <Download className="w-4 h-4" />
+            {busy ? "Reading your Shopify products…" : plan ? "Check again" : "Import products"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

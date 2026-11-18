@@ -1,4 +1,8 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ShopifyImport from "./ShopifyImport";
+import { useInventory } from "../state/inventoryContext";
+import { AuthContext, type Auth } from "../state/authContext";
 import App from "../App";
 import { renderApp } from "../test/render";
 import { shopifyConnectUrl, shopifyPush, shopifyStatus, shouldRetryLaunch, takeShopifyLaunch } from "../lib/shopifyApi";
@@ -52,5 +56,44 @@ describe("when Shopify opens Stavoz after installing the app", () => {
     expect(shouldRetryLaunch(1_000_000)).toBe(true);
     expect(shouldRetryLaunch(1_060_000)).toBe(false);
     expect(shouldRetryLaunch(1_130_000)).toBe(true);
+  });
+});
+
+describe("importing products from Shopify", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function Count() {
+    const { products } = useInventory();
+    return <p data-testid="count">{products.length}</p>;
+  }
+
+  it("shows what will change, then adds and links the products", async () => {
+    const fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          items: [
+            { variant: "1", item: "I1", product: "Lavender soap", productId: "P1", sku: "SOAP-1", onHand: 9, price: 6, tracked: true },
+            { variant: "2", item: "I2", product: "Gift wrap", productId: "P2", onHand: 0, tracked: false },
+          ],
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetch);
+    const auth = { status: "off", enabled: true, user: null, accessToken: async () => "tok" } as unknown as Auth;
+    renderApp(
+      <AuthContext.Provider value={auth}>
+        <ShopifyImport businessId="biz" />
+        <Count />
+      </AuthContext.Provider>
+    );
+    const before = Number(screen.getByTestId("count").textContent);
+    await userEvent.click(screen.getByRole("button", { name: "Import products" }));
+    expect(await screen.findByText(/will be added/)).toHaveTextContent("1 new product will be added: Lavender soap");
+    expect(screen.getByText(/Left out/)).toHaveTextContent("Gift wrap");
+    expect(fetch).toHaveBeenCalledWith("/api/shopify/products", expect.objectContaining({ body: JSON.stringify({ businessId: "biz" }) }));
+    await userEvent.click(screen.getByRole("button", { name: "Import 1 product" }));
+    expect(screen.getByTestId("count")).toHaveTextContent(String(before + 1));
+    expect(screen.getByText(/Done: added 1 product/)).toBeInTheDocument();
   });
 });

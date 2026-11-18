@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, handleShopify, withDeliveryUpdate, pushPlan, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, withDeliveryUpdate, pushPlan, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 const SECRET = "shh";
@@ -107,6 +107,50 @@ describe("Shopify helpers", () => {
         { inventoryItemId: "I3", quantity: 2 },
       ],
     });
+  });
+});
+
+describe("Products linked by importing from Shopify", () => {
+  const linked: StockProduct[] = [
+    { id: "CRO-1", name: "Butter croissant", unit: "pcs", loc: "Front counter", unitCost: 1.2, qty: 12, shopify: { variant: "4401", item: "gid://shopify/InventoryItem/9" } },
+    ...products,
+  ];
+
+  it("matches order lines by their Shopify variant first, even with a different SKU", () => {
+    const o: ShopifyOrder = { ...order, line_items: [{ id: 9, title: "Croissant", variant_title: null, sku: "OLD-SKU", variant_id: 4401, quantity: 2, price: "3.75" }] };
+    const { sale, unmatched } = salesOrderFrom(o, linked, "America/Toronto");
+    expect(sale.lines).toEqual([{ productId: "CRO-1", name: "Butter croissant", qty: 2, price: 3.75 }]);
+    expect(unmatched).toEqual([]);
+  });
+
+  it("sends stock to the linked inventory item whatever its SKU says", () => {
+    const free = availableNow(linked, []);
+    const plan = pushPlan([{ sku: "", inventoryItem: { id: "gid://shopify/InventoryItem/9", tracked: true } }], linked, free, {});
+    expect(plan).toEqual({ matched: 1, send: [{ inventoryItemId: "gid://shopify/InventoryItem/9", quantity: 12 }] });
+  });
+
+  it("flattens Shopify's products into one list of variants", () => {
+    const level = (n: number) => ({ quantities: [{ quantity: n }] });
+    const items = flattenProducts([
+      {
+        legacyResourceId: "100", title: " Sourdough ", productType: "Bread", hasOnlyDefaultVariant: true,
+        variants: { nodes: [{ legacyResourceId: "1", title: "Default Title", sku: " BRD-1 ", barcode: "", price: "8.50", inventoryItem: { id: "I1", tracked: true, unitCost: { amount: "2.10" }, inventoryLevel: level(14) } }] },
+      },
+      {
+        legacyResourceId: "200", title: "Tote bag", productType: "", hasOnlyDefaultVariant: false,
+        variants: {
+          nodes: [
+            { legacyResourceId: "2", title: "Blue", sku: null, barcode: "062000412375", price: "12.00", inventoryItem: { id: "I2", tracked: true, unitCost: null, inventoryLevel: level(-3) } },
+            { legacyResourceId: "3", title: "Red", sku: "", price: "12.00", inventoryItem: { id: "I3", tracked: false, inventoryLevel: null } },
+          ],
+        },
+      },
+    ]);
+    expect(items).toEqual([
+      { variant: "1", item: "I1", product: "Sourdough", productId: "100", sku: "BRD-1", type: "Bread", price: 8.5, cost: 2.1, onHand: 14, tracked: true },
+      { variant: "2", item: "I2", product: "Tote bag", productId: "200", option: "Blue", barcode: "062000412375", price: 12, onHand: 0, tracked: true },
+      { variant: "3", item: "I3", product: "Tote bag", productId: "200", option: "Red", price: 12, onHand: 0, tracked: false },
+    ]);
   });
 });
 
