@@ -72,8 +72,15 @@ export interface Inventory {
   rawProduct: (productId: string) => Product | undefined;
   placeOrder: (order: PurchaseOrder) => void;
   placeOrders: (lines: PurchaseOrder[]) => void;
-  receiveOrder: (productId: string, received: { qty: number; note: string; batch?: { code: string; bestBefore: string } }) => void;
+  /** Records a delivery; with moreComing (and some still to come) the order stays open */
+  receiveOrder: (productId: string, received: { qty: number; note: string; batch?: { code: string; bestBefore: string }; moreComing?: boolean }) => void;
+  /** Cancels an open supplier order (it moves to the delivery history) */
   cancelOrder: (productId: string) => void;
+  pastOrders: PurchaseOrder[]; // received and cancelled supplier orders, newest first
+  /** The supplier sent it: carrier, tracking number, and maybe a new expected date */
+  markShipped: (productId: string, shipped: { carrier: string; tracking: string; due?: string }) => void;
+  /** The supplier gave a new expected date */
+  changeDue: (productId: string, due: string, why?: string) => void;
   addLocation: (location: { name: string; kind: string }) => void;
   /** Renames or redescribes a location; its products, batches and history move to the new name */
   updateLocation: (name: string, changes: { name: string; kind: string }) => void;

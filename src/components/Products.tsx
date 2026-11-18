@@ -304,7 +304,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                     {orders[r.id] && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted whitespace-nowrap">
                         <span>
-                          On order · PO #{orders[r.id].po} · {orders[r.id].qty} {orders[r.id].unit} due {shortDate(orders[r.id].due)}
+                          {orders[r.id].shippedAt ? "On the way" : "On order"} · PO #{orders[r.id].po} · {orders[r.id].qty} {orders[r.id].unit} due {shortDate(orders[r.id].due)}
                         </span>
                         <button
                           type="button"

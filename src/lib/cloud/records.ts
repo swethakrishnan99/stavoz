@@ -9,7 +9,8 @@ export const COLLECTIONS: Collection[] = ["products", "movements", "orders", "lo
 export interface SyncedState {
   products: Product[];
   movements: Movement[];
-  orders: Record<string, PurchaseOrder>;
+  orders: Record<string, PurchaseOrder>; // open supplier orders, by product id
+  pastOrders: PurchaseOrder[]; // received and cancelled ones (in the cloud's "orders" too, ids starting "done-")
   locations: LocationInfo[];
   suppliers: Supplier[];
   batches: Batch[];
@@ -35,7 +36,7 @@ export function itemsOf(s: SyncedState): Record<Collection, Items> {
   return {
     products: new Map(s.products.map((p) => [p.id, p])),
     movements: new Map(s.movements.map((m) => [m.id, m])),
-    orders: new Map(Object.entries(s.orders)),
+    orders: new Map<string, unknown>([...Object.entries(s.orders), ...s.pastOrders.map((o) => [pastOrderId(o), o] as [string, unknown])]),
     locations: new Map(s.locations.map((l) => [l.name, l])),
     suppliers: new Map(s.suppliers.map((x) => [x.name, x])),
     batches: new Map(s.batches.map((b) => [b.id, b])),
@@ -47,6 +48,10 @@ export function itemsOf(s: SyncedState): Record<Collection, Items> {
     ]),
   };
 }
+
+/** Finished supplier orders sync in the "orders" collection under their own ids, so an open order and its history never clash */
+const PAST = "done-";
+export const pastOrderId = (o: PurchaseOrder) => `${PAST}${o.po}-${o.productId}`;
 
 /** FNV-1a hash of some text, plus its length */
 function hash(text: string): string {
@@ -174,7 +179,8 @@ export function applyRemote(s: SyncedState, remote: CloudRecord[], synced: Synce
   const state: SyncedState = {
     products: [...items.products.values()] as Product[],
     movements: ([...items.movements.values()] as Movement[]).sort(byNewest),
-    orders: Object.fromEntries(items.orders) as Record<string, PurchaseOrder>,
+    orders: Object.fromEntries([...items.orders].filter(([id]) => !id.startsWith(PAST))) as Record<string, PurchaseOrder>,
+    pastOrders: ([...items.orders].filter(([id]) => id.startsWith(PAST)).map(([, o]) => o) as PurchaseOrder[]).sort((a, b) => ((a.closedAt ?? "") < (b.closedAt ?? "") ? 1 : -1)),
     locations: [...items.locations.values()] as LocationInfo[],
     suppliers: [...items.suppliers.values()] as Supplier[],
     batches: [...items.batches.values()] as Batch[],

@@ -41,7 +41,7 @@ export function currentAlerts(
         kind: "overdue",
         productId: o.productId,
         title: `PO #${o.po} is ${late} day${late === 1 ? "" : "s"} late`,
-        detail: `${o.qty} ${o.unit} of ${o.item} from ${o.supplier}`,
+        detail: o.received ? `${Math.round((o.qty - o.received) * 1000) / 1000} of ${o.qty} ${o.unit} of ${o.item} still to come from ${o.supplier}` : `${o.qty} ${o.unit} of ${o.item} from ${o.supplier}`,
       });
     }
   }

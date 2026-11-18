@@ -5,6 +5,7 @@ import { StepButton } from "./MovementControls";
 import { money } from "../lib/sampleData";
 import { shortDate } from "../lib/dates";
 import { useInventory } from "../state/inventoryContext";
+import { stillToCome } from "../lib/deliveries";
 
 /**
  * Mark a purchase order as delivered. The received amount defaults to what was ordered and can be
@@ -20,7 +21,9 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
   const { orders, products, receiveOrder, cancelOrder } = useInventory();
   const order = orders[productId];
   const product = products.find((p) => p.id === productId);
-  const [qty, setQty] = useState(order?.qty ?? 0);
+  const due = order ? stillToCome(order) : 0; // what's still to come (all of it, unless part already arrived)
+  const [qty, setQty] = useState(due);
+  const [moreComing, setMoreComing] = useState(true);
   const [note, setNote] = useState("");
   const [bestBefore, setBestBefore] = useState("");
   const [batchCode, setBatchCode] = useState("");
@@ -31,8 +34,9 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
 
   const receive = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    receiveOrder(productId, { qty, note: note.trim(), batch: bestBefore ? { code: batchCode.trim(), bestBefore } : undefined });
-    onDone(`Received ${qty} ${product.unit} of ${product.name} (PO #${order.po}). On hand is now ${after}.`);
+    const keepOpen = qty < due && moreComing;
+    receiveOrder(productId, { qty, note: note.trim(), batch: bestBefore ? { code: batchCode.trim(), bestBefore } : undefined, moreComing: keepOpen });
+    onDone(`Received ${qty} ${product.unit} of ${product.name} (PO #${order.po}). On hand is now ${after}.${keepOpen ? ` ${Math.round((due - qty) * 1000) / 1000} still to come.` : ""}`);
   };
 
   return (
@@ -44,6 +48,14 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
             <dd className="text-right font-semibold">
               {order.qty} {order.unit}
             </dd>
+            {!!order.received && (
+              <>
+                <dt className="text-muted">Already arrived</dt>
+                <dd className="text-right font-semibold">
+                  {order.received} {order.unit}
+                </dd>
+              </>
+            )}
             <dt className="text-muted">Due</dt>
             <dd className="text-right font-semibold">{shortDate(order.due)}</dd>
             <dt className="text-muted">Cost</dt>
@@ -60,10 +72,23 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
               <StepButton dir="up" onClick={() => setQty((n) => n + 1)} />
               <span className="text-sm text-muted">{product.unit}</span>
             </div>
-            {qty !== order.qty && (
+            {qty !== due && (
               <p className="mt-2 text-[13px] font-semibold text-warning">
-                {qty < order.qty ? `${order.qty - qty} short of the order.` : `${qty - order.qty} more than ordered.`}
+                {qty < due ? `${Math.round((due - qty) * 1000) / 1000} short of the order.` : `${Math.round((qty - due) * 1000) / 1000} more than ordered.`}
               </p>
+            )}
+            {qty < due && (
+              <fieldset className="mt-3 flex flex-col gap-2 text-sm">
+                <legend className="sr-only">What about the rest?</legend>
+                <label className="flex items-center gap-2.5 min-h-11 cursor-pointer">
+                  <input type="radio" name="rest" checked={moreComing} onChange={() => setMoreComing(true)} className="w-4 h-4 accent-accent" />
+                  The rest is still coming (keep the order open)
+                </label>
+                <label className="flex items-center gap-2.5 min-h-11 cursor-pointer">
+                  <input type="radio" name="rest" checked={!moreComing} onChange={() => setMoreComing(false)} className="w-4 h-4 accent-accent" />
+                  That's all (close the order)
+                </label>
+              </fieldset>
             )}
           </div>
 
