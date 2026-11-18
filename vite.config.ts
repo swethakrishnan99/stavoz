@@ -34,8 +34,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        // Offline, any app address (/dashboard, /products/…) opens the saved app
+        // Offline, any app address (/dashboard, /products/…) opens the saved app.
+        // Never server addresses: Shopify's and Square's return links (/api/…/callback) must reach the server.
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
