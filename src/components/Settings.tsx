@@ -15,6 +15,7 @@ import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useInventory } from "../state/inventoryContext";
 import SquareCard from "./SquareCard";
 import ShopifyCard from "./ShopifyCard";
+import QuickBooksCard from "./QuickBooksCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
 import CustomFieldsCard from "./CustomFieldsCard";
@@ -622,6 +623,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
             {can("order") && <SuppliersCard />}
             {can("manageBusiness") && <ShopifyCard />}
             {can("manageBusiness") && <SquareCard />}
+            {can("manageBusiness") && <QuickBooksCard />}
           </>
         ) : (
           <>

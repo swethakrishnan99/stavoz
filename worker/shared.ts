@@ -1,4 +1,4 @@
-// What the Square and Shopify connections share: settings, signing, matching items to products,
+// What the Square, Shopify and QuickBooks connections share: settings, signing, matching items to products,
 // and talking to the database with the service key. Runs on the server only.
 
 export interface Env {
@@ -21,6 +21,12 @@ export interface Env {
   SHOPIFY_CLIENT_ID?: string;
   /** secret: … → Settings → Secret (also signs Shopify's webhooks) */
   SHOPIFY_CLIENT_SECRET?: string;
+  /** secret: Intuit Developer → your app → Keys and credentials → Client ID */
+  QUICKBOOKS_CLIENT_ID?: string;
+  /** secret: … → Client Secret */
+  QUICKBOOKS_CLIENT_SECRET?: string;
+  /** "production" (default) or "sandbox" (Intuit's test companies, with the development keys) */
+  QUICKBOOKS_ENV?: string;
 }
 
 // ── Signing ───────────────────────────────────────────────────────────────────────────────────
