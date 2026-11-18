@@ -15,10 +15,19 @@ if (window.location.hash.startsWith('#/')) {
   window.history.replaceState(null, '', window.location.hash.slice(1))
 }
 
+// A server address (like Shopify's /api/shopify/callback?code=…) opened as the app: an older offline copy
+// caught it before the server could. Drop that copy and ask the server again; the code hasn't been used yet.
+const serverAddress = window.location.pathname.startsWith('/api/')
+if (serverAddress) {
+  const again = () => window.location.reload()
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(again, again)
+  else again()
+}
+
 // Opened from Shopify (after installing the app, or "Open app" in Shopify): the address carries
 // ?shop=…&hmac=…, signed by Shopify. Keep it for the Shopify card in Settings, which finishes connecting,
 // and go there before anything else can redirect.
-{
+if (!serverAddress) {
   const q = new URLSearchParams(window.location.search)
   if (q.has('hmac') && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(q.get('shop') ?? '') && !window.location.pathname.startsWith('/api/')) {
     try {
@@ -30,7 +39,8 @@ if (window.location.hash.startsWith('#/')) {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
+// (Don't start the app on a server address: it would move to the dashboard before the reload.)
+if (!serverAddress) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
