@@ -204,7 +204,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           <Field label="Product name" error={errors.name} className="sm:col-span-2">
             <input name="name" type="text" value={form.name} onChange={set("name")} placeholder="e.g. Rye flour, 5 kg" className={`${inputClass} ${border("name")}`} aria-invalid={!!errors.name} />
           </Field>
-          <Field label="On hand" hint={editing ? "(change it with Update stock)" : undefined} error={errors.qty}>
+          <Field label="On hand" hint={editing ? "(change it in the Update stock box on the product page)" : undefined} error={errors.qty}>
             <input name="qty" type="number" min="0" step="1" inputMode="numeric" value={form.qty} onChange={set("qty")} placeholder="0" readOnly={editing} className={`${inputClass} ${border("qty")} ${editing ? "bg-table-head text-muted" : ""}`} aria-invalid={!!errors.qty} />
           </Field>
           <Field label="Unit" error={errors.unit}>
