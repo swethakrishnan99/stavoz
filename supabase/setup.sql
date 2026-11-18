@@ -305,3 +305,25 @@ create table if not exists public.shopify_connections (
 );
 alter table public.shopify_connections enable row level security;
 revoke all on public.shopify_connections from anon, authenticated, public;
+
+-- ── QuickBooks ─────────────────────────────────────────────────────────────────────────────
+
+-- A QuickBooks Online company linked to a business. Only the server (worker/quickbooks.ts) reads it.
+create table if not exists public.quickbooks_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  realm_id text not null unique,                 -- QuickBooks's company id
+  company_name text not null default '',
+  country text not null default '',
+  access_token text not null,                    -- lasts an hour, refreshed by the server
+  refresh_token text not null,                   -- QuickBooks hands out a new one now and then: kept
+  expires_at timestamptz not null,
+  settings jsonb not null default '{}'::jsonb,   -- what to send, from when, and to which accounts
+  ids jsonb not null default '{}'::jsonb,        -- Stavoz products → QuickBooks items, suppliers → vendors
+  sent jsonb not null default '{}'::jsonb,       -- "bill:1046" / "sale:<id>" → QuickBooks id, so nothing goes twice
+  failed jsonb not null default '{}'::jsonb,     -- what QuickBooks turned down, and why
+  last_sync_at timestamptz,
+  last_error text,
+  connected_at timestamptz not null default now()
+);
+alter table public.quickbooks_connections enable row level security;
+revoke all on public.quickbooks_connections from anon, authenticated, public;

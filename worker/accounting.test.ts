@@ -1,0 +1,60 @@
+// @vitest-environment node
+import { billsFrom, docLabel, salesFrom, toSend, type DoneOrder, type SaleRecord } from "./accounting";
+
+const done = (o: Partial<DoneOrder> & Pick<DoneOrder, "po" | "productId">): DoneOrder => ({ item: o.productId, supplier: "Prairie Mills", qty: 10, unit: "bags", total: 35, received: 10, closedAt: "2026-11-18T09:00", outcome: "received", ...o });
+const sale = (s: Partial<SaleRecord> & Pick<SaleRecord, "id">): SaleRecord => ({ number: "1001", channel: "Manual", customer: "Ana Lima", at: "2026-11-17T10:00", status: "shipped", shippedAt: "2026-11-18T11:00", lines: [{ productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75 }], ...s });
+
+describe("what goes to accounting", () => {
+  it("makes one bill per received purchase order, for what actually arrived", () => {
+    const bills = billsFrom(
+      [
+        done({ po: 1046, productId: "ING-0001", item: "Flour, 10 kg", received: 8 }), // 8 of 10 arrived
+        done({ po: 1046, productId: "ING-0002", item: "Sugar", qty: 4, total: 10, received: 4, closedAt: "2026-11-19T08:00" }),
+        done({ po: 1047, productId: "ING-0003", outcome: "cancelled" }),
+        done({ po: 1040, productId: "ING-0004", closedAt: "2026-10-01T08:00" }), // before the start date
+      ],
+      "2026-11-01",
+    );
+    expect(bills).toEqual([
+      {
+        key: "bill:1046",
+        kind: "bill",
+        number: "PO-1046",
+        date: "2026-11-19",
+        contact: "Prairie Mills",
+        note: "Stavoz purchase order #1046",
+        lines: [
+          { productId: "ING-0001", name: "Flour, 10 kg", qty: 8, unit: "bags", unitPrice: 3.5, amount: 28 },
+          { productId: "ING-0002", name: "Sugar", qty: 4, unit: "bags", unitPrice: 2.5, amount: 10 },
+        ],
+      },
+    ]);
+  });
+
+  it("sends shipped orders from the chosen channels, less returns", () => {
+    const sales = salesFrom(
+      [
+        sale({ id: "a", lines: [{ productId: "P1", name: "Mug", qty: 3, price: 12, returned: 1 }, { productId: "P2", name: "Card", qty: 1, price: 4, returned: 1 }] }),
+        sale({ id: "b", status: "packed" }),
+        sale({ id: "c", channel: "Shopify", number: "#1042" }),
+        sale({ id: "d", shippedAt: "2026-10-30T09:00" }),
+      ],
+      ["Manual"],
+      "2026-11-01",
+    );
+    expect(sales).toEqual([
+      { key: "sale:a", kind: "sale", number: "S-1001", date: "2026-11-18", contact: "Ana Lima", note: "Stavoz order 1001 (Manual) for Ana Lima", lines: [{ productId: "P1", name: "Mug", qty: 2, unit: "", unitPrice: 12, amount: 24 }] },
+    ]);
+    expect(salesFrom([sale({ id: "c", channel: "Shopify", number: "#1042" })], ["Shopify"], "2026-11-01")[0]).toMatchObject({ number: "S-1042" });
+  });
+
+  it("skips what was sent, and tries new ones before ones that failed", () => {
+    const orders = [done({ po: 1, productId: "A" }), done({ po: 2, productId: "B" }), done({ po: 3, productId: "C" })];
+    const settings = { since: "2026-11-01", bills: true, channels: ["Manual" as const] };
+    const keys = toSend(orders, [sale({ id: "s" })], settings, { "bill:1": "55" }, { "bill:2": "No account" }).map((d) => d.key);
+    expect(keys).toEqual(["bill:3", "sale:s", "bill:2"]);
+    expect(toSend(orders, [], { ...settings, bills: false }, {}, {})).toEqual([]);
+    expect(docLabel({ kind: "bill", number: "PO-1046", contact: "Prairie Mills" })).toBe("PO #1046 from Prairie Mills");
+    expect(docLabel({ kind: "sale", number: "S-1001", contact: "Ana" })).toBe("Order #1001 for Ana");
+  });
+});
