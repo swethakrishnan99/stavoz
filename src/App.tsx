@@ -6,6 +6,8 @@ import BottomNav from "./components/BottomNav";
 import Pricing from "./components/Pricing";
 import Help from "./components/Help";
 import Privacy from "./components/Privacy";
+import { hasShopifyLaunch } from "./lib/shopifyApi";
+import Terms from "./components/Terms";
 import Dashboard from "./components/Dashboard";
 import Products from "./components/Products";
 import ProductDetail from "./components/ProductDetail";
@@ -182,6 +184,7 @@ export default function App() {
   if (location.pathname === "/pricing") return <Pricing />;
   if (location.pathname === "/help") return <Help />;
   if (location.pathname === "/privacy") return <Privacy />;
+  if (location.pathname === "/terms") return <Terms />;
 
   // demo.stavoz.app: only the demo. Sign-in and setup are on stavoz.app; the home page is the dashboard.
   if (isDemoSite()) {
@@ -209,6 +212,8 @@ export default function App() {
       </>
     );
   const signedIn = auth.status === "signedIn";
+  // Opened from Shopify while signed out: sign in first, then Settings finishes connecting the store
+  if (location.pathname === "/settings" && auth.status === "signedOut" && hasShopifyLaunch()) return <Navigate to="/login" replace />;
   // Setting up a business (from the home page or the demo)
   if (location.pathname === "/start" && mode !== "own")
     return (

@@ -1,6 +1,7 @@
 // QuickBooks Online: received supplier deliveries go in as bills, finished customer orders as sales
 // receipts. The owner connects on Intuit's page; Stavoz then sends new ones every hour, or on "Send now".
 // Runs on the server only. Tokens never leave it.
+import { logServerError } from "./errors";
 import { db, json, makeState, readState, roleOf, MANAGE, type Env } from "./shared";
 import { DEFAULT_CHANNELS, docLabel, toSend, type AccountingDoc, type AccountingSettings, type Channel, type DoneOrder, type SaleRecord } from "./accounting";
 
@@ -470,7 +471,7 @@ async function sync(env: Env, request: Request) {
   return json(await syncConnection(env, c));
 }
 
-export async function handleQuickBooks(request: Request, env: Env): Promise<Response> {
+export async function handleQuickBooks(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   const path = new URL(request.url).pathname.replace(/\/+$/, "");
   try {
     if (path === "/api/quickbooks/callback" && request.method === "GET") return await callback(env, request);
@@ -483,7 +484,8 @@ export async function handleQuickBooks(request: Request, env: Env): Promise<Resp
     if (path === "/api/quickbooks/sync") return await sync(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
-    console.error("quickbooks", path, e);
+    // QuickBooks saying no (a missing account, for example) is for the owner, not a problem in Stavoz
+    if (!(e instanceof QuickBooksError)) ctx?.waitUntil(logServerError(env, path, e));
     const message = e instanceof QuickBooksError ? e.message : "Something went wrong";
     return json({ error: message }, 500);
   }

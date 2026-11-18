@@ -4,6 +4,7 @@
 //  • Stavoz → Shopify: what's available (on hand minus what open orders hold) is sent to Shopify,
 //    so the store never sells what isn't there. Every 10 minutes, after each order, and on request.
 // Products are matched by SKU (the Shopify variant's SKU is the Stavoz SKU, like BKD-0009) or barcode.
+import { logServerError } from "./errors";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
@@ -708,7 +709,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/products" && request.method === "POST") return await listProducts(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
-    console.error("shopify", path, e);
+    ctx?.waitUntil(logServerError(env, path, e));
     return json({ error: "Something went wrong" }, 500);
   }
 }

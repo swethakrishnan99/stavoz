@@ -5,6 +5,7 @@ import { useInventory } from "../state/inventoryContext";
 import { AuthContext, type Auth } from "../state/authContext";
 import App from "../App";
 import { renderApp } from "../test/render";
+import { setConnectResultFrom } from "../lib/connectResult";
 import { shopifyConnectUrl, shopifyPush, shopifyStatus, shouldRetryLaunch, takeShopifyLaunch } from "../lib/shopifyApi";
 
 describe("Shopify in Settings", () => {
@@ -16,6 +17,7 @@ describe("Shopify in Settings", () => {
   });
 
   it("shows what happened on Shopify's page", () => {
+    setConnectResultFrom("?shopify=connected");
     renderApp(<App />, { route: "/settings?shopify=connected" });
     expect(screen.getByRole("status")).toHaveTextContent("Shopify is connected. New orders will show up in Orders");
   });

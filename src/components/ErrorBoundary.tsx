@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportError } from "../lib/errorReport";
 
 const PREFIX = "stocknest:v2:";
 
@@ -15,6 +16,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Stavoz hit a problem", error, info.componentStack);
+    reportError(error, "screen");
   }
 
   saveBackup = () => {

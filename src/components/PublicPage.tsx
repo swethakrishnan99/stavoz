@@ -30,6 +30,9 @@ export function SiteFooter() {
           <button type="button" className={link} onClick={() => navigate("/privacy")}>
             Privacy
           </button>
+          <button type="button" className={link} onClick={() => navigate("/terms")}>
+            Terms
+          </button>
           <a className={link} href={`mailto:${SUPPORT_EMAIL}`}>
             {SUPPORT_EMAIL}
           </a>
@@ -39,7 +42,7 @@ export function SiteFooter() {
   );
 }
 
-/** Header, page and footer for Pricing, Help and Privacy */
+/** Header, page and footer for Pricing, Help, Privacy and Terms */
 export default function PublicPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   const navigate = useNavigate();
   const auth = useAuth();

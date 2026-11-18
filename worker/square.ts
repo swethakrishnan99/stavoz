@@ -2,6 +2,7 @@
 // into "Sold" stock movements. Everything that touches Square or the database's service key runs
 // here, on the server; the app never sees either.
 
+import { logServerError } from "./errors";
 import { db, hmac, json, localStamp, makeState, matchProduct, MANAGE, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 // Older imports (and the tests) find these here
@@ -250,7 +251,7 @@ async function webhook(env: Env, request: Request) {
 }
 
 /** Everything under /api/square */
-export async function handleSquare(request: Request, env: Env): Promise<Response> {
+export async function handleSquare(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   const path = new URL(request.url).pathname.replace(/\/+$/, "");
   try {
     if (path === "/api/square/webhook" && request.method === "POST") return await webhook(env, request);
@@ -260,7 +261,7 @@ export async function handleSquare(request: Request, env: Env): Promise<Response
     if (path === "/api/square/disconnect" && request.method === "POST") return await disconnect(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
-    console.error("square", path, e);
+    ctx?.waitUntil(logServerError(env, path, e));
     return json({ error: "Something went wrong" }, 500);
   }
 }

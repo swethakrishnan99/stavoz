@@ -21,7 +21,7 @@ import { Marked } from "marked";
 export const SITE = "https://stavoz.app";
 const BRAND = { navy: "#0f1e3d", navyText: "#c9d2e6", accent: "#c93d31", accentDark: "#9e2c22", cream: "#f6f4f1", ink: "#0f1e3d", muted: "#5f5b66", line: "#eae4de" };
 /** The app's public pages, for the sitemap */
-export const PUBLIC_PAGES = ["/", "/pricing", "/help", "/privacy"];
+export const PUBLIC_PAGES = ["/", "/pricing", "/help", "/privacy", "/terms"];
 
 // ── Reading posts ─────────────────────────────────────────────────────────────────────────────
 
@@ -197,7 +197,7 @@ ${body}
 </div></main>
 <footer class="site"><div class="wrap">
 <span>© ${new Date().getUTCFullYear()} Stavoz · Inventory for small and home businesses</span>
-<span><a href="/blog/">Blog</a><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/privacy">Privacy</a></span>
+<span><a href="/blog/">Blog</a><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>
 </div></footer>
 </body>
 </html>
