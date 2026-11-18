@@ -27,6 +27,7 @@ export interface Product {
   option?: string; // this variant's size, colour or flavour, also at the end of its name
   price?: number; // selling price per unit, CAD
   bundle?: RecipeLine[]; // a set sold together: its items and how many of each (no stock of its own)
+  shopify?: { variant: string; item: string }; // the Shopify variant it's linked to (set by importing from Shopify)
 }
 
 /** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */

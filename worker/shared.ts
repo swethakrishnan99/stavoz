@@ -80,6 +80,7 @@ export interface StavozProduct {
   unitCost: number;
   barcode?: string;
   bundle?: { productId: string; qty: number }[]; // selling one takes each item out
+  shopify?: { variant: string; item: string }; // the Shopify variant it was imported from or linked to
 }
 
 export interface SoldLine {
@@ -88,6 +89,7 @@ export interface SoldLine {
   variation?: string;
   sku?: string;
   quantity: number;
+  shopifyVariant?: string; // Shopify's variant id, when the line came from Shopify
 }
 
 export const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
@@ -95,6 +97,10 @@ export const digits = (s: string) => s.replace(/\D/g, "");
 
 /** A Square item's SKU matches a Stavoz SKU or barcode; otherwise the names match ("Croissant" or "Croissant, Regular") */
 export function matchProduct(line: SoldLine, products: StavozProduct[]): StavozProduct | null {
+  if (line.shopifyVariant) {
+    const linked = products.find((p) => p.shopify?.variant === line.shopifyVariant);
+    if (linked) return linked;
+  }
   const sku = line.sku?.trim();
   if (sku) {
     const bySku = products.find((p) => norm(p.id) === norm(sku)) ?? (digits(sku).length >= 6 ? products.find((p) => p.barcode && digits(p.barcode) === digits(sku)) : undefined);
