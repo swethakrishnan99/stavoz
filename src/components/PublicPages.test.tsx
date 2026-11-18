@@ -41,6 +41,12 @@ describe("pricing, help and privacy", () => {
     expect(screen.getByText("How do I back up or export my data?")).toBeInTheDocument();
   });
 
+  it("shows the terms of service", () => {
+    renderApp(<App />, { route: "/terms" });
+    expect(screen.getByRole("heading", { name: "Terms of service" })).toBeInTheDocument();
+    expect(screen.getByText(/governed by the laws of Ontario/)).toBeInTheDocument();
+  });
+
   it("shows the privacy policy, even inside the app", () => {
     renderApp(<App />, { route: "/privacy" });
     expect(screen.getByRole("heading", { name: "Privacy policy" })).toBeInTheDocument();

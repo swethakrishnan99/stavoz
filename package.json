@@ -8,12 +8,13 @@
     "dev": "vite",
     "build": "tsc -p . && tsc -p tsconfig.worker.json && vite build && node scripts/blog.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc -p .",
+    "typecheck": "tsc -p . && tsc -p tsconfig.worker.json && tsc -p tsconfig.e2e.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm test",
     "preview": "vite preview",
-    "deploy": "echo 'Stavoz deploys itself: merging into main publishes it on Cloudflare Pages.'"
+    "deploy": "echo 'Stavoz deploys itself: merging into main publishes it on Cloudflare Pages.'",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

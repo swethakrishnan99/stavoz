@@ -17,11 +17,14 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // Sends each connected Shopify store what's available, every 10 minutes
+  // Workers Logs: the server's own log lines (console.error) are kept and searchable in Cloudflare
+  // (Workers → stavoz → Observability). The app's and server's problems also go to the app_errors table.
+  "observability": { "enabled": true },
+  // Sends each connected Shopify store what's available every 10 minutes; hourly, QuickBooks and tidying up
   "triggers": { "crons": ["*/10 * * * *"] },
   // Not secret (the app has these too). The secrets are set in Cloudflare: Worker → Settings → Variables and Secrets:
   // SUPABASE_SERVICE_KEY, SQUARE_APP_ID, SQUARE_APP_SECRET, SQUARE_WEBHOOK_KEY (and SQUARE_ENV=sandbox for testing),
-  // SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET
+  // SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, QUICKBOOKS_CLIENT_ID, QUICKBOOKS_CLIENT_SECRET (and QUICKBOOKS_ENV=sandbox for testing)
   "vars": {
     "SUPABASE_URL": "https://dfvbyxwkrncrhzwbsdsr.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_FPKpAOV3wjeBBQadLGkCuA_MSZM_jnL"

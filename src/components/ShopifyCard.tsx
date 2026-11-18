@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
+import { useConnectResult } from "../lib/connectResult";
 import ShopifyImport from "./ShopifyImport";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
@@ -20,7 +21,7 @@ export default function ShopifyCard() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [fromAddress] = useState(() => SHOPIFY_RESULTS[params.get("shopify") ?? ""]);
+  const fromAddress = useConnectResult("shopify", SHOPIFY_RESULTS);
   // Opened from Shopify (after installing the app, or "Open app" in Shopify); saved on start-up
   const [launch] = useState(takeShopifyLaunch);
   const [launchResult, setLaunchResult] = useState<string | null>(null);

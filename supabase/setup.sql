@@ -329,3 +329,21 @@ create table if not exists public.quickbooks_connections (
 alter table public.quickbooks_connections add column if not exists sold jsonb not null default '{}'::jsonb;  -- added after the first version
 alter table public.quickbooks_connections enable row level security;
 revoke all on public.quickbooks_connections from anon, authenticated, public;
+
+-- ── Error reports ──────────────────────────────────────────────────────────────────────────
+
+-- Problems the app or server ran into, scrubbed of personal data by the server (worker/errors.ts).
+-- Only the server writes and reads them; reports older than 30 days are deleted every hour.
+create table if not exists public.app_errors (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  kind text not null check (kind in ('app', 'server')),
+  message text not null,
+  stack text,
+  path text,
+  release text,
+  agent text
+);
+create index if not exists app_errors_at on public.app_errors (at desc);
+alter table public.app_errors enable row level security;
+revoke all on public.app_errors from anon, authenticated, public;

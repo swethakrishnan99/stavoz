@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCircle2, Link2, RefreshCw, Settings2, Unlink } from "lucide-react";
 import Button from "./Button";
+import { useConnectResult } from "../lib/connectResult";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import {
@@ -36,7 +37,7 @@ export default function QuickBooksCard() {
   const { cloud, can } = useInventory();
   const auth = useAuth();
   const [params, setParams] = useSearchParams();
-  const [result] = useState(() => QUICKBOOKS_RESULTS[params.get("quickbooks") ?? ""]);
+  const result = useConnectResult("quickbooks", QUICKBOOKS_RESULTS);
   const [state, setState] = useState<QuickBooksStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

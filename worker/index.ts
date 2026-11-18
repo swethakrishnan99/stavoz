@@ -2,6 +2,7 @@
 import { handleSquare } from "./square";
 import { handleShopify, pushAll } from "./shopify";
 import { handleQuickBooks, syncAll } from "./quickbooks";
+import { handleErrors, logServerError, pruneErrors } from "./errors";
 import type { Env } from "./shared";
 
 interface Ctx {
@@ -11,16 +12,22 @@ interface Ctx {
 export default {
   async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/api/square/")) return handleSquare(request, env);
-    if (pathname.startsWith("/api/shopify/")) return handleShopify(request, env, ctx);
-    if (pathname.startsWith("/api/quickbooks/")) return handleQuickBooks(request, env);
-    if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
-    return env.ASSETS.fetch(request);
+    try {
+      if (pathname === "/api/errors") return await handleErrors(request, env);
+      if (pathname.startsWith("/api/square/")) return await handleSquare(request, env, ctx);
+      if (pathname.startsWith("/api/shopify/")) return await handleShopify(request, env, ctx);
+      if (pathname.startsWith("/api/quickbooks/")) return await handleQuickBooks(request, env, ctx);
+      if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+      return env.ASSETS.fetch(request);
+    } catch (e) {
+      ctx.waitUntil(logServerError(env, pathname, e));
+      return new Response(JSON.stringify({ error: "Something went wrong" }), { status: 500, headers: { "Content-Type": "application/json" } });
+    }
   },
   // Every 10 minutes (see "triggers" in wrangler.jsonc): send each Shopify store what's available,
   // and once an hour, new bills and sales to QuickBooks
   async scheduled(event: { scheduledTime?: number }, env: Env, ctx: Ctx) {
     ctx.waitUntil(pushAll(env));
-    if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 10) ctx.waitUntil(syncAll(env));
+    if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env)]));
   },
 };

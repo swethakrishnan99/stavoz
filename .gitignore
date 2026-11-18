@@ -9,3 +9,7 @@ dist-ssr
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Browser test results
+test-results/
+playwright-report/

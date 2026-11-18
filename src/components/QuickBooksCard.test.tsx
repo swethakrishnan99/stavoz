@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import App from "../App";
 import QuickBooksCard from "./QuickBooksCard";
 import { renderApp } from "../test/render";
+import { setConnectResultFrom } from "../lib/connectResult";
 import { InventoryContext, useInventory } from "../state/inventoryContext";
 import { AuthContext, type Auth } from "../state/authContext";
 import { quickbooksStatus } from "../lib/quickbooksApi";
@@ -38,6 +39,7 @@ describe("QuickBooks in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("asks to save the business to the cloud first, and shows what happened on Intuit's page", () => {
+    setConnectResultFrom("?quickbooks=taken");
     renderApp(<App />, { route: "/settings?quickbooks=taken" });
     expect(screen.getByRole("region", { name: "QuickBooks" })).toHaveTextContent("Sign in and save your business to the cloud first");
     expect(screen.getByText(/already connected to another Stavoz business/)).toBeInTheDocument();

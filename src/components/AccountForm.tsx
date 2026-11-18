@@ -149,6 +149,19 @@ export default function AccountForm({ step, onStep, onDone, onTryDemo }: Account
               {error}
             </p>
           )}
+          {step === "signUp" && (
+            <p className="text-[13px] text-muted">
+              By creating an account, you agree to the{" "}
+              <a href="/terms" target="_blank" className={linkClass}>
+                terms of service
+              </a>{" "}
+              and{" "}
+              <a href="/privacy" target="_blank" className={linkClass}>
+                privacy policy
+              </a>
+              .
+            </p>
+          )}
           <button
             type="submit"
             disabled={busy}

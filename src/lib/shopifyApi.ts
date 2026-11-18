@@ -48,6 +48,15 @@ export const SHOPIFY_RESULTS: Record<string, { ok: boolean; text: string }> = {
 export const shopifyInstalled = (businessId: string, launch: string, token: string) =>
   call<{ result?: "connected" | "nolocation" | "taken"; url?: string }>("installed", { businessId, launch }, token);
 
+/** Shopify opened Stavoz and the connection isn't finished yet (the Shopify card in Settings finishes it) */
+export function hasShopifyLaunch(): boolean {
+  try {
+    return !!sessionStorage.getItem("stavoz.shopifyLaunch");
+  } catch {
+    return false;
+  }
+}
+
 /** The address query Shopify opened Stavoz with (saved on start-up), taken once */
 export function takeShopifyLaunch(): string | null {
   try {

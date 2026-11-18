@@ -5,6 +5,7 @@ import LogoMark, { Wordmark } from "./Logo";
 import AccountForm from "./AccountForm";
 import AuthShowcase from "./AuthShowcase";
 import { AUTH_PATHS, STEP_TITLES, type AccountStep } from "../lib/authPaths";
+import { hasShopifyLaunch } from "../lib/shopifyApi";
 import { useAuth } from "../state/authContext";
 import { useInventory } from "../state/inventoryContext";
 import { setupNextPending } from "../lib/setupNext";
@@ -28,7 +29,7 @@ export default function AuthPage() {
     : STEP_TITLES[step].subtitle;
 
   // No cloud in this build, or already signed in: nothing to do here
-  if (!auth.enabled || auth.status === "signedIn") return <Navigate to="/dashboard" replace />;
+  if (!auth.enabled || auth.status === "signedIn") return <Navigate to={auth.status === "signedIn" && hasShopifyLaunch() ? "/settings" : "/dashboard"} replace />;
 
   const tryDemo = () => {
     if (openDemoSite()) return;
@@ -64,7 +65,7 @@ export default function AuthPage() {
               {auth.status === "loading" ? (
                 <p className="text-sm text-muted">Checking your account…</p>
               ) : (
-                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
+                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(hasShopifyLaunch() ? "/settings" : setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
               )}
             </div>
           </section>
