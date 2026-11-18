@@ -57,3 +57,6 @@ export function clockTime(stamp: string): string {
   const [h, m] = stamp.slice(11, 16).split(":").map(Number);
   return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "am" : "pm"}`;
 }
+
+/** "Today, 9:12 am", "Wed, Nov 18, 4:40 pm" (just the day for a date without a time) */
+export const when = (stamp?: string) => (stamp ? `${dayLabel(stamp.slice(0, 10))}${stamp.length > 10 ? `, ${clockTime(stamp)}` : ""}` : "");

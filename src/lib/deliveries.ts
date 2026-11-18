@@ -58,7 +58,8 @@ export function timeline(o: PurchaseOrder): PoEvent[] {
   return [...events].reverse();
 }
 
-export const withEvent = (o: PurchaseOrder, what: string, at: string, who?: string): PurchaseOrder => ({ ...o, events: [...(o.events ?? []), { at, what, ...(who && { who }) }] });
+/** The same order (supplier or customer) with one more thing in its history */
+export const withEvent = <T extends { events?: PoEvent[] }>(o: T, what: string, at: string, who?: string): T => ({ ...o, events: [...(o.events ?? []), { at, what, ...(who && { who }) }] });
 
 /** Open orders: late first, then soonest */
 export const byArrival = (a: PurchaseOrder, b: PurchaseOrder) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.po - b.po);

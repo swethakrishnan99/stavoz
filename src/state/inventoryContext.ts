@@ -52,7 +52,9 @@ export interface Inventory {
   packSale: (id: string) => void;
   unpackSale: (id: string) => void;
   /** Ships an order: its items leave stock as "Sold" */
-  shipSale: (id: string, tracking?: string) => void;
+  shipSale: (id: string, shipped?: { carrier?: string; tracking?: string }) => void;
+  /** The parcel arrived */
+  markDelivered: (id: string) => void;
   cancelSale: (id: string) => void;
   /** Puts returned items back in stock as "Customer return" */
   returnSale: (id: string, back: { productId: string; qty: number }[], note?: string) => void;

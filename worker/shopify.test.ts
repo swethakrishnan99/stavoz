@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, handleShopify, pushPlan, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, handleShopify, withDeliveryUpdate, pushPlan, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 const SECRET = "shh";
@@ -73,6 +73,17 @@ describe("Shopify helpers", () => {
       ["shopify-5814793224359-PKG-0106", 1],
     ]);
     expect(moves[0]).toMatchObject({ kind: "out", reason: "Sold", who: "Shopify" });
+  });
+
+  it("turns Shopify's parcel updates into the order's history, and notices delivery", () => {
+    const sale = { status: "shipped", events: [{ at: "2026-11-16T08:25", what: "Shipped" }] };
+    const out = withDeliveryUpdate(sale, { order_id: 1, status: "out_for_delivery", happened_at: "2026-11-17T12:30:00Z", city: "Toronto", province: "ON" }, "America/Toronto")!;
+    expect(out).toMatchObject({ delivery: "Out for delivery" });
+    expect(out.events!.at(-1)).toEqual({ at: "2026-11-17T07:30", what: "Out for delivery · Toronto ON", who: "Shopify" });
+    const done = withDeliveryUpdate(out, { order_id: 1, status: "delivered", happened_at: "2026-11-17T14:05:00Z" }, "America/Toronto")!;
+    expect(done).toMatchObject({ delivery: "Delivered", deliveredAt: "2026-11-17T09:05" });
+    expect(withDeliveryUpdate(done, { order_id: 1, status: "delivered", happened_at: "2026-11-17T14:05:00Z" }, "America/Toronto")).toBeNull(); // repeated
+    expect(withDeliveryUpdate(done, { order_id: 1, status: "label_printed" }, "America/Toronto")).toBeNull();
   });
 
   it("sends what's available: on hand minus open orders, and how many bundles can be made", () => {
@@ -160,7 +171,18 @@ describe("Shopify webhooks and connecting", () => {
     const res = await hook("orders/fulfilled", { ...order, fulfillments: [{ tracking_company: "Canada Post", tracking_number: "7023" }] });
     expect(await res.json()).toEqual({ ok: true, shipped: true, recorded: 3 });
     const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
-    expect(saved.body).toMatchObject({ data: { status: "shipped", tracking: "Canada Post 7023" } });
+    expect(saved.body).toMatchObject({ data: { status: "shipped", carrier: "Canada Post", tracking: "7023" } });
+    expect((saved.body as { data: { events: { what: string }[] } }).data.events.map((e) => e.what)).toEqual(["Ordered on Shopify", "Shipped with Canada Post · 7023"]);
+  });
+
+  it("marks an order delivered when Shopify says the parcel arrived", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const { sale } = salesOrderFrom(order, products, "America/Toronto");
+    vi.stubGlobal("fetch", fakeServers(calls, { ...sale, status: "shipped" }));
+    const res = await hook("fulfillment_events/create", { order_id: order.id, status: "delivered", happened_at: "2026-11-17T14:05:00Z", city: "Toronto" });
+    expect(await res.json()).toEqual({ ok: true, delivery: "Delivered" });
+    const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
+    expect(saved.body).toMatchObject({ data: { status: "shipped", deliveredAt: "2026-11-17T09:05", delivery: "Delivered" } });
   });
 
   it("leaves an order alone that was already shipped from Stavoz", async () => {

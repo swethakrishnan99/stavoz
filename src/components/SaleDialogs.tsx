@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import Modal from "./Modal";
 import Button from "./Button";
 import { money } from "../lib/sampleData";
+import { CARRIERS } from "../lib/deliveries";
 import { availableQty, nextOrderNumber, orderTotal, returnable, stockForLines } from "../lib/sales";
 import { nowStamp } from "../lib/dates";
 import { useInventory } from "../state/inventoryContext";
@@ -162,12 +163,14 @@ export function NewSale({ onDone, onClose }: { onDone: (message: string) => void
 /** Shipping takes the order's items out of stock as "Sold" */
 export function ShipSale({ order, onDone, onClose }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void }) {
   const { products, shipSale } = useInventory();
+  const [carrier, setCarrier] = useState(CARRIERS[0].name);
   const [tracking, setTracking] = useState("");
+  const own = carrier === "Supplier's own delivery";
   const leaving = stockForLines(order.lines, products);
 
   function ship(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    shipSale(order.id, tracking);
+    shipSale(order.id, { carrier: own ? "Our own delivery" : carrier, tracking: own ? "" : tracking });
     onDone(`Order ${order.number} shipped. ${leaving.length === 1 ? "1 product" : `${leaving.length} products`} came out of stock.`);
   }
 
@@ -176,9 +179,21 @@ export function ShipSale({ order, onDone, onClose }: { order: SalesOrder; onDone
       <form onSubmit={ship} className="flex flex-col min-h-0">
         <div className="overflow-y-auto px-5 py-5 flex flex-col gap-5 text-[15px]">
           <label className={field}>
-            <span>Tracking number {optional}</span>
-            <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. Canada Post 7023 4410 8892" className={input} />
+            Sent with
+            <select value={carrier} onChange={(e) => setCarrier(e.target.value)} className={input}>
+              {CARRIERS.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name === "Supplier's own delivery" ? "We deliver it ourselves" : c.name}
+                </option>
+              ))}
+            </select>
           </label>
+          {!own && (
+            <label className={field}>
+              <span>Tracking number {optional}</span>
+              <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. 7023 4410 8892" className={input} autoComplete="off" />
+            </label>
+          )}
           <div>
             <p className="text-sm font-semibold mb-2">Comes out of stock as Sold</p>
             <ul className="rounded-xl bg-table-head text-sm divide-y divide-line-soft">

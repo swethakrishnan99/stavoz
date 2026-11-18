@@ -1,45 +1,19 @@
 import { useState } from "react";
 import { CalendarClock, Check, ExternalLink, PackageCheck, Truck } from "lucide-react";
+import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import ReceiveOrder from "./ReceiveOrder";
 import { ChangeDue, ShipDelivery } from "./DeliveryDialogs";
 import { money } from "../lib/sampleData";
-import { addDays, clockTime, daysBetween, dayLabel, shortDate, todayISO } from "../lib/dates";
+import { addDays, daysBetween, shortDate, todayISO, when } from "../lib/dates";
 import { arrivalText, byArrival, daysToGo, isLate, stageOf, steps, stillToCome, timeline, trackingUrl } from "../lib/deliveries";
 import { useInventory } from "../state/inventoryContext";
 import type { PurchaseOrder } from "../types";
 
 type Tab = "coming" | "received" | "cancelled";
 const TAB_LABELS: Record<Tab, string> = { coming: "Coming", received: "Received", cancelled: "Cancelled" };
-
-const when = (stamp?: string) => (stamp ? `${dayLabel(stamp.slice(0, 10))}${stamp.length > 10 ? `, ${clockTime(stamp)}` : ""}` : "");
-
-/** Ordered → Shipped → Arrived, with when each happened */
-function Steps({ order }: { order: PurchaseOrder }) {
-  const all = steps(order);
-  return (
-    <ol className="grid grid-cols-3" aria-label="Progress">
-      {all.map((s, i) => (
-        <li key={s.label} className="relative flex flex-col items-center text-center gap-1.5 px-1">
-          {i > 0 && <span aria-hidden="true" className={`absolute top-[11px] right-1/2 w-full h-[3px] -z-0 ${s.done ? "bg-success" : "bg-line"}`} />}
-          <span
-            aria-hidden="true"
-            className={`relative z-10 w-6 h-6 rounded-full grid place-items-center border-2 ${s.done ? "bg-success border-success text-white" : "bg-white border-line text-transparent"}`}
-          >
-            <Check className="w-3.5 h-3.5" strokeWidth={3} />
-          </span>
-          <span className={`text-[13px] font-semibold ${s.done ? "text-ink" : "text-muted"}`}>
-            {s.label}
-            <span className="sr-only">{s.done ? " (done)" : " (not yet)"}</span>
-          </span>
-          <span className="text-[12px] text-muted leading-tight min-h-[1em]">{s.at ? when(s.at) : ""}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 function Tracking({ order }: { order: PurchaseOrder }) {
   if (!order.carrier) return null;
@@ -58,28 +32,6 @@ function Tracking({ order }: { order: PurchaseOrder }) {
         </a>
       )}
     </p>
-  );
-}
-
-function History({ order }: { order: PurchaseOrder }) {
-  return (
-    <details className="group text-sm">
-      <summary className="min-h-11 flex items-center font-semibold text-navy-700 cursor-pointer select-none list-none">
-        <span className="group-open:hidden">Show history</span>
-        <span className="hidden group-open:inline">Hide history</span>
-      </summary>
-      <ol className="flex flex-col gap-2.5 border-l-2 border-line pl-4 ml-1">
-        {timeline(order).map((e, i) => (
-          <li key={i}>
-            <span className="block">{e.what}</span>
-            <span className="text-[13px] text-muted">
-              {when(e.at) || "Before tracking was added"}
-              {e.who ? ` · ${e.who}` : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </details>
   );
 }
 
@@ -181,7 +133,7 @@ export default function Deliveries() {
                   )}
                 </div>
 
-                {o.outcome !== "cancelled" && <Steps order={o} />}
+                {o.outcome !== "cancelled" && <Steps steps={steps(o)} />}
 
                 <div className="flex flex-col gap-1.5 text-sm">
                   {!o.outcome && (
@@ -203,7 +155,7 @@ export default function Deliveries() {
                   <Tracking order={o} />
                 </div>
 
-                <History order={o} />
+                <History events={timeline(o)} />
 
                 {!o.outcome && (
                   <div className="mt-auto flex flex-wrap items-center gap-2">
