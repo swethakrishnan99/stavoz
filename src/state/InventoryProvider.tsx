@@ -4,11 +4,12 @@ import { planBatch, round3 } from "../lib/recipes";
 import { planVariants } from "../lib/variants";
 import { bundleAvailable, bundleCost } from "../lib/bundles";
 import { isOpen, reservedByProduct, sampleSales, stockForLines, withReturns } from "../lib/sales";
+import { sampleDeliveries, stillToCome, withEvent } from "../lib/deliveries";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
 import { buildSampleData, sampleBatches } from "../lib/sampleHistory";
-import { nowStamp, todayISO } from "../lib/dates";
+import { addDays, nowStamp, shortDate, todayISO } from "../lib/dates";
 import { withDerived, summarize, needsReorder, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
 import { can as roleCan, type Permission } from "../lib/permissions";
 import { crossedReorder, TRANSFER } from "../lib/alerts";
@@ -58,6 +59,12 @@ export interface NewBusiness {
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Someone";
+/** The demo bakery's supplier orders, dated around today */
+function demoDeliveries() {
+  const today = todayISO();
+  return sampleDeliveries(today, (daysAgo, time) => `${addDays(today, -daysAgo)}T${time}`, (n) => addDays(today, n));
+}
+
 let idCounter = 0;
 // Unique across devices too, since movements from several devices meet in the cloud
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -67,7 +74,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const [mode, setMode] = usePersistentState<Mode>("mode", () => (hasSavedData("products") ? "demo" : null));
   const [rawProducts, setProducts] = usePersistentState<Product[]>("products", () => getSample().products);
   const [movements, setMovements] = usePersistentState<Movement[]>("movements", () => getSample().movements);
-  const [orders, setOrders] = usePersistentState<Record<string, PurchaseOrder>>("orders", {}); // open purchase order lines by product id
+  const [orders, setOrders] = usePersistentState<Record<string, PurchaseOrder>>("orders", () => (hasSavedData("products") ? {} : demoDeliveries().open)); // open purchase order lines by product id
   const [savedBusiness, setBusiness] = usePersistentState<Business>("business", DEFAULT_BUSINESS);
   const [locationInfo, setLocationInfo] = usePersistentState<LocationInfo[]>("locations", () => getSample().locations);
   const [savedTeam, setTeam] = usePersistentState<TeamMember[]>("team", TEAM);
@@ -76,6 +83,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const [batches, setBatches] = usePersistentState<Batch[]>("batches", () => sampleBatches(todayISO()));
   const [alerts, setAlerts] = usePersistentState<Alerts>("alerts", DEFAULT_ALERTS);
   const [nextPo, setNextPo] = usePersistentState<number>("nextPo", FIRST_PO_NUMBER); // PO numbers never repeat
+  const [pastOrders, setPastOrders] = usePersistentState<PurchaseOrder[]>("pastOrders", () => (hasSavedData("products") ? [] : demoDeliveries().past)); // received and cancelled supplier orders, newest first
   const [sales, setSales] = usePersistentState<SalesOrder[]>("sales", () => (hasSavedData("products") ? [] : sampleSales(todayISO()))); // customer orders, newest first
 
   const products = useMemo(
@@ -88,11 +96,11 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   // ── Cloud sync (only while signed in and connected to a cloud business) ──
   const auth = useAuth();
   const snapshot = useMemo(
-    (): SyncedState => ({ products: rawProducts, movements, orders, locations: locationInfo, suppliers, batches, sales, business, alerts, nextPo }),
-    [rawProducts, movements, orders, locationInfo, suppliers, batches, sales, business, alerts, nextPo]
+    (): SyncedState => ({ products: rawProducts, movements, orders, pastOrders, locations: locationInfo, suppliers, batches, sales, business, alerts, nextPo }),
+    [rawProducts, movements, orders, pastOrders, locationInfo, suppliers, batches, sales, business, alerts, nextPo]
   );
   const emptyBusiness = useMemo(
-    (): SyncedState => ({ products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO }),
+    (): SyncedState => ({ products: [], movements: [], orders: {}, pastOrders: [], locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO }),
     []
   );
   const applySynced = useCallback(
@@ -100,6 +108,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setProducts(s.products);
       setMovements(s.movements);
       setOrders(s.orders);
+      setPastOrders(s.pastOrders);
       setLocationInfo(s.locations);
       setSuppliers(s.suppliers);
       setBatches(s.batches);
@@ -108,7 +117,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setAlerts(s.alerts);
       setNextPo(s.nextPo);
     },
-    [setProducts, setMovements, setOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo]
+    [setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo]
   );
   const shopifyAutoSend = useShopifyAutoSend(auth.accessToken);
   const cloud = useCloudSync({
@@ -391,10 +400,12 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const placeOrders = useCallback(
     (lines: PurchaseOrder[]) => {
       if (!lines.length) return;
-      setOrders((o) => ({ ...o, ...Object.fromEntries(lines.map((l) => [l.productId, l])) }));
+      const at = nowStamp();
+      const placed = lines.map((l) => (l.events?.length ? l : withEvent({ ...l, placedAt: l.placedAt ?? at }, `Ordered ${l.qty} ${l.unit} from ${l.supplier}, due ${shortDate(l.due)}`, at, who)));
+      setOrders((o) => ({ ...o, ...Object.fromEntries(placed.map((l) => [l.productId, l])) }));
       setNextPo((n) => Math.max(n, ...lines.map((l) => l.po + 1)));
     },
-    [setOrders, setNextPo]
+    [setOrders, setNextPo, who]
   );
   const placeOrder = useCallback((order: PurchaseOrder) => placeOrders([order]), [placeOrders]);
 
@@ -411,9 +422,59 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const addBatch = useCallback((batch: Omit<Batch, "id">) => setBatches((list) => [...list, { ...batch, id: newId("b") }]), [setBatches]);
   const removeBatch = useCallback((id: string) => setBatches((list) => list.filter((b) => b.id !== id)), [setBatches]);
 
-  /** Marks a purchase order line as delivered: adds the stock as a "Supplier delivery" and closes the line. */
+  /** Moves a supplier order into the delivery history */
+  const closeOrder = useCallback(
+    (order: PurchaseOrder, outcome: "received" | "cancelled", what: string) => {
+      const at = nowStamp();
+      setPastOrders((list) => [{ ...withEvent(order, what, at, who), closedAt: at, outcome }, ...list.filter((o) => !(o.po === order.po && o.productId === order.productId))]);
+      removeOrder(order.productId);
+    },
+    [setPastOrders, removeOrder, who]
+  );
+
+  /** The supplier has sent it: when, how, and the tracking number (and maybe a new expected date) */
+  const markShipped = useCallback(
+    (productId: string, { carrier, tracking, due }: { carrier: string; tracking: string; due?: string }) => {
+      const at = nowStamp();
+      setOrders((all) => {
+        const o = all[productId];
+        if (!o) return all;
+        const number = tracking.trim();
+        let next = withEvent({ ...o, shippedAt: o.shippedAt ?? at, carrier, tracking: number || undefined }, `${o.shippedAt ? "Tracking updated" : "Shipped"} with ${carrier}${number ? ` · ${number}` : ""}`, at, who);
+        if (due && due !== o.due) next = withEvent({ ...next, due }, `Expected date moved to ${shortDate(due)}`, at, who);
+        return { ...all, [productId]: next };
+      });
+    },
+    [setOrders, who]
+  );
+
+  /** The supplier gave a new date */
+  const changeDue = useCallback(
+    (productId: string, due: string, why = "") => {
+      const at = nowStamp();
+      setOrders((all) => {
+        const o = all[productId];
+        if (!o || o.due === due) return all;
+        return { ...all, [productId]: withEvent({ ...o, due }, `Expected date moved to ${shortDate(due)}${why.trim() ? ` · ${why.trim()}` : ""}`, at, who) };
+      });
+    },
+    [setOrders, who]
+  );
+
+  const cancelOrder = useCallback(
+    (productId: string) => {
+      const order = orders[productId];
+      if (order) closeOrder(order, "cancelled", order.received ? `Cancelled. ${order.received} of ${order.qty} ${order.unit} had arrived.` : "Cancelled");
+    },
+    [orders, closeOrder]
+  );
+
+  /**
+   * Records a delivery: adds the stock as a "Supplier delivery". The order closes into the history,
+   * unless only part arrived and more is coming.
+   */
   const receiveOrder = useCallback(
-    (productId: string, { qty, note, batch }: { qty: number; note: string; batch?: { code: string; bestBefore: string } }) => {
+    (productId: string, { qty, note, batch, moreComing = false }: { qty: number; note: string; batch?: { code: string; bestBefore: string }; moreComing?: boolean }) => {
       const order = orders[productId];
       const product = rawProducts.find((p) => p.id === productId);
       if (!order) return;
@@ -422,15 +483,23 @@ export default function InventoryProvider({ children }: { children: ReactNode })
           mode: "in",
           qty,
           reason: "Supplier delivery",
-          note: [`PO #${order.po} · ${order.supplier}`, qty < order.qty && `${qty} of ${order.qty} received`, note].filter(Boolean).join(" · "),
+          note: [`PO #${order.po} · ${order.supplier}`, (order.received ?? 0) + qty < order.qty && `${(order.received ?? 0) + qty} of ${order.qty} received`, note].filter(Boolean).join(" · "),
         });
         if (batch?.bestBefore && product) {
           addBatch({ productId, code: batch.code || `PO${order.po}`, bestBefore: batch.bestBefore, qty, loc: product.loc });
         }
       }
-      removeOrder(productId);
+      const received = Math.round(((order.received ?? 0) + qty) * 1000) / 1000;
+      const updated = { ...order, received };
+      const what = `Received ${qty} ${order.unit}${received !== qty ? ` (${received} of ${order.qty} so far)` : ""}`;
+      if (moreComing && stillToCome(updated) > 0) {
+        const at = nowStamp();
+        setOrders((all) => ({ ...all, [productId]: withEvent(updated, `${what}. The rest is coming.`, at, who) }));
+      } else {
+        closeOrder(updated, "received", `${what}. Order complete.`);
+      }
     },
-    [orders, rawProducts, recordMovement, removeOrder, addBatch]
+    [orders, rawProducts, recordMovement, closeOrder, addBatch, setOrders, who]
   );
 
   // ── Customer orders ──
@@ -536,6 +605,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setProducts(d.products);
       setMovements(d.movements);
       setOrders(d.orders);
+      setPastOrders(d.pastOrders ?? []);
       setLocationInfo(d.locations);
       setTeam(d.team);
       setSuppliers(d.suppliers);
@@ -545,7 +615,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setSales(d.sales ?? []);
       setMe(user);
     },
-    [setMode, setBusiness, setProducts, setMovements, setOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setSales, setMe]
+    [setMode, setBusiness, setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setSales, setMe]
   );
 
   const { disconnect } = cloud;
@@ -560,7 +630,8 @@ export default function InventoryProvider({ children }: { children: ReactNode })
         business: DEFAULT_BUSINESS,
         products: fresh.products,
         movements: fresh.movements,
-        orders: {},
+        orders: demoDeliveries().open,
+        pastOrders: demoDeliveries().past,
         locations: fresh.locations,
         team: TEAM,
         suppliers: SAMPLE_SUPPLIERS,
@@ -598,6 +669,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
           products: [],
           movements: [],
           orders: {},
+          pastOrders: [],
           locations: b.locations.map((name) => ({ name, kind: template.locations.find((l) => l.name === name)?.kind ?? "", lastCount: null })),
           team: [owner],
           suppliers: [],
@@ -622,6 +694,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       products: rawProducts,
       movements,
       orders,
+      pastOrders,
       locations: locationInfo,
       team,
       suppliers,
@@ -683,7 +756,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       placeOrder,
       placeOrders,
       receiveOrder,
-      cancelOrder: removeOrder,
+      cancelOrder,
+      pastOrders,
+      markShipped,
+      changeDue,
       addLocation,
       updateLocation,
       removeLocation,
@@ -704,7 +780,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, removeOrder, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;

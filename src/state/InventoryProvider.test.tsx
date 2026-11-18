@@ -51,7 +51,8 @@ describe("InventoryProvider", () => {
     expect(inv.current.nextPo).toBe(1047);
     act(() => inv.current.receiveOrder("ING-0031", { qty: 18, note: "" }));
     expect(qtyOf(inv, "ING-0031")).toBe(22);
-    expect(inv.current.orders).toEqual({});
+    expect(inv.current.orders["ING-0031"]).toBeUndefined();
+    expect(inv.current.pastOrders[0]).toMatchObject({ po: 1046, productId: "ING-0031", outcome: "received", received: 18 });
     expect(inv.current.movements[0]).toMatchObject({ reason: "Supplier delivery", note: "PO #1046 · Dairyland Foods · 18 of 20 received" });
   });
 
@@ -59,7 +60,8 @@ describe("InventoryProvider", () => {
     const inv = setup();
     act(() => inv.current.placeOrder(order()));
     act(() => inv.current.cancelOrder("ING-0031"));
-    expect(inv.current.orders).toEqual({});
+    expect(inv.current.orders["ING-0031"]).toBeUndefined();
+    expect(inv.current.pastOrders[0]).toMatchObject({ po: 1046, outcome: "cancelled" });
     expect(inv.current.nextPo).toBe(1047);
   });
 
@@ -169,11 +171,11 @@ describe("InventoryProvider", () => {
     act(() =>
       inv.current.placeOrders([order(), order({ productId: "ING-0052", item: "Free-range eggs, 30 pack", qty: 10, unit: "packs", supplier: "Dairyland Foods" })])
     );
-    expect(Object.values(inv.current.orders).map((o) => o.po)).toEqual([1046, 1046]);
+    expect(Object.values(inv.current.orders).map((o) => o.po).filter((po) => po >= 1046)).toEqual([1046, 1046]);
     expect(inv.current.nextPo).toBe(1047);
     act(() => inv.current.receiveOrder("ING-0052", { qty: 10, note: "", batch: { code: "GA-7", bestBefore: "2026-11-20" } }));
     expect(inv.current.batches.find((b) => b.code === "GA-7")).toMatchObject({ productId: "ING-0052", qty: 10, bestBefore: "2026-11-20", loc: "Fridge" });
-    expect(Object.keys(inv.current.orders)).toEqual(["ING-0031"]);
+    expect(Object.keys(inv.current.orders).filter((id) => inv.current.orders[id].po >= 1046)).toEqual(["ING-0031"]);
   });
 
   it("backs up everything and restores it", () => {

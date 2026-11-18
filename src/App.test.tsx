@@ -32,13 +32,13 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
 
     await userEvent.click(screen.getByRole("button", { name: /On order/ }));
-    expect(screen.getByText(/Showing 1–2 of 2 \(52/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–5 of 5 \(52/)).toBeInTheDocument(); // with the demo's 3 orders
     expect(screen.getByText(/On order · PO #1046 · 20 blocks due/)).toBeInTheDocument();
     expect(screen.getByText(/On order · PO #1047 · 6 bottles due/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
     await userEvent.click(screen.getByRole("button", { name: "Mark as received" }));
-    expect(screen.getByText(/Showing 1–1 of 1 \(52/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–4 of 4 \(52/)).toBeInTheDocument();
     expect(screen.queryByText(/On order · PO #1046/)).not.toBeInTheDocument();
   });
 

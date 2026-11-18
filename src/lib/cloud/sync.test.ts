@@ -4,7 +4,7 @@ import { memoryBackend } from "./memoryBackend";
 import { newOnHand, DEFAULT_ALERTS, DEFAULT_BUSINESS } from "../sampleData";
 import type { Movement, Product } from "../../types";
 
-const empty: SyncedState = { products: [], movements: [], orders: {}, locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [] }, alerts: DEFAULT_ALERTS, nextPo: 1001 };
+const empty: SyncedState = { products: [], movements: [], orders: {}, pastOrders: [], locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [] }, alerts: DEFAULT_ALERTS, nextPo: 1001 };
 const product = (id: string, qty: number, over: Partial<Product> = {}): Product => ({ id, name: id, initial: "P", tint: "#fff", cat: "Ingredients", loc: "Pantry", qty, unit: "bags", reorder: 2, unitCost: 1, ...over });
 let n = 0;
 

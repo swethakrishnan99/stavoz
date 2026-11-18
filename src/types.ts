@@ -72,6 +72,13 @@ export interface MovementInput {
   note: string;
 }
 
+/** Something that happened to a supplier order, for its timeline */
+export interface PoEvent {
+  at: string; // local timestamp, YYYY-MM-DDTHH:MM
+  what: string; // e.g. "Shipped with Canada Post · 7023 4410 8892"
+  who?: string;
+}
+
 export interface PurchaseOrder {
   po: number;
   productId: string;
@@ -79,9 +86,19 @@ export interface PurchaseOrder {
   supplier: string;
   qty: number;
   unit: string;
-  due: string; // YYYY-MM-DD
+  due: string; // YYYY-MM-DD, when it's expected to arrive (changes if the supplier gives a new date)
   total: number;
   note: string;
+  // Tracking (missing on orders placed before deliveries were tracked)
+  placedAt?: string; // local timestamp
+  shippedAt?: string; // when the supplier sent it
+  carrier?: string; // e.g. "Canada Post", or "Supplier's own delivery"
+  tracking?: string;
+  received?: number; // how much has arrived so far
+  events?: PoEvent[]; // oldest first
+  // Finished orders (kept in the delivery history)
+  closedAt?: string;
+  outcome?: "received" | "cancelled";
 }
 
 /** Where a customer order came from */
@@ -216,7 +233,7 @@ export interface ImportError {
 }
 
 /** Screens the app can open, with an optional filter */
-export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan" | "sales";
+export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan" | "sales" | "deliveries";
 
 export interface NavFilter {
   id?: string;
@@ -260,6 +277,7 @@ export interface BackupData {
   products: Product[];
   movements: Movement[];
   orders: Record<string, PurchaseOrder>;
+  pastOrders?: PurchaseOrder[]; // received and cancelled supplier orders (missing in older backups)
   locations: LocationInfo[];
   team: TeamMember[];
   suppliers: Supplier[];
