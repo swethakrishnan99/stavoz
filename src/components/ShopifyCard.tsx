@@ -184,7 +184,7 @@ export default function ShopifyCard() {
         <div className="flex flex-col gap-4">
           <ul className="list-disc pl-5 text-sm text-muted flex flex-col gap-1">
             <li>New Shopify orders appear in Orders, ready to pack. Their stock is held so nobody else gets it.</li>
-            <li>Your Shopify store shows what's available in Stavoz, updated every 10 minutes and after each order.</li>
+            <li>Your Shopify store shows what's available in Stavoz. It updates by itself a few seconds after stock changes here.</li>
             <li>Items are matched by SKU: give each Shopify variant the same SKU as in Stavoz (like BKD-0009).</li>
           </ul>
           {manage ? (

@@ -17,6 +17,7 @@ import { nextSku } from "../lib/productCsv";
 import { templateFor } from "../lib/templates";
 import { upgradeBusiness, upgradeTeam } from "../lib/upgradeSaved";
 import { useAuth } from "./authContext";
+import useShopifyAutoSend from "./useShopifyAutoSend";
 import useCloudSync from "./useCloudSync";
 import type { SyncedState } from "../lib/cloud/records";
 import type {
@@ -109,6 +110,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     },
     [setProducts, setMovements, setOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo]
   );
+  const shopifyAutoSend = useShopifyAutoSend(auth.accessToken);
   const cloud = useCloudSync({
     auth,
     snapshot,
@@ -119,6 +121,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     autoOpen: mode !== "own",
     fresh: mode === null,
     pollSeconds: business.syncEvery ?? 300,
+    onSynced: shopifyAutoSend,
     onLinked: useCallback(() => setMode("own"), [setMode]),
   });
 
