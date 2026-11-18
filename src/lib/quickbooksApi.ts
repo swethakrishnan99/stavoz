@@ -8,6 +8,7 @@ export interface QuickBooksSettings {
   channels: Channel[];
   billAccount?: string;
   incomeAccount?: string;
+  refundAccount?: string;
   salesTax?: string;
   purchaseTax?: string;
 }
@@ -21,7 +22,7 @@ export interface QuickBooksStatus {
   lastSyncAt?: string | null;
   lastError?: string | null;
   settings?: QuickBooksSettings;
-  sent?: { bills: number; sales: number };
+  sent?: { bills: number; sales: number; refunds?: number };
   failed?: string[];
   waiting?: number;
 }

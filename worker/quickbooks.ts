@@ -1,5 +1,5 @@
 // QuickBooks Online: received supplier deliveries go in as bills, finished customer orders as sales
-// receipts. The owner connects on Intuit's page; Stavoz then sends new ones every hour, or on "Send now".
+// receipts, and items returned after that as refund receipts. The owner connects on Intuit's page; Stavoz then sends new ones every hour, or on "Send now".
 // Runs on the server only. Tokens never leave it.
 import { db, json, makeState, readState, roleOf, MANAGE, type Env } from "./shared";
 import { DEFAULT_CHANNELS, docLabel, toSend, type AccountingDoc, type AccountingSettings, type Channel, type DoneOrder, type SaleRecord } from "./accounting";
@@ -26,6 +26,7 @@ export interface Connection {
   settings: AccountingSettings;
   ids: { items?: Record<string, string>; vendors?: Record<string, string> }; // Stavoz product → QuickBooks item, supplier → vendor
   sent: Record<string, string>; // document key → QuickBooks id
+  sold: Record<string, Record<string, number>>; // sale key → product → quantity QuickBooks has, so returns can be refunded
   failed: Record<string, string>; // document key → what QuickBooks said
   last_sync_at: string | null;
   last_error: string | null; // why the last run couldn't send anything (signed out, for example)
@@ -130,7 +131,7 @@ async function options(api: Api): Promise<Options & { raw: Account[] }> {
 }
 
 /** Sensible accounts to start with: sales to product income, bills to the inventory asset (or cost of goods sold) */
-export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "billAccount" | "incomeAccount"> {
+export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "billAccount" | "incomeAccount" | "refundAccount"> {
   const find = (...tests: ((a: Account) => boolean)[]) => tests.map((t) => accounts.find(t)).find(Boolean)?.Id;
   return {
     incomeAccount: find(
@@ -142,6 +143,7 @@ export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "
       (a) => a.AccountType === "Cost of Goods Sold",
       (a) => a.AccountType === "Expense",
     ),
+    refundAccount: find((a) => a.AccountType === "Bank"),
   };
 }
 
@@ -180,6 +182,11 @@ export function saleBody(d: AccountingDoc, itemIds: Record<string, string>, s: A
       SalesItemLineDetail: { ItemRef: { value: itemIds[l.productId] }, Qty: l.qty, UnitPrice: l.unitPrice, ...(s.salesTax && { TaxCodeRef: { value: s.salesTax } }) },
     })),
   };
+}
+
+/** Money back for returned items: like a sales receipt, paid from the chosen bank account */
+export function refundBody(d: AccountingDoc, itemIds: Record<string, string>, s: AccountingSettings) {
+  return { ...saleBody(d, itemIds, s), DepositToAccountRef: { value: s.refundAccount } };
 }
 
 /** Same document, same id: QuickBooks makes it once even if a run is retried (up to 50 characters) */
@@ -230,8 +237,13 @@ export async function sendDoc(api: Api, c: Connection, d: AccountingDoc): Promis
     return r.Bill.Id;
   }
   if (!s.incomeAccount) throw new QuickBooksError("Choose an account for sales in Settings → QuickBooks.");
+  if (d.kind === "refund" && !s.refundAccount) throw new QuickBooksError("Choose the bank account refunds are paid from in Settings → QuickBooks.");
   const ids: Record<string, string> = {};
   for (const l of d.lines) ids[l.productId] = await itemId(api, c, l.productId, l.name, s.incomeAccount);
+  if (d.kind === "refund") {
+    const r = (await api("POST", "refundreceipt", refundBody(d, ids, s), params)) as { RefundReceipt: { Id: string } };
+    return r.RefundReceipt.Id;
+  }
   const r = (await api("POST", "salesreceipt", saleBody(d, ids, s), params)) as { SalesReceipt: { Id: string } };
   return r.SalesReceipt.Id;
 }
@@ -271,7 +283,8 @@ export async function syncConnection(env: Env, c: Connection, api: Api = apiFor(
   c.ids ??= {};
   c.sent ??= {};
   c.failed ??= {};
-  const docs = toSend(await doneOrders(env, c.business_id), await salesOf(env, c.business_id), c.settings, c.sent, c.failed);
+  c.sold ??= {};
+  const docs = toSend(await doneOrders(env, c.business_id), await salesOf(env, c.business_id), c.settings, c.sent, c.failed, c.sold);
   let sent = 0;
   let failed = 0;
   let error: string | undefined;
@@ -283,7 +296,10 @@ export async function syncConnection(env: Env, c: Connection, api: Api = apiFor(
   for (const d of docs.slice(0, PER_RUN)) {
     try {
       c.sent[d.key] = await sendDoc(api, c, d);
+      if (d.sale && d.after) c.sold[d.sale] = d.after;
       delete c.failed[d.key];
+      // An earlier refund attempt for the same order is replaced by this one
+      if (d.kind === "refund") for (const k of Object.keys(c.failed)) if (k.startsWith(d.key.split("@")[0] + "@")) delete c.failed[k];
       sent++;
     } catch (e) {
       const message = e instanceof Error ? e.message : "Something went wrong";
@@ -302,7 +318,7 @@ export async function syncConnection(env: Env, c: Connection, api: Api = apiFor(
   }
   c.last_sync_at = new Date().toISOString();
   c.last_error = error ?? null;
-  await save(env, c, { ids: c.ids, sent: c.sent, failed: c.failed, last_sync_at: c.last_sync_at, last_error: c.last_error });
+  await save(env, c, { ids: c.ids, sent: c.sent, sold: c.sold, failed: c.failed, last_sync_at: c.last_sync_at, last_error: c.last_error });
   return { sent, failed, waiting: Math.max(0, docs.length - sent - failed), ...(error && { error }) };
 }
 
@@ -333,6 +349,7 @@ export function cleanSettings(input: Partial<AccountingSettings>, current: Accou
     channels: Array.isArray(input.channels) ? CHANNELS.filter((ch) => input.channels!.includes(ch)) : current.channels,
     billAccount: "billAccount" in input ? id(input.billAccount) : current.billAccount,
     incomeAccount: "incomeAccount" in input ? id(input.incomeAccount) : current.incomeAccount,
+    refundAccount: "refundAccount" in input ? id(input.refundAccount) : current.refundAccount,
     salesTax: "salesTax" in input ? id(input.salesTax) : current.salesTax,
     purchaseTax: "purchaseTax" in input ? id(input.purchaseTax) : current.purchaseTax,
   };
@@ -344,7 +361,7 @@ async function status(env: Env, request: Request) {
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
   const c = await connectionOf(env, businessId);
   if (!c) return json({ configured: true, connected: false });
-  const waiting = toSend(await doneOrders(env, businessId), await salesOf(env, businessId), c.settings, c.sent ?? {}, {}).length;
+  const waiting = toSend(await doneOrders(env, businessId), await salesOf(env, businessId), c.settings, c.sent ?? {}, {}, c.sold ?? {}).length;
   const keys = Object.keys(c.sent ?? {});
   return json({
     configured: true,
@@ -355,7 +372,7 @@ async function status(env: Env, request: Request) {
     lastSyncAt: c.last_sync_at,
     lastError: c.last_error,
     settings: c.settings,
-    sent: { bills: keys.filter((k) => k.startsWith("bill:")).length, sales: keys.filter((k) => k.startsWith("sale:")).length },
+    sent: { bills: keys.filter((k) => k.startsWith("bill:")).length, sales: keys.filter((k) => k.startsWith("sale:")).length, refunds: keys.filter((k) => k.startsWith("refund:")).length },
     failed: Object.values(c.failed ?? {}),
     waiting,
   });
@@ -398,6 +415,7 @@ async function callback(env: Env, request: Request) {
       settings: { since: new Date().toISOString().slice(0, 10), bills: true, channels: DEFAULT_CHANNELS },
       ids: {},
       sent: {},
+      sold: {},
       failed: {},
       last_sync_at: null,
       last_error: null,
@@ -412,7 +430,7 @@ async function callback(env: Env, request: Request) {
     const taken = await db(env, `quickbooks_connections?realm_id=eq.${realm}&business_id=neq.${businessId}&select=business_id`);
     if (taken.ok && ((await taken.json()) as unknown[]).length) return back("taken");
     const old = await connectionOf(env, businessId);
-    if (old?.realm_id === realm) Object.assign(c, { settings: old.settings, ids: old.ids, sent: old.sent, connected_at: old.connected_at });
+    if (old?.realm_id === realm) Object.assign(c, { settings: { ...c.settings, ...old.settings, refundAccount: old.settings.refundAccount ?? c.settings.refundAccount }, ids: old.ids, sent: old.sent, sold: old.sold ?? {}, connected_at: old.connected_at });
     const res = await db(env, "quickbooks_connections", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(c) });
     if (!res.ok) throw new Error(`Couldn't save the connection (${res.status})`);
     return back("connected");

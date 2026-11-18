@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { billBody, cleanSettings, defaultAccounts, faultMessage, itemName, quoted, requestId, saleBody, sendDoc, syncConnection, QuickBooksError, type Api, type Connection } from "./quickbooks";
+import { billBody, cleanSettings, defaultAccounts, faultMessage, itemName, quoted, refundBody, requestId, saleBody, sendDoc, syncConnection, QuickBooksError, type Api, type Connection } from "./quickbooks";
 import type { AccountingDoc } from "./accounting";
 import type { Env } from "./shared";
 
-const settings = { since: "2026-11-01", bills: true, channels: ["Manual" as const], billAccount: "81", incomeAccount: "79" };
+const settings = { since: "2026-11-01", bills: true, channels: ["Manual" as const], billAccount: "81", incomeAccount: "79", refundAccount: "35" };
 const bill: AccountingDoc = { key: "bill:1046", kind: "bill", number: "PO-1046", date: "2026-11-18", contact: "Prairie Mills", note: "Stavoz purchase order #1046", lines: [{ productId: "ING-0001", name: "Flour, 10 kg", qty: 8, unit: "bags", unitPrice: 3.5, amount: 28 }] };
 const sale: AccountingDoc = { key: "sale:a", kind: "sale", number: "S-1001", date: "2026-11-18", contact: "Ana", note: "Stavoz order 1001", lines: [{ productId: "BKD-0009", name: "Croissant", qty: 4, unit: "", unitPrice: 3.75, amount: 15 }] };
 const conn = (over: Partial<Connection> = {}): Connection => ({
@@ -17,6 +17,7 @@ const conn = (over: Partial<Connection> = {}): Connection => ({
   settings,
   ids: {},
   sent: {},
+  sold: {},
   failed: {},
   last_sync_at: null,
   last_error: null,
@@ -36,7 +37,7 @@ function fakeApi(existing: Record<string, { Id: string }[]> = {}, fail?: (path: 
       const entity = /from (\w+)/.exec(params!.query)![1];
       return { QueryResponse: existing[entity] ? { [entity]: existing[entity] } : {} };
     }
-    const entity = { bill: "Bill", salesreceipt: "SalesReceipt", vendor: "Vendor", item: "Item" }[path]!;
+    const entity = { bill: "Bill", salesreceipt: "SalesReceipt", refundreceipt: "RefundReceipt", vendor: "Vendor", item: "Item" }[path]!;
     return { [entity]: { Id: String(next++) } };
   };
   return { api, calls };
@@ -60,15 +61,20 @@ describe("QuickBooks documents", () => {
     expect(saleBody(sale, { "BKD-0009": "7" }, settings).Line).toEqual([{ DetailType: "SalesItemLineDetail", Amount: 15, Description: "Croissant", SalesItemLineDetail: { ItemRef: { value: "7" }, Qty: 4, UnitPrice: 3.75 } }]);
   });
 
+  it("writes a refund receipt paid from the chosen bank account", () => {
+    expect(refundBody({ ...sale, kind: "refund" }, { "BKD-0009": "7" }, settings)).toMatchObject({ DepositToAccountRef: { value: "35" }, Line: [{ SalesItemLineDetail: { ItemRef: { value: "7" }, Qty: 4 } }] });
+  });
+
   it("picks sensible accounts to start with", () => {
     const accounts = [
       { Id: "1", Name: "Services", AccountType: "Income", AccountSubType: "ServiceFeeIncome" },
       { Id: "2", Name: "Sales of Product Income", AccountType: "Income", AccountSubType: "SalesOfProductIncome" },
       { Id: "3", Name: "Cost of Goods Sold", AccountType: "Cost of Goods Sold" },
       { Id: "4", Name: "Inventory Asset", AccountType: "Other Current Asset", AccountSubType: "Inventory" },
+      { Id: "5", Name: "Chequing", AccountType: "Bank" },
     ];
-    expect(defaultAccounts(accounts)).toEqual({ incomeAccount: "2", billAccount: "4" });
-    expect(defaultAccounts(accounts.slice(0, 1).concat(accounts[2]))).toEqual({ incomeAccount: "1", billAccount: "3" });
+    expect(defaultAccounts(accounts)).toEqual({ incomeAccount: "2", billAccount: "4", refundAccount: "5" });
+    expect(defaultAccounts(accounts.slice(0, 1).concat(accounts[2]))).toEqual({ incomeAccount: "1", billAccount: "3", refundAccount: undefined });
   });
 
   it("reads QuickBooks's errors, and keeps names and queries safe", async () => {
@@ -83,7 +89,7 @@ describe("QuickBooks documents", () => {
 
   it("only keeps settings it knows, in the right shape", () => {
     const next = cleanSettings({ since: "nope", bills: false, channels: ["Shopify", "Hack"] as never, billAccount: "12; drop", incomeAccount: "79" }, settings);
-    expect(next).toEqual({ since: "2026-11-01", bills: false, channels: ["Shopify"], billAccount: undefined, incomeAccount: "79", salesTax: undefined, purchaseTax: undefined });
+    expect(next).toEqual({ since: "2026-11-01", bills: false, channels: ["Shopify"], billAccount: undefined, incomeAccount: "79", refundAccount: "35", salesTax: undefined, purchaseTax: undefined });
   });
 });
 
@@ -156,6 +162,32 @@ describe("sending to QuickBooks", () => {
       expect(await syncConnection(env, c, again.api)).toEqual({ sent: 1, failed: 0, waiting: 0 });
       expect(again.calls.filter((x) => x.method === "POST").map((x) => x.path)).toEqual(["salesreceipt"]);
       expect(saved.failed).toEqual({});
+    });
+
+      it("refunds items returned after the sale was sent, then nothing more", async () => {
+      const c = conn();
+      await syncConnection(env, c, fakeApi().api);
+      expect(c.sold).toEqual({ "sale:s1": { P1: 1 }, "sale:s2": { P2: 1 } });
+
+      const s1 = records.sales[0] as { data: { lines: { returned?: number }[] } };
+      s1.data.lines[0].returned = 1; // the mug came back
+      try {
+        const run = fakeApi();
+        expect(await syncConnection(env, c, run.api)).toEqual({ sent: 1, failed: 0, waiting: 0 });
+        const refund = run.calls.find((x) => x.path === "refundreceipt")!;
+        expect(refund.body).toMatchObject({ DocNumber: "R-1001", DepositToAccountRef: { value: "35" }, Line: [{ Amount: 12, SalesItemLineDetail: { Qty: 1, UnitPrice: 12 } }] });
+        expect(c.sold["sale:s1"]).toEqual({ P1: 0 });
+        expect(Object.keys(c.sent)).toContain("refund:s1@0");
+        expect(await syncConnection(env, c, fakeApi().api)).toEqual({ sent: 0, failed: 0, waiting: 0 });
+      } finally {
+        delete s1.data.lines[0].returned;
+      }
+    });
+
+    it("asks for a refund account before refunding", async () => {
+      const c = conn({ settings: { ...settings, refundAccount: undefined }, sent: { "sale:s1": "9", "sale:s2": "10", "bill:1046": "8" }, sold: { "sale:s1": { P1: 2 }, "sale:s2": { P2: 1 } } });
+      expect(await syncConnection(env, c, fakeApi().api)).toEqual({ sent: 0, failed: 1, waiting: 0 });
+      expect(Object.values(c.failed)).toEqual(["Refund on order #1001 for Ana: Choose the bank account refunds are paid from in Settings → QuickBooks."]);
     });
 
     it("stops at the first sign the connection is gone", async () => {

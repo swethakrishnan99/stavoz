@@ -28,8 +28,8 @@ const connected = {
   connectedAt: "2026-11-18T12:00:00Z",
   lastSyncAt: "2026-11-18T13:00:00Z",
   lastError: null,
-  settings: { since: "2026-11-18", bills: true, channels: ["Manual"], billAccount: "4", incomeAccount: "2" },
-  sent: { bills: 3, sales: 1 },
+  settings: { since: "2026-11-18", bills: true, channels: ["Manual"], billAccount: "4", incomeAccount: "2", refundAccount: "7" },
+  sent: { bills: 3, sales: 1, refunds: 1 },
   failed: ["Order #1002 for Bo: A tax code is required"],
   waiting: 2,
 };
@@ -65,7 +65,7 @@ describe("QuickBooks in Settings", () => {
       vi.fn(async (url: string, init: RequestInit) => {
         const body = JSON.parse(String(init.body));
         calls.push({ url, body });
-        if (url.endsWith("options")) return reply({ accounts: [{ id: "2", name: "Sales of Product Income", type: "Income" }, { id: "4", name: "Inventory Asset", type: "Other Current Asset" }, { id: "9", name: "Bank fees", type: "Expense" }], taxCodes: [{ id: "5", name: "HST ON" }] });
+        if (url.endsWith("options")) return reply({ accounts: [{ id: "2", name: "Sales of Product Income", type: "Income" }, { id: "4", name: "Inventory Asset", type: "Other Current Asset" }, { id: "9", name: "Bank fees", type: "Expense" }, { id: "7", name: "Chequing", type: "Bank" }, { id: "8", name: "Business Visa", type: "Credit Card" }], taxCodes: [{ id: "5", name: "HST ON" }] });
         if (url.endsWith("settings")) return reply({ settings: body.settings });
         return reply(connected);
       }),
@@ -77,7 +77,7 @@ describe("QuickBooks in Settings", () => {
     );
     const card = await screen.findByRole("region", { name: "QuickBooks" });
     expect(await within(card).findByText(/Maple Street Bakery Ltd/)).toBeInTheDocument();
-    expect(card).toHaveTextContent("Sent 3 bills and 1 sale");
+    expect(card).toHaveTextContent("Sent 3 bills, 1 sale and 1 refund");
     expect(card).toHaveTextContent("2 waiting");
     expect(card).toHaveTextContent("Sending received supplier deliveries and orders entered in Stavoz from Nov 18, 2026");
     expect(card).toHaveTextContent("Order #1002 for Bo: A tax code is required");
@@ -85,8 +85,10 @@ describe("QuickBooks in Settings", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Change settings" }));
     await userEvent.selectOptions(await within(card).findByLabelText("Tax code on sales"), "HST ON");
     await userEvent.click(within(card).getByLabelText("Shopify orders, as sales receipts"));
+    expect(within(within(card).getByLabelText("Refunds are paid from")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose an account", "Chequing", "Business Visa"]);
+    await userEvent.selectOptions(within(card).getByLabelText("Refunds are paid from"), "Business Visa");
     await userEvent.click(within(card).getByRole("button", { name: "Save settings" }));
-    expect(calls.find((c) => c.url.endsWith("settings"))!.body).toEqual({ businessId: "biz", settings: { ...connected.settings, channels: ["Manual", "Shopify"], salesTax: "5" } });
+    expect(calls.find((c) => c.url.endsWith("settings"))!.body).toEqual({ businessId: "biz", settings: { ...connected.settings, channels: ["Manual", "Shopify"], salesTax: "5", refundAccount: "8" } });
     expect(await within(card).findByText("Settings saved.")).toBeInTheDocument();
   });
 
