@@ -17,6 +17,10 @@ export function SiteFooter() {
       <div className="max-w-[1248px] mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-sm">
         <span>© {new Date().getFullYear()} Stavoz</span>
         <nav aria-label="Site" className="flex flex-wrap gap-x-6 gap-y-2">
+          {/* the blog is plain pages outside the app, so a normal link */}
+          <a className={link} href="/blog/">
+            Blog
+          </a>
           <button type="button" className={link} onClick={() => navigate("/pricing")}>
             Pricing
           </button>
