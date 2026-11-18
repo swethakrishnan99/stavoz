@@ -1,5 +1,5 @@
 // What Stavoz sends to accounting software (QuickBooks now, Xero next): received supplier deliveries
-// become bills, and finished customer orders become sales. Pure functions, so they're easy to test;
+// become bills, finished customer orders become sales, and items returned after a sale was sent become refunds. Pure functions, so they're easy to test;
 // each accounting app turns these into its own format.
 
 export type Channel = "Manual" | "Shopify" | "Square" | "WooCommerce" | "Etsy";
@@ -36,6 +36,7 @@ export interface AccountingSettings {
   channels: Channel[]; // send finished orders from these as sales
   billAccount?: string; // the accounting app's account bills go to (inventory or cost of goods)
   incomeAccount?: string; // the account sales go to
+  refundAccount?: string; // the bank account refunds are paid from
   salesTax?: string; // tax code on sales lines (needed outside the US when sales tax is on)
   purchaseTax?: string; // tax code on bill lines
 }
@@ -53,13 +54,22 @@ export interface DocLine {
 }
 
 export interface AccountingDoc {
-  key: string; // "bill:1046" or "sale:<id>": sent once, remembered by this key
-  kind: "bill" | "sale";
+  key: string; // "bill:1046", "sale:<id>" or "refund:<id>@<qty left>": sent once, remembered by this key
+  kind: "bill" | "sale" | "refund";
   number: string; // shown in the accounting app, short
   date: string; // YYYY-MM-DD
   contact: string; // supplier or customer
   lines: DocLine[];
   note: string;
+  sale?: string; // for a sale or refund: the sale's key ("sale:<id>")
+  after?: Record<string, number>; // for a sale or refund: what each product's quantity stands at once it's sent
+}
+
+/** What a sale stands at now, by product: what was sold, less returns (nothing, if it was cancelled) */
+export function netQty(s: Pick<SaleRecord, "status" | "lines">): Record<string, number> {
+  const net: Record<string, number> = {};
+  for (const l of s.lines) net[l.productId] = (net[l.productId] ?? 0) + (s.status === "cancelled" ? 0 : l.qty - (l.returned ?? 0));
+  return net;
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -99,16 +109,51 @@ export function salesFrom(sales: SaleRecord[], channels: Channel[], since: strin
       .filter((l) => l.qty > 0);
     if (!lines.length) continue;
     const number = s.number.replace(/^#/, "");
-    docs.push({ key: `sale:${s.id}`, kind: "sale", number: `S-${number}`.slice(0, 21), date, contact: s.customer, lines, note: `Stavoz order ${s.number} (${s.channel}) for ${s.customer}` });
+    docs.push({ key: `sale:${s.id}`, kind: "sale", number: `S-${number}`.slice(0, 21), date, contact: s.customer, lines, note: `Stavoz order ${s.number} (${s.channel}) for ${s.customer}`, sale: `sale:${s.id}`, after: netQty(s) });
   }
   return docs.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * Items returned since a sale went to the accounting app: one refund for what came back.
+ * sold: what each sent sale stands at there, by product (updated as sales and refunds are sent).
+ */
+export function refundsFrom(sales: SaleRecord[], sold: Record<string, Record<string, number>>, today: string): AccountingDoc[] {
+  const docs: AccountingDoc[] = [];
+  for (const s of sales) {
+    const there = sold[`sale:${s.id}`];
+    if (!there) continue;
+    const now = netQty(s);
+    const lines: DocLine[] = [];
+    for (const [productId, qty] of Object.entries(there)) {
+      const back = qty - (now[productId] ?? 0);
+      const line = s.lines.find((l) => l.productId === productId);
+      if (back > 0 && line) lines.push({ productId, name: line.name, qty: back, unit: "", unitPrice: line.price, amount: cents(back * line.price) });
+    }
+    if (!lines.length) continue;
+    const left = Object.values(now).reduce((a, b) => a + b, 0);
+    const number = s.number.replace(/^#/, "");
+    docs.push({
+      key: `refund:${s.id}@${left}`,
+      kind: "refund",
+      number: `R-${number}`.slice(0, 21),
+      date: today,
+      contact: s.customer,
+      lines,
+      note: `Stavoz order ${s.number}: ${s.status === "cancelled" ? "cancelled" : "items returned"}`,
+      sale: `sale:${s.id}`,
+      after: Object.fromEntries(Object.keys(there).map((id) => [id, Math.min(there[id], now[id] ?? 0)])),
+    });
+  }
+  return docs;
+}
+
 /** Everything still to send: new ones first, then ones that failed before (so one stuck document can't hold up the rest) */
-export function toSend(orders: DoneOrder[], sales: SaleRecord[], settings: AccountingSettings, sent: Record<string, string>, failed: Record<string, string>): AccountingDoc[] {
-  const docs = [...(settings.bills ? billsFrom(orders, settings.since) : []), ...salesFrom(sales, settings.channels, settings.since)].filter((d) => !sent[d.key]);
+export function toSend(orders: DoneOrder[], sales: SaleRecord[], settings: AccountingSettings, sent: Record<string, string>, failed: Record<string, string>, sold: Record<string, Record<string, number>> = {}, today = new Date().toISOString().slice(0, 10)): AccountingDoc[] {
+  const docs = [...(settings.bills ? billsFrom(orders, settings.since) : []), ...salesFrom(sales, settings.channels, settings.since), ...refundsFrom(sales, sold, today)].filter((d) => !sent[d.key]);
   return [...docs.filter((d) => !failed[d.key]), ...docs.filter((d) => failed[d.key])];
 }
 
-/** "PO #1046 from Prairie Mills" or "Order #1042 for Ana" */
-export const docLabel = (d: Pick<AccountingDoc, "kind" | "number" | "contact">) => (d.kind === "bill" ? `PO #${d.number.slice(3)} from ${d.contact}` : `Order #${d.number.slice(2)} for ${d.contact}`);
+/** "PO #1046 from Prairie Mills", "Order #1042 for Ana" or "Refund on order #1042 for Ana" */
+export const docLabel = (d: Pick<AccountingDoc, "kind" | "number" | "contact">) =>
+  d.kind === "bill" ? `PO #${d.number.slice(3)} from ${d.contact}` : d.kind === "refund" ? `Refund on order #${d.number.slice(2)} for ${d.contact}` : `Order #${d.number.slice(2)} for ${d.contact}`;

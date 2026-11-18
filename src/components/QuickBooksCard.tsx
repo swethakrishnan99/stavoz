@@ -31,7 +31,7 @@ const CHANNELS: { id: Channel; label: string }[] = [
 
 const select = "h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink outline-none focus:border-ink";
 
-/** Settings → Business: received deliveries go to QuickBooks as bills, finished orders as sales receipts */
+/** Settings → Business: received deliveries go to QuickBooks as bills, finished orders as sales receipts, returns as refunds */
 export default function QuickBooksCard() {
   const { cloud, can } = useInventory();
   const auth = useAuth();
@@ -109,8 +109,9 @@ export default function QuickBooksCard() {
     });
 
   const s = state?.settings;
-  const missingAccount = s && ((s.bills && !s.billAccount) || (s.channels.length > 0 && !s.incomeAccount));
+  const missingAccount = s && ((s.bills && !s.billAccount) || (s.channels.length > 0 && (!s.incomeAccount || !s.refundAccount)));
   const income = options?.accounts.filter((a) => a.type === "Income" || a.type === "Other Income") ?? [];
+  const banks = options?.accounts.filter((a) => ["Bank", "Credit Card"].includes(a.type)) ?? [];
   const costs = options?.accounts.filter((a) => ["Other Current Asset", "Cost of Goods Sold", "Expense", "Other Expense"].includes(a.type)) ?? [];
 
   return (
@@ -143,7 +144,7 @@ export default function QuickBooksCard() {
               {state.sandbox && " (test company)"}
               {state.connectedAt && <span className="text-muted"> · since {when(state.connectedAt)}</span>}
               <span className="block text-sm text-muted">
-                Sent {plural(state.sent?.bills ?? 0, "bill")} and {plural(state.sent?.sales ?? 0, "sale")}
+                Sent {plural(state.sent?.bills ?? 0, "bill")}, {plural(state.sent?.sales ?? 0, "sale")} and {plural(state.sent?.refunds ?? 0, "refund")}
                 {state.lastSyncAt && ` · last checked ${when(state.lastSyncAt)}`}
                 {!!state.waiting && ` · ${state.waiting} waiting`}
               </span>
@@ -208,6 +209,17 @@ export default function QuickBooksCard() {
                   <select value={editing.incomeAccount ?? ""} onChange={(e) => setEditing({ ...editing, incomeAccount: e.target.value || undefined })} className={select}>
                     <option value="">Choose an account</option>
                     {income.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-semibold">
+                  Refunds are paid from
+                  <select value={editing.refundAccount ?? ""} onChange={(e) => setEditing({ ...editing, refundAccount: e.target.value || undefined })} className={select}>
+                    <option value="">Choose an account</option>
+                    {banks.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name}
                       </option>
@@ -294,6 +306,7 @@ export default function QuickBooksCard() {
           <ul className="list-disc pl-5 text-sm text-muted flex flex-col gap-1">
             <li>When a supplier delivery is received, it goes to QuickBooks as a bill for what arrived.</li>
             <li>When a customer order ships, it goes as a sales receipt. You choose which channels.</li>
+            <li>If items come back after that, a refund receipt goes in for them.</li>
             <li>Only what happens after you connect is sent, unless you choose an earlier start date. Nothing is sent twice.</li>
           </ul>
           {manage ? (

@@ -320,10 +320,12 @@ create table if not exists public.quickbooks_connections (
   settings jsonb not null default '{}'::jsonb,   -- what to send, from when, and to which accounts
   ids jsonb not null default '{}'::jsonb,        -- Stavoz products → QuickBooks items, suppliers → vendors
   sent jsonb not null default '{}'::jsonb,       -- "bill:1046" / "sale:<id>" → QuickBooks id, so nothing goes twice
+  sold jsonb not null default '{}'::jsonb,       -- sale → product → quantity QuickBooks has, so returns get refunded
   failed jsonb not null default '{}'::jsonb,     -- what QuickBooks turned down, and why
   last_sync_at timestamptz,
   last_error text,
   connected_at timestamptz not null default now()
 );
+alter table public.quickbooks_connections add column if not exists sold jsonb not null default '{}'::jsonb;  -- added after the first version
 alter table public.quickbooks_connections enable row level security;
 revoke all on public.quickbooks_connections from anon, authenticated, public;

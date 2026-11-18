@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { billsFrom, docLabel, salesFrom, toSend, type DoneOrder, type SaleRecord } from "./accounting";
+import { billsFrom, docLabel, netQty, refundsFrom, salesFrom, toSend, type DoneOrder, type SaleRecord } from "./accounting";
 
 const done = (o: Partial<DoneOrder> & Pick<DoneOrder, "po" | "productId">): DoneOrder => ({ item: o.productId, supplier: "Prairie Mills", qty: 10, unit: "bags", total: 35, received: 10, closedAt: "2026-11-18T09:00", outcome: "received", ...o });
 const sale = (s: Partial<SaleRecord> & Pick<SaleRecord, "id">): SaleRecord => ({ number: "1001", channel: "Manual", customer: "Ana Lima", at: "2026-11-17T10:00", status: "shipped", shippedAt: "2026-11-18T11:00", lines: [{ productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75 }], ...s });
@@ -43,7 +43,7 @@ describe("what goes to accounting", () => {
       "2026-11-01",
     );
     expect(sales).toEqual([
-      { key: "sale:a", kind: "sale", number: "S-1001", date: "2026-11-18", contact: "Ana Lima", note: "Stavoz order 1001 (Manual) for Ana Lima", lines: [{ productId: "P1", name: "Mug", qty: 2, unit: "", unitPrice: 12, amount: 24 }] },
+      { key: "sale:a", kind: "sale", number: "S-1001", date: "2026-11-18", contact: "Ana Lima", note: "Stavoz order 1001 (Manual) for Ana Lima", lines: [{ productId: "P1", name: "Mug", qty: 2, unit: "", unitPrice: 12, amount: 24 }], sale: "sale:a", after: { P1: 2, P2: 0 } },
     ]);
     expect(salesFrom([sale({ id: "c", channel: "Shopify", number: "#1042" })], ["Shopify"], "2026-11-01")[0]).toMatchObject({ number: "S-1042" });
   });
@@ -56,5 +56,30 @@ describe("what goes to accounting", () => {
     expect(toSend(orders, [], { ...settings, bills: false }, {}, {})).toEqual([]);
     expect(docLabel({ kind: "bill", number: "PO-1046", contact: "Prairie Mills" })).toBe("PO #1046 from Prairie Mills");
     expect(docLabel({ kind: "sale", number: "S-1001", contact: "Ana" })).toBe("Order #1001 for Ana");
+  });
+
+  it("refunds what came back after a sale was sent, once", () => {
+    const s = sale({ id: "a", number: "#1042", lines: [{ productId: "P1", name: "Mug", qty: 3, price: 12, returned: 2 }, { productId: "P2", name: "Card", qty: 1, price: 4 }] });
+    expect(netQty(s)).toEqual({ P1: 1, P2: 1 });
+    expect(netQty({ ...s, status: "cancelled" })).toEqual({ P1: 0, P2: 0 });
+
+    // QuickBooks has 3 mugs and a card; 2 mugs came back since
+    const [refund] = refundsFrom([s], { "sale:a": { P1: 3, P2: 1 } }, "2026-11-20");
+    expect(refund).toEqual({
+      key: "refund:a@2",
+      kind: "refund",
+      number: "R-1042",
+      date: "2026-11-20",
+      contact: "Ana Lima",
+      note: "Stavoz order #1042: items returned",
+      lines: [{ productId: "P1", name: "Mug", qty: 2, unit: "", unitPrice: 12, amount: 24 }],
+      sale: "sale:a",
+      after: { P1: 1, P2: 1 },
+    });
+    expect(docLabel(refund)).toBe("Refund on order #1042 for Ana Lima");
+    // Once sent, QuickBooks has what Stavoz has: nothing more to refund
+    expect(refundsFrom([s], { "sale:a": refund.after! }, "2026-11-20")).toEqual([]);
+    // Sales never sent are never refunded
+    expect(refundsFrom([s], {}, "2026-11-20")).toEqual([]);
   });
 });
