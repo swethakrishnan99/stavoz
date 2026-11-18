@@ -82,7 +82,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
     );
   }
 
-  const preview = newOnHand(p.qty, mode, qty);
+  const preview = newOnHand(p.qty, mode, Number.isFinite(qty) ? qty : 0);
   const order = orders[p.id];
   const batches = allBatches
     .filter((b) => b.productId === p.id)
@@ -98,7 +98,9 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
     );
   };
 
+  const canSave = Number.isFinite(qty) && (mode === "count" || qty > 0);
   const save = () => {
+    if (!canSave) return;
     recordMovement(p.id, { mode, qty, reason, note: note.trim() });
     setNotice(`Saved. ${p.name} is now ${preview} ${p.unit}.`);
     setCanUndo(true);
@@ -221,11 +223,19 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           <div>
             <div className="text-sm font-semibold mb-2">Quantity</div>
             <div className="flex items-center gap-3">
-              <StepButton dir="down" onClick={() => setQty((n) => Math.max(0, n - 1))} />
-              <div className="min-w-16 text-center font-display text-[28px] font-bold" aria-live="polite">
-                {qty}
-              </div>
-              <StepButton dir="up" onClick={() => setQty((n) => n + 1)} />
+              <StepButton dir="down" onClick={() => setQty((n) => Math.max(0, (Number.isFinite(n) ? n : 0) - 1))} />
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={Number.isFinite(qty) ? qty : ""}
+                onChange={(e) => setQty(e.target.value === "" ? NaN : Math.max(0, Number(e.target.value)))}
+                onFocus={(e) => e.target.select()}
+                aria-label={`Quantity, ${p.unit}`}
+                className="w-24 h-12 px-2 rounded-[10px] border border-input bg-white text-center font-display text-[28px] font-bold text-ink outline-none focus:border-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <StepButton dir="up" onClick={() => setQty((n) => (Number.isFinite(n) ? n : 0) + 1)} />
               <span className="text-sm text-muted">{p.unit}</span>
             </div>
           </div>
@@ -260,7 +270,8 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           <button
             type="button"
             onClick={save}
-            className="h-12 rounded-[10px] bg-accent hover:bg-accent-800 text-white text-base font-semibold cursor-pointer"
+            disabled={!canSave}
+            className="h-12 rounded-[10px] bg-accent hover:bg-accent-800 text-white text-base font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Save movement
           </button>
