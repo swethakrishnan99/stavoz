@@ -15,6 +15,8 @@ export interface RoundResult {
   state: SyncedState | null;
   pushed: number;
   pulled: number;
+  /** which kinds of record this device sent (or came back changed) this round */
+  touched: string[];
 }
 
 /**
@@ -24,12 +26,14 @@ export interface RoundResult {
 export async function syncRound(backend: CloudBackend, link: LinkState, current: () => SyncedState, empty: SyncedState): Promise<RoundResult> {
   let synced = link.synced;
   let pushed = 0;
+  const touched = new Set<string>();
   if (!link.replaceLocal) {
     const state = current();
     const changes = changesToPush(state, synced);
     if (changes.length) {
       await backend.push(link.businessId, changes);
       pushed = changes.length;
+      for (const r of changes) touched.add(r.collection);
       // remember what this device had (not the adjusted copy that was sent)
       const items = itemsOf(state);
       synced = markSynced(synced, changes.map((r): CloudRecord => (r.deleted ? r : { ...r, data: items[r.collection].get(r.id) })));
@@ -42,5 +46,6 @@ export async function syncRound(backend: CloudBackend, link: LinkState, current:
     synced = result.synced;
     state = result.state;
   }
-  return { link: { ...link, synced, lastPull: latest, replaceLocal: false }, state, pushed, pulled: records.length };
+  for (const r of records) touched.add(r.collection);
+  return { link: { ...link, synced, lastPull: latest, replaceLocal: false }, state, pushed, pulled: records.length, touched: [...touched] };
 }

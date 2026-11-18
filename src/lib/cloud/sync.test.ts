@@ -1,4 +1,4 @@
-import { applyRemote, changesToPush, fingerprint, markSynced, printsOf, type SyncedState } from "./records";
+import { applyRemote, changesToPush, fingerprint, markSynced, printsOf, sameAsSynced, type SyncedState } from "./records";
 import { syncRound, type LinkState } from "./syncRound";
 import { memoryBackend } from "./memoryBackend";
 import { newOnHand, DEFAULT_ALERTS, DEFAULT_BUSINESS } from "../sampleData";
@@ -77,6 +77,25 @@ describe("cloud records", () => {
     const { state } = applyRemote(s, [{ collection: "products", id: "A", data: product("A", 1, { name: "Theirs" }) }], synced);
     expect(state.products[0].name).toBe("Mine");
     expect(fingerprint({ a: 1 })).not.toBe(fingerprint({ a: 2 }));
+    // the cloud hands fields back in its own order: that's not a change
+    expect(fingerprint({ name: "A", categories: ["x"], qty: 1 })).toBe(fingerprint({ qty: 1, categories: ["x"], name: "A" }));
+    expect(fingerprint({ a: 1, b: undefined })).toBe(fingerprint({ a: 1 }));
+  });
+
+  it("still recognises what devices synced before field order stopped counting", () => {
+    const item = { id: "m1", qty: 2 };
+    const old = (() => {
+      const text = JSON.stringify(item);
+      let h = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(36) + text.length.toString(36);
+    })();
+    expect(sameAsSynced(old, item)).toBe(true); // so nothing is sent again just because the app updated
+    expect(sameAsSynced(old, { ...item, qty: 3 })).toBe(false);
+    expect(sameAsSynced(fingerprint(item), { qty: 2, id: "m1" })).toBe(true);
   });
 });
 

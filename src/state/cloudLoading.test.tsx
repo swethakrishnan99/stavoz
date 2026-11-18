@@ -72,6 +72,19 @@ describe("opening a business from the cloud", () => {
     expect(members).not.toHaveBeenCalled();
   }, 15000);
 
+  it("doesn't keep sending a business with no categories or products (the cloud re-sorts every record's fields)", async () => {
+    const backend = memoryBackend({ id: "u1", name: "Swetha", email: "s@example.com" });
+    const id = await backend.createBusiness("Test store", "Swetha");
+    await backend.push(id, [{ collection: "settings", id: "business", data: { name: "Test store", currency: "CAD · Canadian dollar", timeZone: "", defaultReorder: "5", type: "retail", categories: [], customFields: [] } }]);
+    const { auth } = await signedInWithBusiness();
+    renderApp({ ...auth, backend } as Auth);
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    await act(async () => new Promise((r) => setTimeout(r, 5000))); // the first rounds, and the one-time tidy-up
+    const push = vi.spyOn(backend, "push");
+    await act(async () => new Promise((r) => setTimeout(r, 5000)));
+    expect(push).not.toHaveBeenCalled();
+  }, 20000);
+
   it("lets the owner choose how often to check for the team's changes, 5 minutes by default", async () => {
     const { backend, auth } = await signedInWithBusiness();
     render(

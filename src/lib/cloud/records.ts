@@ -48,9 +48,8 @@ export function itemsOf(s: SyncedState): Record<Collection, Items> {
   };
 }
 
-/** A short fingerprint of an item, to notice when it changes (FNV-1a) */
-export function fingerprint(value: unknown): string {
-  const text = JSON.stringify(value) ?? "";
+/** FNV-1a hash of some text, plus its length */
+function hash(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -58,6 +57,34 @@ export function fingerprint(value: unknown): string {
   }
   return (h >>> 0).toString(36) + text.length.toString(36);
 }
+
+/** JSON with every object's keys sorted, so the same item always reads the same */
+function sortedJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined ? "null" : sortedJson(v))).join(",")}]`;
+  if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    const keys = Object.keys(o)
+      .filter((k) => o[k] !== undefined && typeof o[k] !== "function")
+      .sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${sortedJson(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * A short fingerprint of an item, to notice when it changes. The order of its fields doesn't count:
+ * the cloud database hands records back with their fields re-sorted, and the app tidies some
+ * (like the business settings) back into its own order, which looked like a change after every sync.
+ */
+export function fingerprint(value: unknown): string {
+  return "#" + hash(sortedJson(value)); // "#" never starts an old fingerprint (letters and digits)
+}
+
+/** The fingerprint before field order stopped counting; prints saved on devices then still match */
+const oldFingerprint = (value: unknown) => hash(JSON.stringify(value) ?? "");
+
+/** Whether an item is the one a saved fingerprint was taken of */
+export const sameAsSynced = (known: string | undefined, value: unknown) => known !== undefined && (known === fingerprint(value) || (!known.startsWith("#") && known === oldFingerprint(value)));
 
 /** What the device last agreed with the cloud: collection → id → fingerprint */
 export type SyncedPrints = Partial<Record<Collection, Record<string, string>>>;
@@ -77,7 +104,7 @@ export function changesToPush(s: SyncedState, synced: SyncedPrints): CloudRecord
   for (const collection of COLLECTIONS) {
     const known = synced[collection] ?? {};
     for (const [id, data] of items[collection]) {
-      if (known[id] === fingerprint(data)) continue;
+      if (sameAsSynced(known[id], data)) continue;
       if (collection === "products" && known[id] === undefined) {
         const p = data as Product;
         // the oldest unsent movement for it knows what it had before (movements are newest first)
@@ -133,7 +160,7 @@ export function applyRemote(s: SyncedState, remote: CloudRecord[], synced: Synce
   for (const r of remote) {
     const local = items[r.collection].get(r.id);
     const known = synced[r.collection]?.[r.id];
-    const changedHere = local !== undefined && known !== fingerprint(local);
+    const changedHere = local !== undefined && !sameAsSynced(known, local);
     const newHere = local !== undefined && known === undefined;
     if (!takeAll && (changedHere || newHere)) continue;
     const data = r.collection === "movements" && r.data ? cleanMovement(r.data) : r.data;

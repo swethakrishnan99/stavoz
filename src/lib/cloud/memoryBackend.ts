@@ -8,6 +8,17 @@ interface Row extends CloudRecord {
   updated_at: string;
 }
 
+/** Postgres jsonb keeps object keys sorted (shorter keys first, then by bytes), not in the order they were sent */
+function likeJsonb(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(likeJsonb);
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).filter((k) => (value as Record<string, unknown>)[k] !== undefined);
+    keys.sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+    return Object.fromEntries(keys.map((k) => [k, likeJsonb((value as Record<string, unknown>)[k])]));
+  }
+  return value;
+}
+
 export function memoryBackend(user: { id: string; email: string; name: string }) {
   const businesses = new Map<string, { name: string; members: CloudMember[]; invites: CloudInvite[]; rows: Map<string, Row> }>();
   let clock = 0;
@@ -60,7 +71,7 @@ export function memoryBackend(user: { id: string; email: string; name: string })
     async pull(businessId, since) {
       if (backend.offline) throw new Error("offline");
       const records = [...businesses.get(businessId)!.rows.values()].filter((r) => !since || r.updated_at > since).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1));
-      return { records: records.map((r) => ({ ...r })), latest: records.length ? records[records.length - 1].updated_at : since };
+      return { records: records.map((r) => ({ ...r, data: likeJsonb(r.data) })), latest: records.length ? records[records.length - 1].updated_at : since };
     },
     async members(businessId) {
       return businesses.get(businessId)!.members;

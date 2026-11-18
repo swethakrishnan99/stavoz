@@ -59,10 +59,12 @@ interface Options {
   fresh: boolean; // nothing on this device yet (just signed in): wait for the business list on a loading screen
   pollSeconds: number; // how often to check for the team's changes (the business's setting); 0: only on request
   onLinked: () => void;
+  /** after a round that sent or received records: which kinds */
+  onSynced?: (businessId: string, touched: string[]) => void;
 }
 
 /** Keeps this device's data and the cloud in step while someone is signed in. */
-export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, fresh, pollSeconds, onLinked }: Options): CloudSync {
+export default function useCloudSync({ auth, snapshot, empty, apply, businessName, canUpload, autoOpen, fresh, pollSeconds, onLinked, onSynced }: Options): CloudSync {
   const { backend, user, status: authStatus } = auth;
   const [link, setLink] = usePersistentState<CloudLink | null>("cloud", null);
   const [status, setStatus] = useState<SyncStatus>("off");
@@ -81,6 +83,10 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
   useEffect(() => {
     snap.current = snapshot;
     linkRef.current = link;
+  });
+  const onSyncedRef = useRef(onSynced);
+  useEffect(() => {
+    onSyncedRef.current = onSynced;
   });
   const running = useRef(false);
   const again = useRef(false);
@@ -115,6 +121,7 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       setLastSyncedAt(new Date());
       setError("");
       setStatus("synced");
+      if (round.touched.length) onSyncedRef.current?.(l.businessId, round.touched);
     } catch (err) {
       const offline = typeof navigator !== "undefined" && navigator.onLine === false;
       setStatus(offline ? "offline" : "error");
