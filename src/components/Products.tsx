@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Plus, Check, Upload, Download, Pencil, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import AddProduct from "./AddProduct";
 import Button from "./Button";
 import TablePager from "./TablePager";
@@ -272,16 +272,23 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
             </thead>
             <tbody>
               {pageRows.map((r) => (
-                <tr key={r.id} className={`border-t border-line-soft hover:bg-cream/60 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}>
+                <tr
+                  key={r.id}
+                  // the whole row opens the product (the buttons in it do their own thing)
+                  onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, select") && onNavigate("product", { id: r.id })}
+                  className={`group border-t border-line-soft hover:bg-cream/60 cursor-pointer ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}
+                >
                   <td className="py-3 px-5">
                     <div className="flex items-center gap-3">
                       <ProductTile initial={r.initial} tint={r.tint} photo={r.photo} />
                       <button
                         type="button"
                         onClick={() => onNavigate("product", { id: r.id })}
-                        className="font-semibold text-left text-ink hover:text-accent cursor-pointer"
+                        title={`Open ${r.name}: stock, history and Update stock`}
+                        className="inline-flex items-center gap-1 font-semibold text-left text-accent underline decoration-accent/30 decoration-2 underline-offset-4 group-hover:decoration-accent hover:text-accent-800 cursor-pointer rounded-sm"
                       >
                         {r.name}
+                        <ChevronRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                       </button>
                     </div>
                   </td>
