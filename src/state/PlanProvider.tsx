@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { PlanContext, FREE_LIMITS, type Plan } from "./planContext";
 import { planStatus, type PlanStatus } from "../lib/billingApi";
 import { useAuth } from "./authContext";
+import { savingAllowed } from "../lib/browserData";
 
 const KEY = "stavoz.plan";
 
@@ -36,7 +37,7 @@ export default function PlanProvider({ children, businessId, demo }: { children:
       const s = await planStatus(businessId, token);
       setStatus({ businessId, status: s });
       try {
-        localStorage.setItem(KEY, JSON.stringify({ businessId, status: s }));
+        if (savingAllowed()) localStorage.setItem(KEY, JSON.stringify({ businessId, status: s }));
       } catch {
         // no storage: asked again next time
       }

@@ -1,6 +1,7 @@
-// Everything Stavoz keeps in this browser: its own saved data (stocknest:…, any version) and the
-// Supabase sign-in session (sb-…). The offline app files in the service worker cache aren't anyone's data.
-const OURS = ["stocknest:", "sb-"];
+// Everything Stavoz keeps in this browser: its own saved data (stocknest:…, any version), its small
+// notes (stavoz.…: the plan, a pending Shopify connection) and the Supabase sign-in session (sb-…).
+// The offline app files in the service worker cache aren't anyone's data.
+const OURS = ["stocknest:", "stavoz.", "sb-"];
 
 let erased = false;
 

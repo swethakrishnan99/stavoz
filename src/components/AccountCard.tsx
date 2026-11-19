@@ -8,6 +8,7 @@ import { useAuth, type TotpEnrollment } from "../state/authContext";
 import type { SyncEvery } from "../types";
 import { useInventory } from "../state/inventoryContext";
 import { syncLabel } from "../lib/cloud/syncLabel";
+import DeleteAccount from "./DeleteAccount";
 
 function TwoStepSetup({ onClose }: { onClose: () => void }) {
   const auth = useAuth();
@@ -145,7 +146,7 @@ function SyncEveryChoice() {
 export default function AccountCard() {
   const auth = useAuth();
   const { cloud, mode, business, can } = useInventory();
-  const [dialog, setDialog] = useState<"twoStep" | null>(null);
+  const [dialog, setDialog] = useState<"twoStep" | "delete" | null>(null);
   const navigate = useNavigate();
   const { signOut, dialog: signOutDialog } = useSignOut();
   const [confirmJoin, setConfirmJoin] = useState<{ id: string; name: string } | null>(null);
@@ -288,6 +289,13 @@ export default function AccountCard() {
               {cloud.linked ? `${business.name} stays safe in the cloud; sign in again to open it.` : "Download a backup first if you need this data (Your data, below)."}
             </p>
           </div>
+
+          <div className="pt-3 border-t border-line-soft">
+            <button type="button" onClick={() => setDialog("delete")} className="text-sm font-semibold text-danger hover:underline cursor-pointer">
+              Delete my account…
+            </button>
+            <p className="mt-1 text-[13px] text-muted">Deletes your sign-in and the businesses you own, straight away.</p>
+          </div>
         </div>
       )}
 
@@ -313,6 +321,7 @@ export default function AccountCard() {
         </Modal>
       )}
       {dialog === "twoStep" && <TwoStepSetup onClose={() => setDialog(null)} />}
+      {dialog === "delete" && <DeleteAccount onClose={() => setDialog(null)} />}
       {signOutDialog}
     </section>
   );
