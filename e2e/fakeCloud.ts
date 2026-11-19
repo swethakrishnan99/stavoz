@@ -92,6 +92,14 @@ export async function fakeCloud(context: BrowserContext, over: Partial<FakeCloud
     return reply(route, []);
   });
 
+  // The business's plan: Pro unless a test says otherwise
+  await context.route("**/api/billing/status", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    c.api.push({ path: "/api/billing/status", body });
+    const answer = c.answers["/api/billing/status"];
+    return reply(route, answer ? answer(body) : { pro: true, source: "manual", status: "active", canTrial: false, payWith: "stripe", owner: true, prices: { currency: "CAD", month: 19, year: 190 }, limits: { products: 500, team: 3 } });
+  });
+
   // Stavoz's own server
   await context.route(/\/api\/(shopify|square|quickbooks)\/(status|connect|disconnect|push|installed|products|options|settings|sync)$/, async (route) => {
     const path = new URL(route.request().url()).pathname;

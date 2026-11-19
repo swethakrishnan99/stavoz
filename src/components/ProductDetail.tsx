@@ -25,6 +25,7 @@ import { historyFor, KIND_TONE, signedMovement, undoableMovements } from "../lib
 import { displayValue, fieldValue } from "../lib/customFields";
 import { useInventory } from "../state/inventoryContext";
 import type { MovementKind, Navigate } from "../types";
+import { usePlan } from "../state/planContext";
 
 const MODES: [MovementKind, string][] = [
   ["in", "Stock in"],
@@ -60,6 +61,7 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ productId, onNavigate, onReorder, onReceive, onDelete }: ProductDetailProps) {
+  const { pro } = usePlan();
   const { forecasts, products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business, reserved } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
@@ -204,6 +206,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         />
         {!p.bundle && <KeyNumber label="Reorder at" value={`${p.reorder} ${p.unit}`} />}
         {!p.bundle &&
+          pro &&
           (forecasts[p.id] ? (
             <KeyNumber label="Lasts about" value={lasts(forecasts[p.id].daysLeft)} note={lastsNote(forecasts[p.id], p.unit, !!orders[p.id], todayISO())} />
           ) : (

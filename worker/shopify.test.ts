@@ -160,11 +160,12 @@ describe("Shopify webhooks and connecting", () => {
   const conn = { business_id: "biz-1", shop: "maple-bakery.myshopify.com", shop_name: "Maple", time_zone: "America/Toronto", access_token: "tok", refresh_token: "r", expires_at: later, location_id: "gid://shopify/Location/1", unmatched: [], pushed: {}, matched: 0, last_order_at: null, last_push_at: null, connected_at: later };
   afterEach(() => vi.unstubAllGlobals());
 
-  function fakeServers(calls: { url: string; method: string; body?: unknown }[], sale: unknown = null, insertStatus = 201) {
+  function fakeServers(calls: { url: string; method: string; body?: unknown }[], sale: unknown = null, insertStatus = 201, plan = "active") {
     return vi.fn(async (input: string, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
       calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.startsWith("https://db.test/rest/v1/subscriptions")) return new Response(JSON.stringify(plan ? [{ business_id: "biz-1", source: "stripe", status: plan }] : []));
       if (url.startsWith("https://db.test/rest/v1/shopify_connections")) return new Response(method === "GET" ? JSON.stringify([conn]) : null, { status: 200 });
       if (url.includes("collection=eq.products")) return new Response(JSON.stringify(products.map(({ id, ...data }) => ({ id, data }))));
       if (url.includes("collection=eq.sales") && method === "GET") return new Response(JSON.stringify(sale ? [{ data: sale }] : []));
@@ -194,6 +195,13 @@ describe("Shopify webhooks and connecting", () => {
     expect(insert.body).toEqual([expect.objectContaining({ business_id: "biz-1", collection: "sales", id: "shopify-5814793224359", data: expect.objectContaining({ status: "toPack", number: "#1042" }) })]);
     const patch = calls.find((c) => c.url.startsWith("https://db.test/rest/v1/shopify_connections") && c.method === "PATCH")!;
     expect(patch.body).toMatchObject({ unmatched: [{ name: "Tote bag, Blue", sku: "TOTE-1", at: "2026-11-16T09:14" }] });
+  });
+
+  it("on Free, leaves new orders alone: syncing with Shopify is Pro", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    vi.stubGlobal("fetch", fakeServers(calls, null, 201, ""));
+    expect(await (await hook("orders/create", order)).json()).toEqual({ ok: true, paused: true });
+    expect(calls.some((c) => c.url.includes("/records") && c.method === "POST")).toBe(false);
   });
 
   it("does nothing twice when Shopify repeats an order", async () => {

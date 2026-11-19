@@ -3,6 +3,7 @@
 // here, on the server; the app never sees either.
 
 import { logServerError } from "./errors";
+import { isPro, NEEDS_PRO } from "./plan";
 import { db, hmac, json, localStamp, makeState, matchProduct, MANAGE, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 // Older imports (and the tests) find these here
@@ -126,6 +127,7 @@ async function connect(env: Env, request: Request) {
   if (!configured(env)) return json({ error: "Square isn't set up on this server yet" }, 503);
   const { businessId } = (await request.json()) as { businessId: string };
   if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can connect Square" }, 403);
+  if (!(await isPro(env, businessId))) return json({ error: NEEDS_PRO }, 402);
   const url = new URL(`${squareBase(env)}/oauth2/authorize`);
   url.searchParams.set("client_id", env.SQUARE_APP_ID!);
   url.searchParams.set("scope", SCOPES.join(" "));
@@ -203,6 +205,8 @@ async function webhook(env: Env, request: Request) {
 
   const conn = await connectionWhere(env, `merchant_id=eq.${encodeURIComponent(event.merchant_id)}`);
   if (!conn) return json({ ok: true }); // not linked to a business (any more)
+  // Till sales taking stock out is Pro: paused on Free
+  if (!(await isPro(env, conn.business_id))) return json({ ok: true, paused: true });
   const token = await freshToken(env, conn);
 
   const { order } = await square<{ order: SquareOrder }>(env, token, `/v2/orders/${encodeURIComponent(payment.order_id)}`);

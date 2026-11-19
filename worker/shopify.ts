@@ -5,14 +5,16 @@
 //    so the store never sells what isn't there. Every 10 minutes, after each order, and on request.
 // Products are matched by SKU (the Shopify variant's SKU is the Stavoz SKU, like BKD-0009) or barcode.
 import { logServerError } from "./errors";
+import { isPro, NEEDS_PRO } from "./plan";
+import { syncShopifyPlan } from "./billing";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
 export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
-const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
-const WEBHOOKS_VERSION = 2;
+const WEBHOOKS_VERSION = 3;
 
 export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
 
@@ -244,7 +246,7 @@ export async function freshToken(env: Env, conn: Connection) {
   return t.access_token;
 }
 
-async function gql<T>(shop: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+export async function gql<T>(shop: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
   const res = await fetch(`https://${shop}/admin/api/${SHOPIFY_API}/graphql.json`, {
     method: "POST",
     headers: { "X-Shopify-Access-Token": token, "Content-Type": "application/json", Accept: "application/json" },
@@ -287,6 +289,8 @@ async function upgradeWebhooks(conn: Connection, token: string) {
 
 /** Sends what's available in Stavoz to the Shopify store's location. Returns how many levels were sent. */
 export async function pushStock(env: Env, conn: Connection) {
+  // Keeping the store's stock in line is Pro: paused on Free (nothing is sent until Pro starts)
+  if (!(await isPro(env, conn.business_id))) return { sent: 0, matched: conn.matched ?? 0, paused: true };
   const token = await freshToken(env, conn);
   const upgraded = await upgradeWebhooks(conn, token).catch((e) => (console.error("shopify webhooks", e), false));
   const [products, sales] = await Promise.all([
@@ -411,6 +415,7 @@ async function connect(env: Env, request: Request) {
   if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can connect Shopify" }, 403);
   const shop = shopDomain(typed ?? "");
   if (!shop) return json({ error: "That doesn't look like a Shopify store address. It ends in .myshopify.com." }, 400);
+  if (!(await isPro(env, businessId))) return json({ error: NEEDS_PRO }, 402);
   const url = new URL(`https://${shop}/admin/oauth/authorize`);
   url.searchParams.set("client_id", env.SHOPIFY_CLIENT_ID!);
   url.searchParams.set("scope", SCOPES.join(","));
@@ -680,6 +685,8 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
 
   if (topic === "app/uninstalled") {
     await db(env, `shopify_connections?business_id=eq.${conn.business_id}`, { method: "DELETE" });
+    // Shopify ends the store's charges when Stavoz is uninstalled; installing again asks again (rule 1.2.2)
+    await db(env, `subscriptions?business_id=eq.${conn.business_id}&source=eq.shopify`, { method: "PATCH", body: JSON.stringify({ status: "cancelled", external_id: null }) });
     return json({ ok: true });
   }
   if (topic === "customers/data_request") return json({ ok: true }); // Stavoz keeps only the name and address on each order
@@ -690,6 +697,13 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
     }
     return json({ ok: true });
   }
+
+  if (topic === "app_subscriptions/update") {
+    await syncShopifyPlan(env, conn);
+    return json({ ok: true });
+  }
+  // New orders and their shipping updates are part of syncing with Shopify: Pro
+  if (!(await isPro(env, conn.business_id))) return json({ ok: true, paused: true });
 
   const order = body as unknown as ShopifyOrder;
   const id = `shopify-${order.id}`;

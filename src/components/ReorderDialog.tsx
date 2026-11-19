@@ -9,6 +9,7 @@ import { useInventory } from "../state/inventoryContext";
 import { addDays, shortDate, todayISO } from "../lib/dates";
 import { leadDays } from "../lib/purchaseOrder";
 import type { PurchaseOrder, ReorderItem } from "../types";
+import { usePlan } from "../state/planContext";
 
 const inputClass =
   "h-11 w-full px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink";
@@ -22,7 +23,9 @@ interface ReorderDialogProps {
 }
 
 export default function ReorderDialog({ item, poNumber, onOrder, onClose }: ReorderDialogProps) {
-  const { suppliers, forecasts } = useInventory();
+  const { suppliers, forecasts: allForecasts } = useInventory();
+  const { pro } = usePlan();
+  const forecasts = pro ? allForecasts : {};
   const suggested = orderAmount(item, forecasts);
   const forecast = forecasts[item.id];
   // A product added without a supplier starts on the first one in the list

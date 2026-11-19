@@ -5,11 +5,14 @@ import Button from "./Button";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { SQUARE_RESULTS, squareConnectUrl, squareDisconnect, squareStatus, type SquareStatus } from "../lib/squareApi";
+import ProNotice from "./ProNotice";
+import { usePlan } from "../state/planContext";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** Settings → Business: connect the business's Square account so sales take stock out by themselves */
 export default function SquareCard() {
+  const { pro } = usePlan();
   const { cloud, can } = useInventory();
   const auth = useAuth();
   const [params, setParams] = useSearchParams();
@@ -69,6 +72,7 @@ export default function SquareCard() {
         </h2>
         <p className="text-[13px] text-muted mt-0.5">Sales on your Square till take stock out automatically.</p>
       </div>
+      <ProNotice className="mb-4" what="Square till sales take stock out by themselves." />
 
       {result && (
         <p role="status" className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${result.ok ? "bg-success-100 text-success" : "bg-danger-100 text-danger"}`}>
@@ -135,7 +139,7 @@ export default function SquareCard() {
           </ul>
           {manage ? (
             <div>
-              <Button variant="primary" className="px-[18px]" disabled={busy} onClick={connect}>
+              <Button variant="primary" className="px-[18px]" disabled={busy || !pro} onClick={connect}>
                 <Link2 className="w-[18px] h-[18px]" />
                 {busy ? "Opening Square…" : "Connect Square"}
               </Button>

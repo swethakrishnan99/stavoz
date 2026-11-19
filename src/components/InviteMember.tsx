@@ -5,6 +5,8 @@ import { useInventory } from "../state/inventoryContext";
 import type { ChangeEvent, FormEvent } from "react";
 import type { Role, TeamMember } from "../types";
 import { ROLE_HINTS } from "../lib/permissions";
+import { teamLimitMessage } from "../lib/plans";
+import { usePlan } from "../state/planContext";
 
 type FormErrors = Partial<Record<"name" | "email", string>>;
 
@@ -19,6 +21,7 @@ const ROLES: [Role, string][] = [
 /** Adds a person to the team. In this demo nothing is emailed; they show as "Invite pending". */
 export default function InviteMember({ onInvite, onClose }: { onInvite: (member: TeamMember) => void; onClose: () => void }) {
   const { team } = useInventory();
+  const plan = usePlan();
   const [form, setForm] = useState<{ name: string; email: string; role: Role }>({ name: "", email: "", role: "Staff" });
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -33,6 +36,8 @@ export default function InviteMember({ onInvite, onClose }: { onInvite: (member:
     const email = form.email.trim().toLowerCase();
     const er: FormErrors = {};
     if (!name) er.name = "Enter their name.";
+    const full = teamLimitMessage(plan.pro, plan.limits.team, team.length);
+    if (full) er.email = full;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) er.email = "Enter an email address like name@example.com.";
     else if (team.some((m) => m.email.toLowerCase() === email)) er.email = "This person is already on the team.";
     setErrors(er);

@@ -88,6 +88,7 @@ describe("the Square webhook", () => {
   function fakeServers(inserted: unknown[], insertStatus = 201) {
     return vi.fn(async (input: string, init?: RequestInit) => {
       const url = String(input);
+      if (url.startsWith("https://db.test/rest/v1/subscriptions")) return new Response(JSON.stringify([{ business_id: "biz-1", source: "manual", status: "active" }]));
       if (url.startsWith("https://db.test/rest/v1/square_connections")) return new Response(init?.method === "PATCH" ? null : JSON.stringify([conn]), { status: 200 });
       if (url.startsWith("https://db.test/rest/v1/records?")) return new Response(JSON.stringify(products.map(({ id, ...data }) => ({ id, data }))));
       if (url === "https://db.test/rest/v1/records") {

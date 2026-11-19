@@ -53,8 +53,10 @@ export default function Privacy() {
             address and tracking details. You decide what to enter; we keep it only to show it to your team.
           </p>
           <p>
-            <strong>On the pricing page</strong>, if you ask to hear about Pro, we keep that email address only to send you one message when
-            Pro launches.
+            <strong>Paying for Pro.</strong> Card payments are handled by <strong>Stripe</strong>, and payments inside the Shopify admin by{" "}
+            <strong>Shopify</strong>. We never see or keep your card number; we keep which plan you're on, when it renews, and Stripe's or
+            Shopify's reference for it. If you joined the Pro waiting list before Pro launched, we keep that email address only for that one
+            message.
           </p>
           <p>
             <strong>Problem reports.</strong> If the app or our server runs into an error, it sends us a short note: what went wrong, on which
@@ -97,7 +99,7 @@ export default function Privacy() {
         <Part title="Who helps us run Stavoz">
           <p>
             <strong>Supabase</strong> stores accounts and business data and sends account emails. <strong>Cloudflare</strong> delivers the
-            website and runs our server. They process data only to provide these services to us, and their servers may be outside Canada, so
+            website and runs our server. <strong>Stripe</strong> takes card payments for Pro. They process data only to provide these services to us, and their servers may be outside Canada, so
             your data may be stored or processed in other countries, such as the United States.
           </p>
           <p>Your business data is only visible to people you add to your team. Row-level security in our database enforces this.</p>

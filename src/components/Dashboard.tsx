@@ -13,6 +13,8 @@ import { forecastLine } from "../lib/forecast";
 import { currentAlerts, daySummary } from "../lib/alerts";
 import type { ReactNode } from "react";
 import type { Navigate, ReorderItem } from "../types";
+import ProNotice from "./ProNotice";
+import { usePlan } from "../state/planContext";
 
 interface PanelProps {
   id: string;
@@ -59,10 +61,13 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorder, onReceive, onOrderBySupplier }: DashboardProps) {
-  const { products, movements, batches, alerts, summary, reorderList, orderSoonList, forecasts, recent, orders, can, currentUser } = useInventory();
+  const { products, movements, batches, alerts, summary, reorderList, orderSoonList, forecasts: allForecasts, recent, orders, can, currentUser } = useInventory();
+  // When to order is Pro
+  const { pro } = usePlan();
+  const forecasts = pro ? allForecasts : {};
   const today = todayISO();
   // Low and out first, then products that will need ordering within a week at the speed they're going
-  const reorderRows = [...reorderList, ...orderSoonList];
+  const reorderRows = [...reorderList, ...(pro ? orderSoonList : [])];
   const [showAlerts, setShowAlerts] = useState(false);
   const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length;
   const yesterday = daySummary(movements, addDays(todayISO(), -1));
@@ -164,6 +169,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
               <TextLink onClick={() => onNavigate("products", { status: "reorder" })}>View all</TextLink>
             }
           >
+            {reorderRows.length > 0 && <ProNotice what="see when to order each item, from how fast it sells and how long the supplier takes." className="mb-3" />}
             {reorderRows.length === 0 && <p className="py-6 border-t border-line-soft text-sm text-muted">Everything is above its reorder point.</p>}
             {reorderRows.map((item, i) => {
               const order = orders[item.id];

@@ -8,6 +8,8 @@ import ShopifyImport from "./ShopifyImport";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { embeddedLinkCode, shopifyLink, SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
+import ProNotice from "./ProNotice";
+import { usePlan } from "../state/planContext";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -29,6 +31,7 @@ export default function ShopifyCard() {
   const result = launchResult ? SHOPIFY_RESULTS[launchResult] : fromAddress;
   const businessId = cloud.businessId;
   const manage = can("manageBusiness");
+  const { pro } = usePlan();
 
   // Coming back from Shopify's page: show the result once, and tidy the address
   useEffect(() => {
@@ -127,6 +130,12 @@ export default function ShopifyCard() {
         </h2>
         <p className="text-[13px] text-muted mt-0.5">Web orders come in to pack, and your store shows what you really have.</p>
       </div>
+      {businessId && state?.configured && (
+        <ProNotice
+          className="mb-4"
+          what={state.connected ? "new orders and stock are paused on Free. Importing products still works." : "new orders come in by themselves and your store's stock follows Stavoz. Importing products works on Free."}
+        />
+      )}
 
       {result && (
         <p role="status" className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${result.ok ? "bg-success-100 text-success" : "bg-danger-100 text-danger"}`}>
@@ -175,7 +184,7 @@ export default function ShopifyCard() {
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <Button className="px-4 text-sm" disabled={busy} onClick={push}>
+            <Button className="px-4 text-sm" disabled={busy || !pro} onClick={push}>
               <RefreshCw className="w-4 h-4" />
               {busy ? "Sending…" : "Send stock now"}
             </Button>
@@ -247,7 +256,7 @@ export default function ShopifyCard() {
                   className="h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink"
                 />
               </label>
-              <Button type="submit" variant="primary" className="px-[18px]" disabled={busy}>
+              <Button type="submit" variant="primary" className="px-[18px]" disabled={busy || !pro}>
                 <Link2 className="w-[18px] h-[18px]" />
                 {busy ? "Opening Shopify…" : "Connect Shopify"}
               </Button>

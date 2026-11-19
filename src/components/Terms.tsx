@@ -57,11 +57,32 @@ export default function Terms() {
         </Part>
 
         <Part title="Free and Pro plans">
-          <p>
-            The Free plan costs nothing and has the limits shown on the {link("/pricing", "pricing page")}. Pro isn't charged yet. Before we
-            start charging for it, we'll show the price and ask you to agree; nothing is charged without that. Prices may change, with at least
-            30 days' notice for anyone already paying.
-          </p>
+          <p>The Free plan costs nothing and has the limits shown on the {link("/pricing", "pricing page")}.</p>
+          <ul className="list-disc pl-5 flex flex-col gap-1.5">
+            <li>
+              <strong>Price.</strong> Pro is CA$19 a month or CA$190 a year by card. If we have to charge sales tax, it's added and shown before you pay. Inside the Shopify admin, it's
+              US$19 a month or US$190 a year, billed by Shopify on your Shopify bill.
+            </li>
+            <li>
+              <strong>Free trial.</strong> Each business gets one 14-day free trial. Nothing is charged until it ends, and if you cancel before then,
+              you pay nothing.
+            </li>
+            <li>
+              <strong>Renewing.</strong> Pro renews by itself each month or year until you cancel. You can cancel or switch between monthly and yearly
+              at any time in Settings → Account → Plan (or in Shopify, if Shopify bills you).
+            </li>
+            <li>
+              <strong>Cancelling.</strong> You keep Pro until the end of the time you've paid for, then go back to Free. Nothing is deleted; Pro
+              features just stop. We don't refund part of a month or year, except where the law requires.
+            </li>
+            <li>
+              <strong>Payments that don't go through.</strong> We'll try again for a while and tell you; if the payment still fails, the business
+              goes back to Free.
+            </li>
+            <li>
+              <strong>Price changes.</strong> We'll tell you at least 30 days ahead, and the new price starts at your next renewal after that.
+            </li>
+          </ul>
         </Part>
 
         <Part title="Connected services">
