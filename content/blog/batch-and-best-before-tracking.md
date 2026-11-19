@@ -1,6 +1,6 @@
 ---
 title: Batch numbers and best-before dates for small food and cosmetics makers
-description: How to track batches and best-before dates without a big system: what to write down, how to use the oldest stock first, and how to find a batch fast if something goes wrong.
+description: Track batches and best-before dates without a big system: what to write down, how to use the oldest stock first, and how to find a batch fast.
 date: 2026-11-18
 tags: Bakeries, Makers, Stock counts
 ---
