@@ -3,6 +3,7 @@ import type { ShopifyItem } from "./shopifyImport";
 
 export interface ShopifyStatus {
   configured: boolean;
+  installUrl?: string; // Stavoz on the Shopify App Store, once listed: install from there
   connected?: boolean;
   shop?: string;
   shopName?: string;
@@ -13,7 +14,7 @@ export interface ShopifyStatus {
   unmatched?: { name: string; sku?: string; at: string }[];
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link", body: Record<string, string>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -34,6 +35,16 @@ export const shopifyStatus = (businessId: string, token: string) => call<Shopify
 export const shopifyConnectUrl = (businessId: string, shop: string, token: string) => call<{ url: string }>("connect", { businessId, shop }, token).then((r) => r.url);
 export const shopifyDisconnect = (businessId: string, token: string) => call<{ ok: true }>("disconnect", { businessId }, token);
 export const shopifyProducts = (businessId: string, token: string) => call<{ items: ShopifyItem[] }>("products", { businessId }, token).then((r) => r.items);
+/** Moves a store installed from the App Store (with its own business) to this business, with the code shown in Shopify */
+export const shopifyLink = (businessId: string, code: string, token: string) => call<{ ok: true; shop: string }>("link", { businessId, code }, token);
+
+/** Inside the Shopify admin: a code to type at stavoz.app, to move this store to a business there */
+export async function embeddedLinkCode(idToken: string): Promise<string> {
+  const res = await fetch("/api/embedded/linkCode", { method: "POST", headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" }, body: "{}" });
+  const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+  if (!res.ok || !data.code) throw new Error(data.error ?? "Couldn't make a code. Try again.");
+  return data.code;
+}
 export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
 
 /** What came back from Shopify's permission page (?shopify=… on /settings) */

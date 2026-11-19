@@ -15,7 +15,7 @@
     "binding": "ASSETS",
     // Any address that isn't a file (/dashboard, /products/ING-0012) opens index.html, and the app shows the page
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/shopify", "/shopify/*"]
   },
   // Workers Logs: the server's own log lines (console.error) are kept and searchable in Cloudflare
   // (Workers → stavoz → Observability). The app's and server's problems also go to the app_errors table.

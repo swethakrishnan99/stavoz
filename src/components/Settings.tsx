@@ -15,6 +15,7 @@ import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useInventory } from "../state/inventoryContext";
 import SquareCard from "./SquareCard";
 import ShopifyCard from "./ShopifyCard";
+import { isEmbedded } from "../lib/embedded";
 import QuickBooksCard from "./QuickBooksCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
@@ -572,6 +573,7 @@ function DataCard() {
 const TABS = [
   { key: "business", label: "Business", path: "/settings", subtitle: "How your business runs: details, fields, alerts and suppliers" },
   { key: "account", label: "Account", path: "/settings/account", subtitle: "Sign-in, your team and your data" },
+  // (inside the Shopify admin the Account tab is "Team and data": there's no Stavoz sign-in there)
 ] as const;
 
 export default function Settings({ tab: asked = "business" }: { tab?: "business" | "account" }) {
@@ -602,7 +604,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
                 t.key === tab ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
             >
-              {t.label}
+              {isEmbedded() && t.key === "account" ? "Team and data" : t.label}
             </button>
           ))}
         </div>
@@ -627,8 +629,9 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
           </>
         ) : (
           <>
-            <AccountCard />
-            <YouCard />
+            {/* Inside the Shopify admin, signing in is Shopify's job */}
+            {!isEmbedded() && <AccountCard />}
+            {!isEmbedded() && <YouCard />}
             {can("manageTeam") && <TeamCard />}
             {can("manageData") && <DataCard />}
             {mode !== null && can("manageBusiness") && (

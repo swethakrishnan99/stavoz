@@ -159,4 +159,23 @@ do $$ begin
 end $$;
 reset role;
 
+-- Alex (with his two-step code) renames his business, but can't claim someone's Shopify store for it
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'alex@a.test', 'aal2');
+set role authenticated;
+do $$ begin
+  update public.businesses set name = 'Maple Street Bakery & Cafe' where id = (select id from ids where name = 'alex_biz');
+  assert (select name from public.businesses where id = (select id from ids where name = 'alex_biz')) = 'Maple Street Bakery & Cafe', 'owners rename their business';
+  begin
+    update public.businesses set shopify_shop = 'someone-else.myshopify.com' where id = (select id from ids where name = 'alex_biz');
+    raise exception 'FAIL: an owner can set which Shopify store their business belongs to';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform count(*) from public.app_errors;
+    raise exception 'FAIL: a signed-in person can read error reports';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 select 'ALL RLS CHECKS PASSED' as result;

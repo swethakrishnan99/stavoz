@@ -21,6 +21,9 @@ export interface Env {
   SHOPIFY_CLIENT_ID?: string;
   /** secret: … → Settings → Secret (also signs Shopify's webhooks) */
   SHOPIFY_CLIENT_SECRET?: string;
+  /** Stavoz's page on the Shopify App Store (e.g. https://apps.shopify.com/stavoz): once listed, stores install
+   * from there, and the app stops asking for a store address (Shopify's rule 2.3.1) */
+  SHOPIFY_INSTALL_URL?: string;
   /** secret: Intuit Developer → your app → Keys and credentials → Client ID */
   QUICKBOOKS_CLIENT_ID?: string;
   /** secret: … → Client Secret */
@@ -126,10 +129,52 @@ export function db(env: Env, path: string, init: RequestInit = {}) {
   });
 }
 
-/** The caller's role in the business, checked with their own sign-in (null if not a member) */
+/** A Shopify store owner or staff member using Stavoz inside the Shopify admin, from their ID token */
+export interface ShopifySession {
+  shop: string; // maple-bakery.myshopify.com
+  userId: string; // Shopify's number for the staff member
+}
+
+/**
+ * Checks an ID token the Shopify admin gave Stavoz's page (App Bridge: shopify.idToken()). It is signed
+ * with the app's secret, made for this app, for one store, and lasts a minute.
+ */
+export async function verifyShopifyIdToken(token: string, env: Pick<Env, "SHOPIFY_CLIENT_ID" | "SHOPIFY_CLIENT_SECRET">, now = Date.now()): Promise<ShopifySession | null> {
+  if (!env.SHOPIFY_CLIENT_ID || !env.SHOPIFY_CLIENT_SECRET) return null;
+  const [header, payload, signature] = token.split(".");
+  if (!header || !payload || !signature) return null;
+  const expected = (await hmac(env.SHOPIFY_CLIENT_SECRET, `${header}.${payload}`)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  if (!same(expected, signature)) return null;
+  try {
+    const head = JSON.parse(unb64url(header)) as { alg?: string };
+    const c = JSON.parse(unb64url(payload)) as { aud?: string; dest?: string; iss?: string; sub?: string; exp?: number; nbf?: number };
+    if (head.alg !== "HS256" || c.aud !== env.SHOPIFY_CLIENT_ID) return null;
+    const seconds = now / 1000;
+    if (typeof c.exp !== "number" || c.exp < seconds - 5 || (typeof c.nbf === "number" && c.nbf > seconds + 5)) return null;
+    const shop = /^https:\/\/([a-z0-9][a-z0-9-]*\.myshopify\.com)$/i.exec(c.dest ?? "")?.[1]?.toLowerCase();
+    if (!shop || (c.iss && c.iss !== `https://${shop}/admin`)) return null;
+    return { shop, userId: String(c.sub ?? "") };
+  } catch {
+    return null;
+  }
+}
+
+/** The business a Shopify store is connected to (null if none) */
+export async function businessOfShop(env: Env, shop: string): Promise<string | null> {
+  const res = await db(env, `shopify_connections?shop=eq.${encodeURIComponent(shop)}&select=business_id`);
+  if (!res.ok) return null;
+  return ((await res.json()) as { business_id: string }[])[0]?.business_id ?? null;
+}
+
+/**
+ * The caller's role in the business (null if not a member). Signed in to Stavoz: checked with their own
+ * sign-in. Inside the Shopify admin: anyone Shopify lets open the app in that store, as an owner.
+ */
 export async function roleOf(env: Env, request: Request, businessId: string): Promise<string | null> {
   const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
   if (!token || !/^[0-9a-f-]{36}$/.test(businessId)) return null;
+  const shopify = await verifyShopifyIdToken(token, env);
+  if (shopify) return (await businessOfShop(env, shopify.shop)) === businessId ? "Owner" : null;
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/my_role`, {
     method: "POST",
     headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

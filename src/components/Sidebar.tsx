@@ -1,3 +1,4 @@
+import { isEmbedded } from "../lib/embedded";
 import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Truck } from "lucide-react";
 import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
@@ -68,7 +69,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
             {cloud.status === "synced" ? "Synced" : cloud.status === "syncing" ? "Syncing…" : cloud.status === "offline" ? "Offline · will sync" : "Not synced"}
           </div>
         )}
-        {auth.status === "signedIn" && (
+        {auth.status === "signedIn" && !isEmbedded() && (
           <button type="button" onClick={() => void signOut()} className={accountButton}>
             <LogOut className="w-[18px] h-[18px]" aria-hidden="true" />
             Sign out
