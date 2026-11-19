@@ -21,8 +21,10 @@ test("signs in, opens the business, and signs out", async ({ page, context }) =>
   await page.reload();
   await expect(page.getByText("Welcome to Maple Street Bakery")).toBeVisible();
 
+  // Signing out reloads Stavoz at the sign-in page, so nothing from before stays in memory: wait for that
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("Signed in as Sam Owner")).toBeHidden();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByText("Welcome to Maple Street Bakery")).toBeHidden();
 });
