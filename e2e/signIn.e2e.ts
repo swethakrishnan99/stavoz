@@ -53,12 +53,12 @@ test("tells the server when the app hits a problem, without personal details", a
 
 test("deletes the account, after showing what goes and asking to type it", async ({ page, context }) => {
   const cloud = await fakeCloud(context);
-  withBusiness(cloud);
+  withBusiness(cloud, "Rosie's Candles");
   const asked: Record<string, unknown>[] = [];
   await context.route("**/api/account/delete", (route) => {
     const body = JSON.parse(route.request().postData() ?? "{}");
     asked.push(body);
-    const answer = body.preview ? { deletes: [{ id: "b1", name: "Maple Street Bakery" }], leaves: [] } : { ok: true, deleted: ["Maple Street Bakery"], left: [] };
+    const answer = body.preview ? { deletes: [{ id: "b1", name: "Rosie's Candles" }], leaves: [] } : { ok: true, deleted: ["Rosie's Candles"], left: [] };
     return route.fulfill({ contentType: "application/json", body: JSON.stringify(answer) });
   });
   await page.goto("/login");
@@ -70,7 +70,7 @@ test("deletes the account, after showing what goes and asking to type it", async
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Delete my account…" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete your account" });
-  await expect(dialog).toContainText("Maple Street Bakery");
+  await expect(dialog).toContainText("Rosie's Candles");
   await dialog.getByRole("button", { name: "Delete for good" }).click();
   await expect(dialog.getByRole("alert")).toContainText('Type "delete my account"');
   await dialog.getByLabel('Type "delete my account" to confirm').fill("delete my account");
@@ -78,5 +78,10 @@ test("deletes the account, after showing what goes and asking to type it", async
 
   await expect(page).toHaveURL(/localhost:\d+\/$/);
   expect(asked).toEqual([{ preview: true }, { confirm: "delete my account" }]);
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stocknest:")).length)).toBe(0);
+  // Signed out, and nothing of the business left in this browser (a fresh start may save its own defaults)
+  await expect(page.getByRole("button", { name: "Start free" }).first()).toBeVisible();
+  const saved = await page.evaluate(() => Object.keys(localStorage).map((k) => `${k}=${localStorage.getItem(k)}`).join("\n"));
+  expect(saved).not.toMatch(/^sb-/m);
+  expect(saved).not.toContain("Rosie's Candles");
+  expect(saved).not.toContain("stavoz.plan");
 });
