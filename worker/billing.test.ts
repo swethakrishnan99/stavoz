@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { fromShopify, fromStripe, handleBilling, verifyStripeSignature } from "./billing";
+import { fromShopify, fromStripe, handleBilling, stripeNotice, subscriptionOfInvoice, verifyStripeSignature, STRIPE_VERSION } from "./billing";
 import type { Env } from "./shared";
 
 const env = { SUPABASE_URL: "https://db.test", SUPABASE_PUBLISHABLE_KEY: "pk", SUPABASE_SERVICE_KEY: "k", STRIPE_SECRET_KEY: "sk_test_1", STRIPE_WEBHOOK_SECRET: "whsec_1", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_YEARLY: "price_y" } as Env;
@@ -36,6 +36,21 @@ describe("plans from Stripe and Shopify", () => {
     expect(fromShopify(sub, Date.parse("2026-11-20T00:00:00Z")).status).toBe("active");
     expect(fromShopify({ ...sub, status: "FROZEN" }).status).toBe("past_due");
     expect(fromShopify(undefined).status).toBe("cancelled");
+  });
+
+  it("finds an invoice's subscription in old and new Stripe versions", () => {
+    expect(subscriptionOfInvoice({ parent: { subscription_details: { subscription: "sub_new" } } })).toBe("sub_new");
+    expect(subscriptionOfInvoice({ subscription: "sub_old" })).toBe("sub_old");
+    expect(subscriptionOfInvoice({ subscription: { id: "sub_x" } })).toBe("sub_x");
+    expect(subscriptionOfInvoice({})).toBeNull();
+  });
+
+  it("says what to do about disputes and fraud warnings", () => {
+    expect(stripeNotice("charge.dispute.created", { id: "dp_1", amount: 1900, currency: "cad", reason: "fraudulent", evidence_details: { due_by: 1764000000 } })).toBe(
+      "A customer disputed a payment (dp_1, CAD 19.00, reason: fraudulent). Answer it in Stripe → Disputes by 2025-11-24.",
+    );
+    expect(stripeNotice("radar.early_fraud_warning.created", { charge: "ch_1" })).toContain("ch_1");
+    expect(stripeNotice("invoice.paid", {})).toBeNull();
   });
 
   it("only trusts webhooks Stripe signed in the last 5 minutes", async () => {
@@ -82,9 +97,31 @@ describe("paying by card", () => {
     expect(await res.json()).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_1" });
     const session = new URLSearchParams(calls.find((c) => c.url.endsWith("/checkout/sessions"))!.body);
     expect(session.get("line_items[0][price]")).toBe("price_m");
+    // no tax until Stripe Tax is set up
+    expect(session.has("automatic_tax[enabled]")).toBe(false);
     expect(session.get("subscription_data[trial_period_days]")).toBe("14");
     expect(session.get("subscription_data[metadata][business_id]")).toBe(BIZ);
     expect(session.get("success_url")).toBe("https://stavoz.app/settings/account?billing=success");
+  });
+
+  it("adds sales tax once Stripe Tax is on, and asks for the address it needs", async () => {
+    stub();
+    await handleBilling(new Request("https://stavoz.app/api/billing/checkout", { method: "POST", headers: { Authorization: "Bearer user-token" }, body: JSON.stringify({ businessId: BIZ, interval: "month" }) }), { ...env, STRIPE_TAX: "on" });
+    const session = new URLSearchParams(calls.find((c) => c.url.endsWith("/checkout/sessions"))!.body);
+    expect(session.get("automatic_tax[enabled]")).toBe("true");
+    expect(session.get("billing_address_collection")).toBe("required");
+    expect(session.get("customer_update[address]")).toBe("auto");
+    expect(session.get("tax_id_collection[enabled]")).toBe("true");
+  });
+
+  it("asks Stripe with a pinned version, and makes one customer even when asked twice", async () => {
+    const seen: Headers[] = [];
+    stub();
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url.startsWith("https://api.stripe.com") && seen.push(new Headers(init?.headers)), inner(url, init))));
+    await post("checkout", { businessId: BIZ, interval: "month" });
+    expect(seen.every((h) => h.get("Stripe-Version") === STRIPE_VERSION)).toBe(true);
+    expect(seen[0].get("Idempotency-Key")).toBe(`customer-${BIZ}`);
   });
 
   it("no second trial, and only the owner chooses", async () => {
@@ -110,6 +147,18 @@ describe("paying by card", () => {
     expect((await post("webhook", raw, { "Stripe-Signature": "t=1,v1=nope" })).status).toBe(400);
   });
 
+  it("reads the subscription fresh when a payment fails, and flags disputes", async () => {
+    stub();
+    const failed = JSON.stringify({ type: "invoice.payment_failed", data: { object: { parent: { subscription_details: { subscription: "sub_1" } } } } });
+    expect((await post("webhook", failed, { "Stripe-Signature": await stripeSign(failed) })).status).toBe(200);
+    expect(calls.some((c) => c.url === "https://api.stripe.com/v1/subscriptions/sub_1" && c.method === "GET")).toBe(true);
+    expect(saved).toMatchObject({ business_id: BIZ, stripe_customer: "cus_new" });
+
+    const dispute = JSON.stringify({ type: "charge.dispute.created", data: { object: { id: "dp_1", amount: 1900, currency: "cad" } } });
+    await post("webhook", dispute, { "Stripe-Signature": await stripeSign(dispute) });
+    expect(calls.some((c) => c.url.includes("app_errors") && c.body.includes("disputed"))).toBe(true);
+  });
+
   it("tells the app the plan, the prices and how to pay", async () => {
     stub();
     current = [{ business_id: BIZ, source: "stripe", status: "active", interval: "year", current_period_end: "2027-11-18T00:00:00Z", trial_used: true, cancel_at_period_end: false }];
@@ -123,7 +172,7 @@ describe("paying by card", () => {
       canTrial: false,
       payWith: "stripe",
       owner: true,
-      prices: { currency: "CAD", month: 19, year: 190 },
+      prices: { currency: "CAD", month: 19, year: 190, plusTax: false },
       limits: { products: 500, team: 3 },
     });
   });

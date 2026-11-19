@@ -11,7 +11,7 @@ export interface PlanStatus {
   canTrial: boolean;
   payWith: "shopify" | "stripe" | null;
   owner: boolean;
-  prices: { currency: string; month: number; year: number };
+  prices: { currency: string; month: number; year: number; plusTax?: boolean };
   limits: { products: number; team: number };
 }
 
