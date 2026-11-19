@@ -5,12 +5,15 @@ import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { shopifyProducts } from "../lib/shopifyApi";
 import { planShopifyImport, type ShopifyImportPlan } from "../lib/shopifyImport";
+import { productLimitMessage } from "../lib/plans";
+import { usePlan } from "../state/planContext";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Shopify card, connected: bring the store's products into Stavoz, with a look before anything changes */
 export default function ShopifyImport({ businessId }: { businessId: string }) {
   const { products, locationNames, business, importProducts } = useInventory();
+  const billing = usePlan();
   const auth = useAuth();
   const [plan, setPlan] = useState<ShopifyImportPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,8 +36,10 @@ export default function ShopifyImport({ businessId }: { businessId: string }) {
     }
   }
 
+  const full = plan ? productLimitMessage(billing.pro, billing.limits.products, products.length, plan.added.length) : null;
+
   function confirm() {
-    if (!plan) return;
+    if (!plan || full) return;
     importProducts(plan.rows);
     const parts = [plan.added.length && `added ${plural(plan.added.length, "product")}`, plan.linked.length && `linked ${plural(plan.linked.length, "product")} you already had`].filter(Boolean);
     setDone(`Done: ${parts.join(" and ")}. Their stock and orders now follow Shopify.`);
@@ -77,6 +82,11 @@ export default function ShopifyImport({ businessId }: { businessId: string }) {
           )}
         </div>
       )}
+      {full && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          {full}
+        </p>
+      )}
       {done && (
         <p role="status" className="text-sm font-semibold text-success">
           {done}
@@ -90,7 +100,7 @@ export default function ShopifyImport({ businessId }: { businessId: string }) {
       <div className="flex flex-wrap gap-3">
         {plan && !nothing ? (
           <>
-            <Button variant="primary" className="px-4 text-sm" onClick={confirm}>
+            <Button variant="primary" className="px-4 text-sm" disabled={!!full} onClick={confirm}>
               Import {plural(plan.rows.length, "product")}
             </Button>
             <Button className="px-4 text-sm" onClick={() => setPlan(null)}>

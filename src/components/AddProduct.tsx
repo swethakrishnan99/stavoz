@@ -12,6 +12,8 @@ import { checkValue, cleanFieldValues, fieldValue, mergeFieldValues } from "../l
 import CameraScanner from "./CameraScanner";
 import { useInventory } from "../state/inventoryContext";
 import type { Product } from "../types";
+import { productLimitMessage } from "../lib/plans";
+import { usePlan } from "../state/planContext";
 
 const UNITS = ["bags", "blocks", "bottles", "boxes", "pcs", "loaves", "packs", "jugs", "kg", "L"];
 
@@ -68,6 +70,7 @@ interface AddProductProps {
 
 export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }: AddProductProps) {
   const { products, movements, orders, locationNames, business, suppliers } = useInventory();
+  const plan = usePlan();
   const categories = business.categories;
   const customFields = business.customFields;
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() =>
@@ -130,6 +133,8 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
 
   function validate() {
     const er: FormErrors = {};
+    const full = productLimitMessage(plan.pro, plan.limits.products, products.length, 1);
+    if (full) er.name = full;
     if (!name) er.name = "Enter a product name.";
     const sku = product ? product.id : (form.sku.trim() || suggestedSku).toUpperCase();
     if (!editing && products.some((p) => p.id === sku)) er.sku = `${sku} is already used.`;

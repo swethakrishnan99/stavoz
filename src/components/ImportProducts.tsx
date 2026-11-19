@@ -7,6 +7,8 @@ import { readSpreadsheet } from "../lib/exporters";
 import { productHeader, readProductRows } from "../lib/productCsv";
 import { useInventory } from "../state/inventoryContext";
 import type { ImportError, ImportRow } from "../types";
+import { productLimitMessage } from "../lib/plans";
+import { usePlan } from "../state/planContext";
 
 const TEMPLATE_ROWS = [
   ["", "Rye flour, 5 kg", "Ingredients", "Pantry", "8", "bags", "4", "11.50", "Prairie Mills", ""],
@@ -18,6 +20,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** Upload a spreadsheet of products, check it, then add or update them in one go. */
 export default function ImportProducts({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
   const { products, locationNames, importProducts, business } = useInventory();
+  const plan = usePlan();
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<{ rows: ImportRow[]; errors: ImportError[] } | null>(null);
 
@@ -44,7 +47,10 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
   const updated = rows.length - added;
   const newLocations = [...new Set(rows.filter((r) => r.newLocation).map((r) => r.product.loc))];
 
+  const full = productLimitMessage(plan.pro, plan.limits.products, products.length, added);
+
   function confirm() {
+    if (full) return;
     importProducts(rows);
     const parts: string[] = [];
     if (added) parts.push(`added ${plural(added, "product")}`);
@@ -108,9 +114,14 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
         )}
       </div>
 
+      {full && rows.length > 0 && (
+        <p role="alert" className="mx-5 mb-3 text-sm font-semibold text-danger">
+          {full}
+        </p>
+      )}
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft pb-[max(16px,env(safe-area-inset-bottom))]">
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" className="px-[18px]" disabled={rows.length === 0} onClick={confirm}>
+        <Button variant="primary" className="px-[18px]" disabled={rows.length === 0 || !!full} onClick={confirm}>
           {rows.length ? `Import ${plural(rows.length, "product")}` : "Import"}
         </Button>
       </div>

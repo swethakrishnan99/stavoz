@@ -17,8 +17,9 @@ Shopify's rules: https://shopify.dev/docs/apps/launch/shopify-app-store/app-stor
   (`customers/data_request`, `customers/redact`, `shop/redact`) are handled.
 - **On stavoz.app**, once `SHOPIFY_INSTALL_URL` is set, the Shopify card stops asking for a store address
   and links to the App Store listing instead.
-- **Billing:** Stavoz is free for now. Pro will be charged through Shopify for Shopify installs (1.2.1);
-  update the listing's pricing when it is.
+- **Billing:** Free, plus Pro at US$19 a month or US$190 a year with a 14-day free trial, charged through
+  Shopify's Billing API inside the admin (1.2.1). Merchants start, switch and cancel Pro themselves in
+  Settings → Team and data → Plan (1.2.3), and installing again asks for approval again (1.2.2).
 
 ## 1. Settings in the Shopify Dev Dashboard (your app → Versions → new version)
 
@@ -76,7 +77,10 @@ phone's camera, even without internet. Makers can track recipes, batches and exp
 
 **Tags:** Inventory, Purchase orders, Stock counts (choose the closest ones Shopify offers)
 
-**Pricing:** Free. (Update when Pro is charged through Shopify.)
+**Pricing (both plans, rule 4.2.1):**
+- Free: up to 500 products and 3 people; purchase orders, deliveries, stock counts, recipes, importing from Shopify.
+- Pro, US$19/month or US$190/year, 14-day free trial: unlimited products and people, Shopify sync (orders in,
+  stock out), Square and QuickBooks, and reorder dates ("order 40 by Friday").
 
 **Languages:** English only (4.3.2).
 

@@ -2,6 +2,7 @@
 // receipts, and items returned after that as refund receipts. The owner connects on Intuit's page; Stavoz then sends new ones every hour, or on "Send now".
 // Runs on the server only. Tokens never leave it.
 import { logServerError } from "./errors";
+import { isPro, NEEDS_PRO } from "./plan";
 import { db, json, makeState, readState, roleOf, MANAGE, type Env } from "./shared";
 import { DEFAULT_CHANNELS, docLabel, toSend, type AccountingDoc, type AccountingSettings, type Channel, type DoneOrder, type SaleRecord } from "./accounting";
 
@@ -330,6 +331,8 @@ export async function syncAll(env: Env) {
   if (!res.ok) return;
   for (const c of (await res.json()) as Connection[]) {
     try {
+      // Sending to QuickBooks is Pro: what's waiting goes once Pro starts
+      if (!(await isPro(env, c.business_id))) continue;
       await syncConnection(env, c);
     } catch (e) {
       console.error("quickbooks sync", c.business_id, e);
@@ -384,6 +387,7 @@ async function connect(env: Env, request: Request) {
   if (!quickbooksConfigured(env)) return json({ error: "QuickBooks isn't set up on this server yet" }, 503);
   const { businessId } = (await request.json()) as { businessId: string };
   if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can connect QuickBooks" }, 403);
+  if (!(await isPro(env, businessId))) return json({ error: NEEDS_PRO }, 402);
   const url = new URL(AUTHORIZE);
   url.searchParams.set("client_id", env.QUICKBOOKS_CLIENT_ID!);
   url.searchParams.set("response_type", "code");
@@ -486,6 +490,7 @@ async function sync(env: Env, request: Request) {
   if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can send to QuickBooks" }, 403);
   const c = await connectionOf(env, businessId);
   if (!c) return json({ error: "QuickBooks isn't connected" }, 404);
+  if (!(await isPro(env, businessId))) return json({ error: NEEDS_PRO }, 402);
   return json(await syncConnection(env, c));
 }
 

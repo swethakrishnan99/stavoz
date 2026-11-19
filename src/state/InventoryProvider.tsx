@@ -13,6 +13,7 @@ import { addDays, nowStamp, shortDate, todayISO } from "../lib/dates";
 import { withDerived, summarize, needsReorder, reorderItem, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
 import { forecastAll, orderSoon } from "../lib/forecast";
 import { isEmbedded } from "../lib/embedded";
+import PlanProvider from "./PlanProvider";
 import { can as roleCan, type Permission } from "../lib/permissions";
 import { crossedReorder, TRANSFER } from "../lib/alerts";
 import { notifyDevice } from "../lib/deviceNotify";
@@ -820,5 +821,11 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
-  return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;
+  return (
+    <InventoryContext.Provider value={value}>
+      <PlanProvider businessId={cloud.linked ? cloud.businessId : null} demo={mode === "demo"}>
+        {children}
+      </PlanProvider>
+    </InventoryContext.Provider>
+  );
 }

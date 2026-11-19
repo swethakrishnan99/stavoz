@@ -24,6 +24,13 @@ export interface Env {
   /** Stavoz's page on the Shopify App Store (e.g. https://apps.shopify.com/stavoz): once listed, stores install
    * from there, and the app stops asking for a store address (Shopify's rule 2.3.1) */
   SHOPIFY_INSTALL_URL?: string;
+  /** secret: Stripe → Developers → API keys → Secret key (sk_live_… or sk_test_…) */
+  STRIPE_SECRET_KEY?: string;
+  /** secret: Stripe → Developers → Webhooks → your endpoint → Signing secret (whsec_…) */
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Stripe's ids for Pro's two prices (price_…): CA$19 a month and CA$190 a year */
+  STRIPE_PRICE_MONTHLY?: string;
+  STRIPE_PRICE_YEARLY?: string;
   /** secret: Intuit Developer → your app → Keys and credentials → Client ID */
   QUICKBOOKS_CLIENT_ID?: string;
   /** secret: … → Client Secret */

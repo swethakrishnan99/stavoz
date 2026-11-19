@@ -7,6 +7,7 @@ import { addDays, shortDate, todayISO } from "../lib/dates";
 import { useInventory } from "../state/inventoryContext";
 import { leadDays } from "../lib/purchaseOrder";
 import type { PurchaseOrder } from "../types";
+import { usePlan } from "../state/planContext";
 
 const NO_SUPPLIER = "No supplier set";
 
@@ -15,9 +16,11 @@ const NO_SUPPLIER = "No supplier set";
  * covers several products. Items already on order are left out.
  */
 export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: number) => void; onClose: () => void }) {
-  const { reorderList, orderSoonList, forecasts, orders, nextPo, placeOrders, suppliers } = useInventory();
+  const { reorderList, orderSoonList, forecasts: allForecasts, orders, nextPo, placeOrders, suppliers } = useInventory();
+  const { pro } = usePlan();
+  const forecasts = pro ? allForecasts : {};
   const today = todayISO();
-  const waiting = [...reorderList, ...orderSoonList].filter((i) => !orders[i.id]);
+  const waiting = [...reorderList, ...(pro ? orderSoonList : [])].filter((i) => !orders[i.id]);
   const groups = [...new Set(waiting.map((i) => i.supplier || NO_SUPPLIER))].sort((a, b) => (a === NO_SUPPLIER ? 1 : b === NO_SUPPLIER ? -1 : a.localeCompare(b)));
   const firstOrderable = groups.find((g) => g !== NO_SUPPLIER) ?? "";
   const [supplier, setSupplier] = useState(firstOrderable);

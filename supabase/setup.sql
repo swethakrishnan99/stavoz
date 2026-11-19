@@ -358,3 +358,26 @@ create table if not exists public.app_errors (
 create index if not exists app_errors_at on public.app_errors (at desc);
 alter table public.app_errors enable row level security;
 revoke all on public.app_errors from anon, authenticated, public;
+
+-- ── Plans ──────────────────────────────────────────────────────────────────────────────────
+
+-- Pro, for a business: paid through Shopify (inside the Shopify admin) or Stripe, or set by hand.
+-- Only the server reads and writes it (worker/billing.ts); the app asks the server.
+-- To give a business Pro by hand (for testing, or a friend):
+--   insert into public.subscriptions (business_id, source, status) values ('<business id>', 'manual', 'active')
+--   on conflict (business_id) do update set source = 'manual', status = 'active';
+create table if not exists public.subscriptions (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  source text not null check (source in ('shopify', 'stripe', 'manual')),
+  status text not null check (status in ('trialing', 'active', 'past_due', 'cancelled')),
+  interval text check (interval in ('month', 'year')),
+  current_period_end timestamptz,
+  trial_ends_at timestamptz,
+  cancel_at_period_end boolean not null default false,
+  external_id text,                              -- Shopify's or Stripe's id for the subscription
+  stripe_customer text,
+  trial_used boolean not null default false,     -- one free trial per business
+  updated_at timestamptz not null default now()
+);
+alter table public.subscriptions enable row level security;
+revoke all on public.subscriptions from anon, authenticated, public;

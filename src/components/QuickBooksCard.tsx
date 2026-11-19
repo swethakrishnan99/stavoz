@@ -5,6 +5,8 @@ import Button from "./Button";
 import { useConnectResult } from "../lib/connectResult";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
+import ProNotice from "./ProNotice";
+import { usePlan } from "../state/planContext";
 import {
   QUICKBOOKS_RESULTS,
   quickbooksConnectUrl,
@@ -47,6 +49,7 @@ export default function QuickBooksCard() {
   const [options, setOptions] = useState<QuickBooksOptions | null>(null);
   const businessId = cloud.businessId;
   const manage = can("manageBusiness");
+  const { pro } = usePlan();
 
   useEffect(() => {
     if (params.has("quickbooks")) setParams((p) => (p.delete("quickbooks"), p), { replace: true });
@@ -123,6 +126,7 @@ export default function QuickBooksCard() {
         </h2>
         <p className="text-[13px] text-muted mt-0.5">Supplier deliveries become bills and finished orders become sales, without typing them twice.</p>
       </div>
+      {businessId && state?.configured && <ProNotice className="mb-4" what="supplier bills, sales and refunds go to QuickBooks by themselves." />}
 
       {result && (
         <p role="status" className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${result.ok ? "bg-success-100 text-success" : "bg-danger-100 text-danger"}`}>
@@ -272,7 +276,7 @@ export default function QuickBooksCard() {
           )}
           {manage && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button className="px-4 text-sm" disabled={busy} onClick={sync}>
+              <Button className="px-4 text-sm" disabled={busy || !pro} onClick={sync}>
                 <RefreshCw className="w-4 h-4" />
                 {busy ? "Working…" : "Send now"}
               </Button>
@@ -312,7 +316,7 @@ export default function QuickBooksCard() {
           </ul>
           {manage ? (
             <div>
-              <Button variant="primary" className="px-[18px]" disabled={busy} onClick={connect}>
+              <Button variant="primary" className="px-[18px]" disabled={busy || !pro} onClick={connect}>
                 <Link2 className="w-[18px] h-[18px]" />
                 {busy ? "Opening QuickBooks…" : "Connect QuickBooks"}
               </Button>

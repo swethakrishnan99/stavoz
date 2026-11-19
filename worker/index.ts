@@ -4,6 +4,7 @@ import { handleShopify, pushAll } from "./shopify";
 import { handleQuickBooks, syncAll } from "./quickbooks";
 import { handleErrors, logServerError, pruneErrors } from "./errors";
 import { handleEmbedded, shopifyPage } from "./embedded";
+import { handleBilling } from "./billing";
 import type { Env } from "./shared";
 
 interface Ctx {
@@ -17,6 +18,7 @@ export default {
       if (pathname === "/api/errors") return await handleErrors(request, env);
       if (pathname === "/shopify" || pathname.startsWith("/shopify/")) return await shopifyPage(request, env);
       if (pathname.startsWith("/api/embedded/")) return await handleEmbedded(request, env, ctx);
+      if (pathname.startsWith("/api/billing/")) return await handleBilling(request, env);
       if (pathname.startsWith("/api/square/")) return await handleSquare(request, env, ctx);
       if (pathname.startsWith("/api/shopify/")) return await handleShopify(request, env, ctx);
       if (pathname.startsWith("/api/quickbooks/")) return await handleQuickBooks(request, env, ctx);

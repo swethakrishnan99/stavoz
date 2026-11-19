@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../App";
 import { renderApp } from "../test/render";
@@ -6,31 +6,14 @@ import { renderApp } from "../test/render";
 describe("pricing, help and privacy", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the free plan and joins the Pro waiting list", async () => {
-    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
-    vi.stubGlobal("fetch", fetch);
+  it("shows both plans, Pro's price and the free trial", () => {
     renderApp(<App />, { route: "/pricing", mode: null });
     expect(screen.getByRole("heading", { name: "Free" })).toBeInTheDocument();
     expect(screen.getByText("Up to 500 products")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Notify me" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Enter an email address");
-    expect(fetch).not.toHaveBeenCalled();
-
-    await userEvent.type(screen.getByLabelText("Tell me when Pro is ready"), "Owner@Bakery.ca");
-    await userEvent.click(screen.getByRole("button", { name: "Notify me" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("You're on the list."));
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toMatch(/\/rest\/v1\/pro_waitlist$/);
-    expect(JSON.parse(init.body)).toEqual({ email: "owner@bakery.ca" });
-  });
-
-  it("counts an email already on the list as done", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 409 })));
-    renderApp(<App />, { route: "/pricing", mode: null });
-    await userEvent.type(screen.getByLabelText("Tell me when Pro is ready"), "a@b.co");
-    await userEvent.click(screen.getByRole("button", { name: "Notify me" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("You're on the list."));
+    expect(screen.getByRole("region", { name: "Pro" })).toHaveTextContent("CA$19 a month");
+    expect(screen.getByRole("region", { name: "Pro" })).toHaveTextContent("14 days free");
+    expect(screen.getByText("More than 3 people on the team")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start free, then try Pro" })).toBeInTheDocument();
   });
 
   it("searches the help topics", async () => {

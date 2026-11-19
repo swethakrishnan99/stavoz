@@ -6,7 +6,6 @@ import PageHeader from "./PageHeader";
 import Toggle from "./Toggle";
 import InviteMember from "./InviteMember";
 import { useStartSetup } from "../lib/useStartSetup";
-import { PLAN } from "../lib/sampleData";
 import { todayISO } from "../lib/dates";
 import { backupFileName, downloadBackup, parseBackup } from "../lib/backup";
 import { askForDeviceNotifications, deviceNotificationsAllowed, deviceNotificationsSupported } from "../lib/deviceNotify";
@@ -17,6 +16,7 @@ import SquareCard from "./SquareCard";
 import ShopifyCard from "./ShopifyCard";
 import { isEmbedded } from "../lib/embedded";
 import QuickBooksCard from "./QuickBooksCard";
+import PlanCard from "./PlanCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
 import CustomFieldsCard from "./CustomFieldsCard";
@@ -577,9 +577,8 @@ const TABS = [
 ] as const;
 
 export default function Settings({ tab: asked = "business" }: { tab?: "business" | "account" }) {
-  const { can, products, mode } = useInventory();
+  const { can, mode } = useInventory();
   const navigate = useNavigate();
-  const usedPct = Math.round((products.length / PLAN.limit) * 100);
   // Staff can't change business settings, so they only have the Account tab
   const tabs = TABS.filter((t) => t.key !== "business" || can("manageBusiness") || can("order"));
   const tab = tabs.some((t) => t.key === asked) ? asked : tabs[0].key;
@@ -634,19 +633,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
             {!isEmbedded() && <YouCard />}
             {can("manageTeam") && <TeamCard />}
             {can("manageData") && <DataCard />}
-            {mode !== null && can("manageBusiness") && (
-              <Card id="plan-h" title="Plan">
-                <div className="flex-1 min-w-[220px]">
-                  <div className="font-semibold text-[15px]">{PLAN.name}</div>
-                  <div className="text-[13px] text-muted mb-2">
-                    {products.length} of {PLAN.limit} items used
-                  </div>
-                  <div className="h-2.5 bg-line-soft rounded-md overflow-hidden" role="img" aria-label={`${usedPct}% of the item limit used`}>
-                    <div className="h-2.5 bg-navy-700 rounded-md" style={{ width: `${usedPct}%` }} />
-                  </div>
-                </div>
-              </Card>
-            )}
+            {mode !== null && can("manageBusiness") && <PlanCard />}
           </>
         )}
       </div>

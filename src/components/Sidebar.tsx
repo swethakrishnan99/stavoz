@@ -1,11 +1,11 @@
 import { isEmbedded } from "../lib/embedded";
+import { usePlan } from "../state/planContext";
 import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Truck } from "lucide-react";
 import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
 import LogoMark, { Wordmark } from "./Logo";
-import { PLAN } from "../lib/sampleData";
 import { useAuth } from "../state/authContext";
 import { useSignOut } from "../lib/useSignOut";
 
@@ -24,6 +24,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const { can, currentUser, products, cloud } = useInventory();
   const auth = useAuth();
   const { signOut, dialog: signOutDialog } = useSignOut();
+  const plan = usePlan();
   const routerNavigate = useNavigate();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
@@ -56,7 +57,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
       <div className="mt-auto pt-4 px-3 border-t border-navy-line text-[13px] text-navy-text leading-normal">
         <div className="text-white font-semibold">{businessName}</div>
         <div>
-          {PLAN.name} · {products.length} of {PLAN.limit} items
+          {plan.pro ? (plan.status?.status === "trialing" ? "Pro trial" : "Pro plan") : "Free plan"} · {plan.pro ? `${products.length} items` : `${products.length} of ${plan.limits.products} items`}
         </div>
         {currentUser && (
           <button type="button" onClick={() => routerNavigate("/settings/account")} className="mt-2 text-left hover:text-white cursor-pointer">
