@@ -1,5 +1,5 @@
 ---
-title: How to write a purchase order: what to include, and a simple process for small shops
+title: How to write a purchase order: what to include, and a simple process
 description: What a purchase order is for, the details it needs, and a five-step process for ordering, tracking and receiving deliveries without losing track.
 date: 2026-11-18
 tags: Reordering, Small shops
