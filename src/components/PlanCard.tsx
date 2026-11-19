@@ -160,7 +160,7 @@ export default function PlanCard() {
                 </Button>
                 <p className="text-[13px] text-muted">
                   {s.canTrial ? "Nothing is charged for 14 days; cancel before then and you pay nothing. " : ""}
-                  {s.payWith === "shopify" ? "Billed by Shopify, on your Shopify bill." : "Paid by card through Stripe. Cancel any time."}
+                  {s.payWith === "shopify" ? "Billed by Shopify, on your Shopify bill." : `Paid by card through Stripe${s.prices.plusTax ? ", plus sales tax where it applies (shown before you pay)" : ""}. Cancel any time.`}
                 </p>
               </div>
             </>

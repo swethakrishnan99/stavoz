@@ -1,15 +1,21 @@
 // Paying for Pro: US$19 a month or US$190 a year through Shopify for stores that use Stavoz inside the
 // Shopify admin (Shopify's rule 1.2.1), and CA$19 / CA$190 through Stripe for everyone else. Both start
 // with a 14-day free trial, once per business. Runs on the server only.
-import { json, roleOf, same, verifyShopifyIdToken, businessOfShop, type Env } from "./shared";
+import { db, json, roleOf, same, verifyShopifyIdToken, businessOfShop, type Env } from "./shared";
 import { connectionWhere, freshToken, gql, type Connection } from "./shopify";
 import { FREE_LIMITS, isProSubscription, saveSubscription, subscriptionOf, type Subscription, type SubscriptionStatus } from "./plan";
+import { logServerError } from "./errors";
 
 export const PRICE = { month: 19, year: 190 };
 export const TRIAL_DAYS = 14;
 const STRIPE = "https://api.stripe.com/v1";
+/** Pinned, so a change on Stripe's side never changes what the server reads */
+export const STRIPE_VERSION = "2026-10-28.endive";
 
 export const stripeConfigured = (env: Env) => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_MONTHLY && env.STRIPE_PRICE_YEARLY && env.SUPABASE_SERVICE_KEY);
+/** Stripe Tax works out and adds sales tax at checkout. Off until it's set up in Stripe (docs/billing.md),
+ *  because Checkout refuses to open while Stripe Tax has no head office address. */
+export const stripeTaxOn = (env: Env) => env.STRIPE_TAX === "on";
 const canTrial = (s: Subscription | null) => !s?.trial_used;
 const iso = (seconds?: number | null) => (seconds ? new Date(seconds * 1000).toISOString() : null);
 
@@ -26,10 +32,16 @@ function form(data: Record<string, unknown>, prefix = "", out = new URLSearchPar
   return out;
 }
 
-async function stripe<T>(env: Env, method: "GET" | "POST", path: string, data: Record<string, unknown> = {}): Promise<T> {
+async function stripe<T>(env: Env, method: "GET" | "POST" | "DELETE", path: string, data: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
   const res = await fetch(`${STRIPE}/${path}`, {
     method,
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Stripe-Version": STRIPE_VERSION,
+      // the same create twice (a double click, a retry) makes one thing in Stripe, not two
+      ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
+    },
     ...(method === "POST" && { body: form(data) }),
   });
   const body = (await res.json()) as T & { error?: { message?: string } };
@@ -86,9 +98,17 @@ export async function verifyStripeSignature(raw: string, header: string | null, 
     .some((p) => same(p.slice(3), expected));
 }
 
+/** Which business a Stripe customer pays for: Stavoz's own record first, the customer's label second */
+async function businessOfCustomer(env: Env, customer: string, fallback?: string) {
+  const res = await db(env, `subscriptions?stripe_customer=eq.${encodeURIComponent(customer)}&select=business_id`);
+  const row = res.ok ? ((await res.json()) as { business_id: string }[])[0] : undefined;
+  const id = row?.business_id ?? fallback;
+  return id && /^[0-9a-f-]{36}$/.test(id) ? id : null;
+}
+
 async function saveFromStripe(env: Env, sub: StripeSubscription) {
-  const businessId = sub.metadata?.business_id;
-  if (!businessId || !/^[0-9a-f-]{36}$/.test(businessId)) return;
+  const businessId = await businessOfCustomer(env, sub.customer, sub.metadata?.business_id);
+  if (!businessId) return;
   const before = await subscriptionOf(env, businessId);
   // A Shopify (or hand-set) plan isn't replaced by an old Stripe one ending
   if (before && before.source !== "stripe" && isProSubscription(before) && before.external_id !== sub.id) return;
@@ -96,16 +116,44 @@ async function saveFromStripe(env: Env, sub: StripeSubscription) {
   await saveSubscription(env, { business_id: businessId, ...s, stripe_customer: sub.customer, trial_used: !!(before?.trial_used || s.trial_used) });
 }
 
+/** Events can come twice or out of order, so the subscription is read fresh from Stripe each time */
+const refresh = async (env: Env, id: string) => saveFromStripe(env, await stripe<StripeSubscription>(env, "GET", `subscriptions/${encodeURIComponent(id)}`));
+
+/** An invoice's subscription: newer Stripe versions keep it under parent */
+export function subscriptionOfInvoice(inv: Record<string, unknown>): string | null {
+  const parent = inv.parent as { subscription_details?: { subscription?: string | { id: string } } } | undefined;
+  const sub = parent?.subscription_details?.subscription ?? (inv.subscription as string | { id: string } | undefined);
+  return typeof sub === "string" ? sub : (sub?.id ?? null);
+}
+
+const money = (amount: unknown, currency: unknown) => `${String(currency ?? "").toUpperCase()} ${(Number(amount ?? 0) / 100).toFixed(2)}`;
+
+/** Things to act on by hand: they arrive in the alert email (docs/alerts.md) */
+export function stripeNotice(type: string, o: Record<string, unknown>): string | null {
+  if (type === "charge.dispute.created") {
+    const due = (o.evidence_details as { due_by?: number } | undefined)?.due_by;
+    return `A customer disputed a payment (${o.id}, ${money(o.amount, o.currency)}, reason: ${o.reason ?? "not given"}). Answer it in Stripe → Disputes${due ? ` by ${iso(due)!.slice(0, 10)}` : ""}.`;
+  }
+  if (type === "radar.early_fraud_warning.created") return `Stripe warns that a payment may be fraud (${o.charge}). Check it in Stripe; refunding it now avoids a dispute.`;
+  if (type === "charge.refunded") return `A payment was refunded (${o.id}, ${money(o.amount_refunded, o.currency)}).`;
+  return null;
+}
+
 async function stripeWebhook(env: Env, request: Request) {
   if (!env.STRIPE_WEBHOOK_SECRET || !stripeConfigured(env)) return json({ ok: false }, 503);
   const raw = await request.text();
   if (!(await verifyStripeSignature(raw, request.headers.get("Stripe-Signature"), env.STRIPE_WEBHOOK_SECRET))) return json({ error: "Bad signature" }, 400);
   const event = JSON.parse(raw) as { type: string; data: { object: Record<string, unknown> } };
-  if (/^customer\.subscription\.(created|updated|deleted|paused|resumed)$/.test(event.type)) await saveFromStripe(env, event.data.object as unknown as StripeSubscription);
-  if (event.type === "checkout.session.completed") {
-    const id = event.data.object.subscription as string | undefined;
-    if (id) await saveFromStripe(env, await stripe<StripeSubscription>(env, "GET", `subscriptions/${id}?expand[]=items`));
+  const o = event.data.object;
+  if (/^customer\.subscription\.(created|updated|deleted|paused|resumed)$/.test(event.type)) await refresh(env, o.id as string);
+  if (event.type === "checkout.session.completed" && typeof o.subscription === "string") await refresh(env, o.subscription);
+  // paid or not: the subscription's status says which (past_due while Stripe retries the card)
+  if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
+    const id = subscriptionOfInvoice(o);
+    if (id) await refresh(env, id);
   }
+  const notice = stripeNotice(event.type, o);
+  if (notice) await logServerError(env, "stripe", new Error(notice));
   return json({ received: true });
 }
 
@@ -118,7 +166,7 @@ async function checkout(env: Env, request: Request) {
   if (isProSubscription(before)) return json({ error: "This business is already on Pro." }, 409);
   let customer = before?.stripe_customer;
   if (!customer) {
-    customer = (await stripe<{ id: string }>(env, "POST", "customers", { metadata: { business_id: businessId } })).id;
+    customer = (await stripe<{ id: string }>(env, "POST", "customers", { metadata: { business_id: businessId } }, `customer-${businessId}`)).id;
     await saveSubscription(env, { business_id: businessId, source: "stripe", status: before?.status ?? "cancelled", stripe_customer: customer });
   }
   const origin = new URL(request.url).origin;
@@ -129,6 +177,14 @@ async function checkout(env: Env, request: Request) {
     line_items: { 0: { price: interval === "year" ? env.STRIPE_PRICE_YEARLY : env.STRIPE_PRICE_MONTHLY, quantity: 1 } },
     subscription_data: { metadata: { business_id: businessId }, ...(canTrial(before) && { trial_period_days: TRIAL_DAYS }) },
     allow_promotion_codes: "true",
+    ...(stripeTaxOn(env) && {
+      automatic_tax: { enabled: "true" },
+      // Canada needs a full address to know the tax; it's saved on the customer for renewals
+      billing_address_collection: "required",
+      customer_update: { address: "auto", name: "auto" },
+      // a business with a GST/HST or VAT number can add it, and it's on their invoices
+      tax_id_collection: { enabled: "true" },
+    }),
     success_url: `${origin}/settings/account?billing=success`,
     cancel_url: `${origin}/settings/account?billing=cancelled`,
   });
@@ -266,7 +322,7 @@ async function status(env: Env, request: Request) {
     // Inside Shopify, Shopify bills; outside, Stripe does (unless the store already pays through Shopify)
     payWith: inShopify ? "shopify" : stripeConfigured(env) ? "stripe" : null,
     owner: role === "Owner",
-    prices: inShopify ? { currency: "USD", ...PRICE } : { currency: "CAD", ...PRICE },
+    prices: inShopify ? { currency: "USD", ...PRICE } : { currency: "CAD", ...PRICE, plusTax: stripeTaxOn(env) },
     limits: FREE_LIMITS,
   });
 }
@@ -290,10 +346,7 @@ export async function endPlan(env: Env, businessId: string) {
   const s = await subscriptionOf(env, businessId);
   if (!s?.external_id || !isProSubscription(s)) return;
   if (s.source === "stripe" && stripeConfigured(env)) {
-    await stripe(env, "POST", `subscriptions/${s.external_id}/cancel`).catch(async () => {
-      // older API: DELETE cancels too
-      await fetch(`${STRIPE}/subscriptions/${s.external_id}`, { method: "DELETE", headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
-    });
+    await stripe(env, "DELETE", `subscriptions/${encodeURIComponent(s.external_id)}`).catch((e) => console.error("stripe cancel", e));
   }
   if (s.source === "shopify") {
     const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
