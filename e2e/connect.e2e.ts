@@ -45,9 +45,10 @@ test("connects Shopify: out to Shopify's page and back through the server", asyn
   await card.getByLabel("Store address").fill("maple-bakery");
   await card.getByRole("button", { name: "Connect Shopify" }).click();
 
+  // The page was already on /settings before the click, so wait for the result, not the address
+  await expect(page.getByText("Shopify is connected.")).toBeVisible();
   await expect(page).toHaveURL(/\/settings$/);
   expect(serverSawCallback).toBe(true);
-  await expect(page.getByText("Shopify is connected.")).toBeVisible();
   await expect(card).toContainText("Connected to Maple Bakery");
   expect(cloud.api.find((c) => c.path === "/api/shopify/connect")!.body).toEqual({ businessId: "00000000-0000-4000-8000-0000000000b1", shop: "maple-bakery" });
 });
@@ -89,7 +90,7 @@ test("connects QuickBooks: out to Intuit's page and back through the server", as
   await page.goto("/settings");
   await page.getByRole("region", { name: "QuickBooks" }).getByRole("button", { name: "Connect QuickBooks" }).click();
 
-  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByText("QuickBooks is connected.")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("region", { name: "QuickBooks" })).toContainText("Connected to Maple Street Bakery Ltd");
 });
