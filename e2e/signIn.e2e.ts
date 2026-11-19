@@ -50,3 +50,33 @@ test("tells the server when the app hits a problem, without personal details", a
   expect(reports[0]).toMatchObject({ message: "Something broke for owner@example.com", path: "/pricing" });
   expect(reports[0].release).toEqual(expect.any(String));
 });
+
+test("deletes the account, after showing what goes and asking to type it", async ({ page, context }) => {
+  const cloud = await fakeCloud(context);
+  withBusiness(cloud);
+  const asked: Record<string, unknown>[] = [];
+  await context.route("**/api/account/delete", (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    asked.push(body);
+    const answer = body.preview ? { deletes: [{ id: "b1", name: "Maple Street Bakery" }], leaves: [] } : { ok: true, deleted: ["Maple Street Bakery"], left: [] };
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(answer) });
+  });
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(cloud.user.email);
+  await page.getByLabel("Password", { exact: true }).fill(cloud.user.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.goto("/settings/account");
+  await page.getByRole("button", { name: "Delete my account…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your account" });
+  await expect(dialog).toContainText("Maple Street Bakery");
+  await dialog.getByRole("button", { name: "Delete for good" }).click();
+  await expect(dialog.getByRole("alert")).toContainText('Type "delete my account"');
+  await dialog.getByLabel('Type "delete my account" to confirm').fill("delete my account");
+  await dialog.getByRole("button", { name: "Delete for good" }).click();
+
+  await expect(page).toHaveURL(/localhost:\d+\/$/);
+  expect(asked).toEqual([{ preview: true }, { confirm: "delete my account" }]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stocknest:")).length)).toBe(0);
+});

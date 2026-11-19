@@ -5,6 +5,8 @@ import { handleQuickBooks, syncAll } from "./quickbooks";
 import { handleErrors, logServerError, pruneErrors } from "./errors";
 import { handleEmbedded, shopifyPage } from "./embedded";
 import { handleBilling } from "./billing";
+import { handleAccount } from "./account";
+import { checkErrors, health } from "./alerts";
 import type { Env } from "./shared";
 
 interface Ctx {
@@ -16,6 +18,8 @@ export default {
     const { pathname } = new URL(request.url);
     try {
       if (pathname === "/api/errors") return await handleErrors(request, env);
+      if (pathname === "/api/health") return await health(env);
+      if (pathname.startsWith("/api/account/")) return await handleAccount(request, env);
       if (pathname === "/shopify" || pathname.startsWith("/shopify/")) return await shopifyPage(request, env);
       if (pathname.startsWith("/api/embedded/")) return await handleEmbedded(request, env, ctx);
       if (pathname.startsWith("/api/billing/")) return await handleBilling(request, env);
@@ -33,6 +37,7 @@ export default {
   // and once an hour, new bills and sales to QuickBooks
   async scheduled(event: { scheduledTime?: number }, env: Env, ctx: Ctx) {
     ctx.waitUntil(pushAll(env));
-    if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env)]));
+    const now = new Date(event.scheduledTime ?? Date.now());
+    if (now.getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env), checkErrors(env, now)]));
   },
 };

@@ -31,6 +31,10 @@ export interface Env {
   /** Stripe's ids for Pro's two prices (price_…): CA$19 a month and CA$190 a year */
   STRIPE_PRICE_MONTHLY?: string;
   STRIPE_PRICE_YEARLY?: string;
+  /** Sends alert emails (wrangler.jsonc "send_email"), to ALERT_EMAIL_TO */
+  ALERT_EMAIL?: { send(message: unknown): Promise<void> };
+  /** Where alerts go: a verified address in Cloudflare Email Routing (your own inbox) */
+  ALERT_EMAIL_TO?: string;
   /** secret: Intuit Developer → your app → Keys and credentials → Client ID */
   QUICKBOOKS_CLIENT_ID?: string;
   /** secret: … → Client Secret */

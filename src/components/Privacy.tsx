@@ -108,8 +108,12 @@ export default function Privacy() {
         <Part title="How long we keep it">
           <ul className="list-disc pl-5 flex flex-col gap-1.5">
             <li>Your account and business data: until you delete them or ask us to.</li>
-            <li>When you ask us to delete your account, we delete it and your business data within 30 days.</li>
-            <li>Problem reports: 30 days.</li>
+            <li>
+              When you delete your account (Settings → Account → Delete my account), your sign-in and the businesses you own are deleted
+              straight away. If you'd rather, email us and we'll do it within 30 days. Copies in our database provider's backups expire on
+              their own schedule.
+            </li>
+            <li>Problem reports: 30 days. We get an email summary of them, without personal details.</li>
             <li>Keys for connected services: until you disconnect.</li>
           </ul>
         </Part>
@@ -117,7 +121,8 @@ export default function Privacy() {
         <Part title="Your choices">
           <ul className="list-disc pl-5 flex flex-col gap-1.5">
             <li>Export your products and history, or download a full backup, from the app at any time.</li>
-            <li>Ask for a copy of what we hold about you, ask us to correct it, or ask us to delete your account and data by emailing {mail}.</li>
+            <li>Delete your account yourself in Settings → Account, or ask us to by emailing {mail}.</li>
+            <li>Ask for a copy of what we hold about you, or ask us to correct it, by emailing {mail}.</li>
             <li>Signing out erases the copy of your business saved in that browser.</li>
             <li>
               If you're not happy with how we handled a privacy question, you can also contact the Office of the Privacy Commissioner of Canada.

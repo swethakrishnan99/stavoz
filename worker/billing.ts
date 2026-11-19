@@ -284,3 +284,19 @@ export async function handleBilling(request: Request, env: Env): Promise<Respons
   if (path === "/api/billing/shopify/cancel") return shopifyCancel(env, request);
   return json({ error: "Not found" }, 404);
 }
+
+/** A business is being deleted: stop its payments first (best effort; nothing more is charged either way once it's gone from Stavoz) */
+export async function endPlan(env: Env, businessId: string) {
+  const s = await subscriptionOf(env, businessId);
+  if (!s?.external_id || !isProSubscription(s)) return;
+  if (s.source === "stripe" && stripeConfigured(env)) {
+    await stripe(env, "POST", `subscriptions/${s.external_id}/cancel`).catch(async () => {
+      // older API: DELETE cancels too
+      await fetch(`${STRIPE}/subscriptions/${s.external_id}`, { method: "DELETE", headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
+    });
+  }
+  if (s.source === "shopify") {
+    const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+    if (conn) await gql(conn.shop, await freshToken(env, conn), `mutation($id: ID!) { appSubscriptionCancel(id: $id) { userErrors { message } } }`, { id: s.external_id }).catch(() => undefined);
+  }
+}
