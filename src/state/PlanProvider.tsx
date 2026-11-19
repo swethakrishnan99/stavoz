@@ -25,7 +25,8 @@ export default function PlanProvider({ children, businessId, demo }: { children:
   // The plan seen for this business (a different business starts from what was saved for it)
   const [seen, setStatus] = useState<{ businessId: string | null; status: PlanStatus | null }>(() => ({ businessId, status: saved(businessId) }));
   const status = seen.businessId === businessId ? seen.status : saved(businessId);
-  const [loading, setLoading] = useState(false);
+  // Asking the server straight away when nothing was saved, so the page says "Checking…", not "can't check"
+  const [loading, setLoading] = useState(() => !!businessId && !saved(businessId));
 
   const refresh = useCallback(async () => {
     if (!businessId) return;

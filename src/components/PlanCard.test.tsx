@@ -45,8 +45,8 @@ describe("the plan", () => {
       </OwnBusiness>,
     );
     const card = screen.getByRole("region", { name: "Plan" });
-    expect(await within(card).findByText("More than 500 products")).toBeInTheDocument();
-    expect(card).toHaveTextContent("CA$190 a year · 2 months free");
+    expect(await within(card).findByText("CA$190 a year · 2 months free")).toBeInTheDocument();
+    expect(card).toHaveTextContent("More than 500 products");
     await userEvent.click(within(card).getByText("Monthly"));
     await userEvent.click(within(card).getByRole("button", { name: "Start 14-day free trial" }));
     expect(fetch).toHaveBeenCalledWith("/api/billing/checkout", expect.objectContaining({ body: JSON.stringify({ businessId: "biz", interval: "month" }) }));
