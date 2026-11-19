@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
+import { isEmbedded } from "../lib/embedded";
 import { useConnectResult } from "../lib/connectResult";
 import ShopifyImport from "./ShopifyImport";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import { SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
+import { embeddedLinkCode, shopifyLink, SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -96,6 +97,21 @@ export default function ShopifyCard() {
       setSent(r.sent ? `Sent ${r.sent} stock ${r.sent === 1 ? "level" : "levels"} to Shopify.` : "Shopify already has the latest stock.");
       setState((s) => (s ? { ...s, matched: r.matched, lastPushAt: new Date().toISOString() } : s));
     });
+  const [code, setCode] = useState("");
+  const [linkCode, setLinkCode] = useState("");
+  const link = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    act(async (b, t) => {
+      const r = await shopifyLink(b, code, t);
+      setCode("");
+      setSent(`Linked: ${r.shop} now follows this business.`);
+      setState(await shopifyStatus(b, t));
+    });
+  };
+  const getLinkCode = () =>
+    act(async (_b, t) => {
+      setLinkCode(await embeddedLinkCode(t));
+    });
   const disconnect = () =>
     act(async (b, t) => {
       await shopifyDisconnect(b, t);
@@ -164,6 +180,7 @@ export default function ShopifyCard() {
               {busy ? "Sending…" : "Send stock now"}
             </Button>
             {manage &&
+              !isEmbedded() &&
               (confirming ? (
                 <>
                   <span className="text-sm">Stop syncing with Shopify?</span>
@@ -182,6 +199,24 @@ export default function ShopifyCard() {
               ))}
           </div>
           {confirming && <p className="text-[13px] text-muted">To remove Stavoz from the store completely, also uninstall it in Shopify (Settings → Apps).</p>}
+          {isEmbedded() && <p className="text-[13px] text-muted">This is the store you're in. To stop using Stavoz with it, uninstall Stavoz in Shopify (Settings → Apps).</p>}
+          {isEmbedded() && manage && (
+            <div className="rounded-xl border border-line p-4 flex flex-col gap-2 text-sm">
+              <p className="font-semibold">Already use Stavoz at stavoz.app?</p>
+              <p className="text-muted">
+                Move this store to that business: get a code here, then type it at stavoz.app in Settings → Shopify. What's in this store's Stavoz now is replaced by that business.
+              </p>
+              {linkCode ? (
+                <p role="status">
+                  Your code: <strong className="font-mono text-lg tracking-widest">{linkCode}</strong> · lasts 15 minutes
+                </p>
+              ) : (
+                <Button className="self-start px-4 text-sm" disabled={busy} onClick={getLinkCode}>
+                  Get a code
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -190,7 +225,15 @@ export default function ShopifyCard() {
             <li>Your Shopify store shows what's available in Stavoz. It updates by itself a few seconds after stock changes here.</li>
             <li>Once connected, import your Shopify products in one go. Products you already have here are matched by SKU or barcode.</li>
           </ul>
-          {manage ? (
+          {manage && state.installUrl ? (
+            <div className="flex flex-col gap-2">
+              <a href={state.installUrl} target="_blank" rel="noreferrer" className="self-start inline-flex items-center gap-2 h-11 px-[18px] rounded-[10px] bg-accent text-white font-semibold">
+                <Link2 className="w-[18px] h-[18px]" aria-hidden="true" />
+                Install Stavoz from the Shopify App Store
+              </a>
+              <p className="text-[13px] text-muted">Install it on your store, then open Stavoz from your Shopify admin (Apps → Stavoz). To use this business there, link the store with the code Stavoz shows you in Shopify.</p>
+            </div>
+          ) : manage ? (
             <form onSubmit={connect} className="flex flex-wrap items-end gap-3" noValidate>
               <label className="flex flex-col gap-2 text-sm font-semibold flex-[1_1_240px]">
                 Store address
@@ -211,6 +254,25 @@ export default function ShopifyCard() {
             </form>
           ) : (
             <p className="text-sm text-muted">Ask an owner or manager to connect Shopify.</p>
+          )}
+          {manage && (
+            <form onSubmit={link} className="flex flex-wrap items-end gap-3 pt-2 border-t border-line-soft" noValidate>
+              <label className="flex flex-col gap-2 text-sm font-semibold flex-[1_1_200px]">
+                Installed Stavoz from Shopify already? Code from Stavoz in Shopify (Settings → Shopify)
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="ABCD2345"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-mono font-normal text-ink placeholder:text-muted outline-none focus:border-ink"
+                />
+              </label>
+              <Button type="submit" className="px-4" disabled={busy || !code.trim()}>
+                Link store
+              </Button>
+            </form>
           )}
         </div>
       )}

@@ -29,6 +29,11 @@ create table if not exists public.members (
 );
 create index if not exists members_user on public.members (user_id);
 
+-- A business opened from the Shopify admin is made by the server for the store, without a Stavoz
+-- account, so it has no creator; it remembers its store so installing again finds it
+alter table public.businesses alter column created_by drop not null;
+alter table public.businesses add column if not exists shopify_shop text unique;
+
 -- People the owner has added by email. They join when they sign in with that email.
 create table if not exists public.invites (
   business_id uuid not null references public.businesses (id) on delete cascade,
@@ -198,7 +203,10 @@ alter table public.invites enable row level security;
 alter table public.records enable row level security;
 
 revoke all on public.businesses, public.members, public.invites, public.records from anon, public;
-grant select, update on public.businesses to authenticated;
+grant select on public.businesses to authenticated;
+-- Only the name: which Shopify store a business belongs to is the server's to set
+revoke update on public.businesses from authenticated;
+grant update (name) on public.businesses to authenticated;
 grant select, update, delete on public.members to authenticated;
 grant select, insert, update, delete on public.invites to authenticated;
 grant select, insert, update on public.records to authenticated;
@@ -303,6 +311,9 @@ create table if not exists public.shopify_connections (
   last_push_at timestamptz,
   connected_at timestamptz not null default now()
 );
+-- A code shown inside Shopify, to move a store installed from the App Store to an existing business
+alter table public.shopify_connections add column if not exists link_code text;
+alter table public.shopify_connections add column if not exists link_code_expires timestamptz;
 alter table public.shopify_connections enable row level security;
 revoke all on public.shopify_connections from anon, authenticated, public;
 

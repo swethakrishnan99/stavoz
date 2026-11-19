@@ -12,6 +12,7 @@ import { buildSampleData, sampleBatches } from "../lib/sampleHistory";
 import { addDays, nowStamp, shortDate, todayISO } from "../lib/dates";
 import { withDerived, summarize, needsReorder, reorderItem, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
 import { forecastAll, orderSoon } from "../lib/forecast";
+import { isEmbedded } from "../lib/embedded";
 import { can as roleCan, type Permission } from "../lib/permissions";
 import { crossedReorder, TRANSFER } from "../lib/alerts";
 import { notifyDevice } from "../lib/deviceNotify";
@@ -146,12 +147,16 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   );
   const signedInEmail = cloud.linked ? auth.user?.email : undefined;
   const signedInName = auth.user?.name;
+  const embeddedUser = isEmbedded() && auth.status === "signedIn";
   const currentUser = useMemo(
     (): TeamMember | undefined =>
-      signedInEmail
+      // Inside the Shopify admin, Shopify decides who may open Stavoz: they run the store
+      embeddedUser
+        ? { name: signedInName || "Store staff", email: "", role: "Owner" }
+        : signedInEmail
         ? (team.find((m) => !m.pending && m.email.toLowerCase() === signedInEmail.toLowerCase()) ?? { name: signedInName || signedInEmail, email: signedInEmail, role: "Staff" })
         : (team.find((m) => m.email === me) ?? team.find((m) => m.role === "Owner") ?? team[0]),
-    [signedInEmail, signedInName, team, me]
+    [embeddedUser, signedInEmail, signedInName, team, me]
   );
   const who = firstName(currentUser?.name ?? "");
   const can = useCallback((permission: Permission) => roleCan(currentUser?.role, permission), [currentUser?.role]);

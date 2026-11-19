@@ -42,11 +42,16 @@ export default defineConfig({
         // Never server addresses (Shopify's and Square's return links, /api/…/callback, must reach the server),
         // and never the blog, which is plain pages built after the app (scripts/blog.mjs)
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/blog(\/|$)/, /^\/(sitemap\.xml|robots\.txt)$/],
+        // and never Stavoz inside the Shopify admin (/shopify), which the server sends with its own headers
+        navigateFallbackDenylist: [/^\/api\//, /^\/blog(\/|$)/, /^\/(sitemap\.xml|robots\.txt)$/, /^\/shopify(\/|$)/],
       },
     }),
   ],
   base: '/', // served at the root of https://stavoz.app by Cloudflare Pages
+  // Two pages: the app (index.html), and the same app inside the Shopify admin (shopify.html, at /shopify)
+  build: {
+    rolldownOptions: { input: { main: 'index.html', shopify: 'shopify.html' } },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

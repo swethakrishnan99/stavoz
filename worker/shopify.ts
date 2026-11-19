@@ -8,7 +8,7 @@ import { logServerError } from "./errors";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
-const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
+export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
 const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
@@ -168,7 +168,8 @@ export function pushPlan(variants: ShopifyVariant[], products: StavozProduct[], 
 
 // ── Database ──────────────────────────────────────────────────────────────────────────────────
 
-interface Connection {
+export interface Connection {
+  link_code?: string | null;
   business_id: string;
   shop: string;
   shop_name: string;
@@ -185,7 +186,7 @@ interface Connection {
   connected_at: string;
 }
 
-async function connectionWhere(env: Env, filter: string): Promise<Connection | null> {
+export async function connectionWhere(env: Env, filter: string): Promise<Connection | null> {
   const res = await db(env, `shopify_connections?${filter}&select=*`);
   if (!res.ok) throw new Error(`database ${res.status}`);
   return ((await res.json()) as Connection[])[0] ?? null;
@@ -211,13 +212,13 @@ const saveRecord = (env: Env, businessId: string, collection: string, id: string
 
 // ── Shopify API ───────────────────────────────────────────────────────────────────────────────
 
-interface Tokens {
+export interface Tokens {
   access_token: string;
   refresh_token: string;
   expires_in: number;
 }
 
-async function tokenRequest(env: Env, shop: string, fields: Record<string, string>): Promise<Tokens> {
+export async function tokenRequest(env: Env, shop: string, fields: Record<string, string>): Promise<Tokens> {
   const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
@@ -234,7 +235,7 @@ const expiresAt = (t: Tokens) => new Date(Date.now() + (t.expires_in || 3600) * 
  * each refresh replaces both tokens; a store in the app's own Shopify organization (no refresh token)
  * just asks for a new one with the app's keys.
  */
-async function freshToken(env: Env, conn: Connection) {
+export async function freshToken(env: Env, conn: Connection) {
   if (new Date(conn.expires_at).getTime() - Date.now() > 5 * 60_000) return conn.access_token;
   const t = await tokenRequest(env, conn.shop, conn.refresh_token ? { grant_type: "refresh_token", refresh_token: conn.refresh_token } : { grant_type: "client_credentials" });
   const changes = { access_token: t.access_token, refresh_token: t.refresh_token ?? conn.refresh_token, expires_at: expiresAt(t) };
@@ -397,6 +398,7 @@ async function status(env: Env, request: Request) {
   const c = await connectionWhere(env, `business_id=eq.${businessId}`);
   return json({
     configured: true,
+    ...(/^https:\/\/apps\.shopify\.com\//.test(env.SHOPIFY_INSTALL_URL ?? "") && { installUrl: env.SHOPIFY_INSTALL_URL }),
     connected: !!c,
     ...(c && { shop: c.shop, shopName: c.shop_name, connectedAt: c.connected_at, lastOrderAt: c.last_order_at, lastPushAt: c.last_push_at, matched: c.matched, unmatched: c.unmatched }),
   });
@@ -418,7 +420,7 @@ async function connect(env: Env, request: Request) {
 }
 
 /** Saves a store's sign-in for a business, asks Shopify for order webhooks, and sends stock the first time */
-async function finishConnect(env: Env, origin: string, businessId: string, shop: string, t: Tokens, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<"connected" | "nolocation" | "taken"> {
+export async function finishConnect(env: Env, origin: string, businessId: string, shop: string, t: Tokens, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<"connected" | "nolocation" | "taken"> {
   const info = await gql<{ shop: { name: string; ianaTimezone: string }; locations: { nodes: { id: string; isActive: boolean; fulfillsOnlineOrders: boolean }[] } }>(
     shop,
     t.access_token,
@@ -446,11 +448,34 @@ async function finishConnect(env: Env, origin: string, businessId: string, shop:
   });
   if (res.status === 409) return "taken"; // this store is already linked to another business
   if (!res.ok) throw new Error(`database ${res.status}`);
+  // Remember the store on the business, so installing Stavoz again later finds the same business
+  await db(env, `businesses?id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: shop }) }).catch(() => undefined);
   // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
   await subscribe(shop, t.access_token, `${origin}/api/shopify/webhook`);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
   return "connected";
+}
+
+/**
+ * Shopify asks for a store's data to be erased (shop/redact, after uninstalling). A business that was made
+ * for the store from Shopify, which nobody joined, goes completely. A business that people use outside
+ * Shopify stays theirs, but its Shopify orders lose their customers' names and addresses.
+ */
+export async function redactShop(env: Env, shop: string) {
+  await db(env, `shopify_connections?shop=eq.${shop}`, { method: "DELETE" });
+  const res = await db(env, `businesses?shopify_shop=eq.${shop}&select=id,created_by`);
+  const biz = res.ok ? ((await res.json()) as { id: string; created_by: string | null }[])[0] : undefined;
+  if (!biz) return;
+  const members = await db(env, `members?business_id=eq.${biz.id}&select=user_id&limit=1`);
+  if (!biz.created_by && members.ok && !((await members.json()) as unknown[]).length) {
+    await db(env, `businesses?id=eq.${biz.id}`, { method: "DELETE" });
+    return;
+  }
+  const sales = await db(env, `records?business_id=eq.${biz.id}&collection=eq.sales&id=like.shopify-*&select=id,data`);
+  for (const r of sales.ok ? ((await sales.json()) as { id: string; data: Record<string, unknown> }[]) : [])
+    await saveRecord(env, biz.id, "sales", r.id, { ...r.data, customer: "Removed at the store's request", address: undefined });
+  await db(env, `businesses?id=eq.${biz.id}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: null }) });
 }
 
 /** GET /api/shopify/callback: Shopify sends the owner back here after they allow access */
@@ -600,6 +625,31 @@ async function disconnect(env: Env, request: Request) {
   return json({ ok: true });
 }
 
+/**
+ * POST /api/shopify/link { businessId, code }: the store was installed from the Shopify App Store and got a
+ * business of its own; the owner already used Stavoz, so they move the store to their business with the
+ * code Stavoz showed inside Shopify. The store's own business goes if nobody else uses it.
+ */
+async function link(env: Env, request: Request) {
+  const { businessId, code } = (await request.json()) as { businessId: string; code: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can link a store" }, 403);
+  const clean = String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (clean.length !== 8) return json({ error: "Type the 8-character code Stavoz shows in your Shopify admin." }, 400);
+  const conn = await connectionWhere(env, `link_code=eq.${clean}&link_code_expires=gt.${new Date().toISOString()}`);
+  if (!conn) return json({ error: "That code didn't work. Codes last 15 minutes: get a new one in Shopify (Settings → Shopify)." }, 404);
+  if (conn.business_id === businessId) return json({ ok: true, shop: conn.shop_name || conn.shop });
+  if (await connectionWhere(env, `business_id=eq.${businessId}`)) return json({ error: "This business is already connected to a Shopify store. Disconnect it first." }, 409);
+  const old = conn.business_id;
+  const moved = await db(env, `shopify_connections?business_id=eq.${old}`, { method: "PATCH", body: JSON.stringify({ business_id: businessId, link_code: null, link_code_expires: null, pushed: { webhooks: WEBHOOKS_VERSION }, matched: 0 }) });
+  if (!moved.ok) throw new Error(`database ${moved.status}`);
+  await db(env, `businesses?id=eq.${old}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: null }) });
+  await db(env, `businesses?id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: conn.shop }) });
+  // The store's own business was only made for it: remove it unless someone joined it
+  const members = await db(env, `members?business_id=eq.${old}&select=user_id&limit=1`);
+  if (members.ok && !((await members.json()) as unknown[]).length) await db(env, `businesses?id=eq.${old}&created_by=is.null`, { method: "DELETE" });
+  return json({ ok: true, shop: conn.shop_name || conn.shop });
+}
+
 /** POST /api/shopify/push { businessId }: send stock to Shopify now (any team member) */
 async function push(env: Env, request: Request) {
   if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
@@ -618,12 +668,17 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
   if (!(await verifyWebhook(raw, request.headers.get("x-shopify-hmac-sha256"), env.SHOPIFY_CLIENT_SECRET!))) return json({ error: "Bad signature" }, 401);
   const topic = request.headers.get("x-shopify-topic") ?? "";
   const shop = request.headers.get("x-shopify-shop-domain") ?? "";
+  // 48 hours after uninstalling: erase the store's data (the connection itself went at uninstall)
+  if (topic === "shop/redact" && SHOP.test(shop)) {
+    await redactShop(env, shop);
+    return json({ ok: true });
+  }
   const conn = SHOP.test(shop) ? await connectionWhere(env, `shop=eq.${shop}`) : null;
   if (!conn) return json({ ok: true }); // not linked to a business (any more)
   const body = JSON.parse(raw) as Record<string, unknown>;
   const pushLater = () => ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify push", e)));
 
-  if (topic === "app/uninstalled" || topic === "shop/redact") {
+  if (topic === "app/uninstalled") {
     await db(env, `shopify_connections?business_id=eq.${conn.business_id}`, { method: "DELETE" });
     return json({ ok: true });
   }
@@ -705,6 +760,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/connect" && request.method === "POST") return await connect(env, request);
     if (path === "/api/shopify/disconnect" && request.method === "POST") return await disconnect(env, request);
     if (path === "/api/shopify/push" && request.method === "POST") return await push(env, request);
+    if (path === "/api/shopify/link" && request.method === "POST") return await link(env, request);
     if (path === "/api/shopify/installed" && request.method === "POST") return await installed(env, request, ctx);
     if (path === "/api/shopify/products" && request.method === "POST") return await listProducts(env, request);
     return json({ error: "Not found" }, 404);
