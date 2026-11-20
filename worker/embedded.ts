@@ -67,6 +67,21 @@ async function businessFor(env: Env, request: Request, s: ShopifySession, idToke
   return { id };
 }
 
+/**
+ * Movements never share an insert with other records: a movement changes its product's quantity on
+ * the server, and Postgres refuses to touch that row again in the same insert (same as the app's
+ * pushGroups in src/lib/cloud/records.ts). Order is kept.
+ */
+export function pushGroups<T extends { collection: string }>(records: T[]): T[][] {
+  const groups: T[][] = [];
+  for (const r of records) {
+    const last = groups.at(-1);
+    if (last && (last[0].collection === "movements") === (r.collection === "movements")) last.push(r);
+    else groups.push([r]);
+  }
+  return groups;
+}
+
 async function rows<T>(res: Response, what: string): Promise<T> {
   if (!res.ok) throw new Error(`${what} failed (${res.status})`);
   return (await res.json()) as T;
@@ -125,9 +140,11 @@ export async function handleEmbedded(request: Request, env: Env, ctx?: Ctx): Pro
     case "push": {
       const list = Array.isArray(body.records) ? (body.records as { collection: string; id: string; data: unknown; deleted?: boolean }[]) : [];
       if (list.some((r) => !COLLECTIONS.includes(r.collection) || typeof r.id !== "string")) return json({ error: "Bad record" }, 400);
-      for (let i = 0; i < list.length; i += BATCH) {
-        const batch = list.slice(i, i + BATCH).map((r) => ({ business_id: businessId, collection: r.collection, id: r.id, data: r.data, deleted: !!r.deleted }));
-        await rows(await db(env, "records?on_conflict=business_id,collection,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(batch) }).then(ok), "Saving to the cloud");
+            for (const group of pushGroups(list)) {
+        for (let i = 0; i < group.length; i += BATCH) {
+          const batch = group.slice(i, i + BATCH).map((r) => ({ business_id: businessId, collection: r.collection, id: r.id, data: r.data, deleted: !!r.deleted }));
+          await rows(await db(env, "records?on_conflict=business_id,collection,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(batch) }).then(ok), "Saving to the cloud");
+        }
       }
       return json({ ok: true });
     }

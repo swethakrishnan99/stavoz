@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { FileDown, Mail, CircleCheck } from "lucide-react";
 import Modal from "./Modal";
 import Button from "./Button";
@@ -9,11 +9,20 @@ import { useInventory } from "../state/inventoryContext";
 
 /** Shown after placing an order (and from the product page): send the PO to the supplier. */
 export default function PoPlaced({ po, justPlaced = true, onClose }: { po: number; justPlaced?: boolean; onClose: () => void }) {
-  const { orders, business, suppliers } = useInventory();
+  const { orders, business, suppliers, saveSupplier, can } = useInventory();
   const [pdfError, setPdfError] = useState("");
+  const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState("");
   const doc = poDocument(orders, po);
   if (!doc) return null;
   const supplier = suppliers.find((s) => s.name === doc.supplier);
+  const addEmail = (e: FormEvent) => {
+    e.preventDefault();
+    const value = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return setEmailError("Enter an email like orders@supplier.com.");
+    saveSupplier({ name: doc.supplier, phone: "", leadDays: 3, ...supplier, email: value }, supplier?.name);
+    setEmailError("");
+  };
 
   return (
     <Modal title={justPlaced ? `PO #${po} placed` : `Purchase order #${po}`} subtitle={`${doc.supplier} · needed by ${shortDate(doc.due)}`} onClose={onClose}>
@@ -39,11 +48,29 @@ export default function PoPlaced({ po, justPlaced = true, onClose }: { po: numbe
             <span>{money(doc.total)}</span>
           </li>
         </ul>
-        <p className="text-sm text-muted">
-          {supplier?.email
-            ? `Send it to ${supplier.email}, or save the PDF to print or attach.`
-            : "Add the supplier's email in Settings → Suppliers to send it in one tap, or save the PDF."}
-        </p>
+        {supplier?.email ? (
+          <p className="text-sm text-muted">Send it to {supplier.email}, or save the PDF to print or attach.</p>
+        ) : can("order") ? (
+          <form onSubmit={addEmail} className="flex flex-col gap-2">
+            <label className="flex flex-col gap-2 text-sm font-semibold">
+              {doc.supplier}'s email, to send it in one tap
+              <span className="flex gap-2">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="orders@supplier.com"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-[10px] border border-input text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink"
+                />
+                <Button type="submit">Save email</Button>
+              </span>
+            </label>
+            {emailError && <p role="alert" className="text-sm text-danger">{emailError}</p>}
+            <p className="text-xs text-muted">It's saved in Settings → Suppliers for next time. Or just save the PDF.</p>
+          </form>
+        ) : (
+          <p className="text-sm text-muted">Ask the owner to add {doc.supplier}'s email in Settings → Suppliers, or save the PDF.</p>
+        )}
         {pdfError && <p role="alert" className="text-sm text-danger">{pdfError}</p>}
       </div>
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft pb-[max(16px,env(safe-area-inset-bottom))]">

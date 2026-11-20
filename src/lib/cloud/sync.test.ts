@@ -1,4 +1,4 @@
-import { applyRemote, changesToPush, fingerprint, markSynced, printsOf, sameAsSynced, type SyncedState } from "./records";
+import { applyRemote, changesToPush, fingerprint, markSynced, printsOf, pushGroups, sameAsSynced, type SyncedState } from "./records";
 import { syncRound, type LinkState } from "./syncRound";
 import { memoryBackend } from "./memoryBackend";
 import { newOnHand, DEFAULT_ALERTS, DEFAULT_BUSINESS } from "../sampleData";
@@ -44,6 +44,14 @@ function device(backend: ReturnType<typeof memoryBackend>, businessId: string, s
 }
 
 describe("cloud records", () => {
+  it("never sends a movement in the same request as other records", () => {
+    const r = (collection: string, id: string) => ({ collection, id, data: {} }) as never;
+    const groups = pushGroups([r("products", "new"), r("movements", "m1"), r("movements", "m2"), r("products", "P1"), r("suppliers", "S")]);
+    expect(groups.map((g) => g.map((x: { id: string }) => x.id))).toEqual([["new"], ["m1", "m2"], ["P1", "S"]]);
+    expect(pushGroups([])).toEqual([]);
+  });
+
+
   it("sends only what changed, deletions included", () => {
     const s: SyncedState = { ...empty, products: [product("A", 1), product("B", 2)] };
     const all = changesToPush(s, {});

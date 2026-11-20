@@ -26,4 +26,21 @@ describe("Update stock on the product page", () => {
     await userEvent.click(within(box).getByRole("button", { name: "Increase quantity" }));
     expect(qty).toHaveValue(5);
   });
+
+  it("starts Stock out at 1 and Sold, and goes back to that after saving", async () => {
+    renderApp(<App />, { route: "/products/BKD-0009" });
+    const box = screen.getByRole("region", { name: "Update stock" });
+    await userEvent.click(within(box).getByRole("button", { name: "Stock out" }));
+    const qty = within(box).getByLabelText(/^Quantity/);
+    const reason = within(box).getByLabelText("Reason");
+    expect(qty).toHaveValue(1);
+    expect(reason).toHaveValue("Sold");
+    await userEvent.selectOptions(reason, "Used in production");
+    await userEvent.click(within(box).getByRole("button", { name: "Increase quantity" }));
+    await userEvent.click(within(box).getByRole("button", { name: "Save movement" }));
+    expect(qty).toHaveValue(1);
+    await userEvent.click(within(box).getByRole("button", { name: "Stock in" }));
+    expect(qty).toHaveValue(10);
+    expect(reason).toHaveValue("Supplier delivery");
+  });
 });

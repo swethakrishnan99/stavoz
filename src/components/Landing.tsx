@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
 import { openDemoSite } from "../lib/site";
-import { BarChart3, BellRing, ClipboardList, ScanBarcode, Users, WifiOff } from "lucide-react";
+import { BellRing, ClipboardList, RefreshCw, ScanBarcode, Users, WifiOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import LogoMark from "./Logo";
 import HeroStockCard from "./HeroStockCard";
@@ -11,12 +11,12 @@ import { useAuth } from "../state/authContext";
 import { useStartSetup } from "../lib/useStartSetup";
 
 const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: RefreshCw, title: "Syncs with where you sell", text: "Sales on Shopify and Square take stock out by themselves; sales and supplier bills go to QuickBooks. On Pro." },
   { icon: ScanBarcode, title: "Scan with your phone", text: "Use your camera as a barcode scanner. No extra hardware." },
   { icon: BellRing, title: "Low-stock alerts", text: "Set reorder points and see what to buy before you run out." },
   { icon: ClipboardList, title: "Purchase orders", text: "Create a PO, email or download it as a PDF, then receive it." },
   { icon: WifiOff, title: "Works offline", text: "Install it like an app. Changes sync when you're back online." },
   { icon: Users, title: "Team and roles", text: "Owner, Manager and Staff access, with two-step login." },
-  { icon: BarChart3, title: "Reports", text: "Stock value by category and what moved this week." },
 ];
 
 const primary = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl bg-accent text-white font-bold hover:bg-accent-800 cursor-pointer transition-colors";
@@ -88,9 +88,13 @@ export default function Landing() {
               Know what's on your shelves. Reorder before you run out.
             </h1>
             <p style={{ animationDelay: "0.16s" }} className="hero-in mt-5 text-lg sm:text-xl leading-relaxed text-muted max-w-[560px]">
-              Stavoz is a simple stock tracker for small shops and home businesses. Scan barcodes with your phone, get low-stock alerts and send purchase orders in a few taps.
+              Stavoz keeps one stock list for makers and small shops that sell in more than one place. Scan with your phone, get low-stock alerts and send purchase orders in a few taps.
             </p>
-            <div style={{ animationDelay: "0.24s" }} className="hero-in mt-8 flex flex-wrap gap-3">
+            <p style={{ animationDelay: "0.2s" }} className="hero-in mt-4 inline-flex items-center gap-2 text-[15px] font-semibold text-ink">
+              <RefreshCw className="w-4 h-4 text-accent" aria-hidden="true" />
+              Syncs with Shopify, Square and QuickBooks
+            </p>
+            <div style={{ animationDelay: "0.24s" }} className="hero-in mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={start} className={primary}>
                 Start free
               </button>
