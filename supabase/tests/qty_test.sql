@@ -31,6 +31,18 @@ do $$ begin assert (select (data->>'qty')::int from public.records where id = 'P
 update public.records set deleted = true where id = 'c1';
 do $$ begin assert (select (data->>'qty')::int from public.records where id = 'P1') = 12, 'undoing the count gives 12 back'; end $$;
 
+-- what the app sends after a delivery: the movement, then the product it changed, as two inserts
+-- (one insert holding both is refused by Postgres: "cannot affect row a second time")
+insert into public.records (business_id, collection, id, data) select id, 'products', 'W1', '{"name":"Wax","qty":2}' from b;
+insert into public.records (business_id, collection, id, data) select id, 'movements', 'w1', '{"productId":"W1","kind":"in","qty":5}' from b
+  on conflict (business_id, collection, id) do update set data = excluded.data;
+insert into public.records (business_id, collection, id, data) select id, 'products', 'W1', '{"name":"Soy wax","qty":7}' from b
+  on conflict (business_id, collection, id) do update set data = excluded.data;
+do $$ begin
+  assert (select (data->>'qty')::int from public.records where id = 'W1') = 7, 'delivery of 5 on top of 2';
+  assert (select data->>'name' from public.records where id = 'W1') = 'Soy wax', 'product change saved after the movement';
+end $$;
+
 -- a movement for a product the server doesn't have yet is kept, and changes nothing else
 insert into public.records (business_id, collection, id, data) select id, 'movements', 'x1', '{"productId":"NOPE","kind":"in","qty":1}' from b;
 

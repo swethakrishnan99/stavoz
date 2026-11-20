@@ -9,7 +9,7 @@ import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
 import { DEFAULT_ALERTS, DEFAULT_BUSINESS, TEAM, FIRST_PO_NUMBER, SAMPLE_SUPPLIERS, newOnHand } from "../lib/sampleData";
 import { buildSampleData, sampleBatches } from "../lib/sampleHistory";
-import { addDays, nowStamp, shortDate, todayISO } from "../lib/dates";
+import { addDays, daysBetween, nowStamp, shortDate, todayISO } from "../lib/dates";
 import { withDerived, summarize, needsReorder, reorderItem, recentActivity, valueByCategory, locationSummary } from "../lib/inventory";
 import { forecastAll, orderSoon } from "../lib/forecast";
 import { isEmbedded } from "../lib/embedded";
@@ -411,8 +411,18 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       const placed = lines.map((l) => (l.events?.length ? l : withEvent({ ...l, placedAt: l.placedAt ?? at }, `Ordered ${l.qty} ${l.unit} from ${l.supplier}, due ${shortDate(l.due)}`, at, who)));
       setOrders((o) => ({ ...o, ...Object.fromEntries(placed.map((l) => [l.productId, l])) }));
       setNextPo((n) => Math.max(n, ...lines.map((l) => l.po + 1)));
+      // A supplier typed in for the first time becomes a supplier, so its email and lead time can be saved
+      setSuppliers((list) => {
+        const added: Supplier[] = [];
+        for (const l of lines) {
+          const name = l.supplier.trim();
+          const known = (s: Supplier) => s.name.trim().toLowerCase() === name.toLowerCase();
+          if (name && !list.some(known) && !added.some(known)) added.push({ name, email: "", phone: "", leadDays: Math.max(1, daysBetween(todayISO(), l.due)) });
+        }
+        return added.length ? [...list, ...added] : list;
+      });
     },
-    [setOrders, setNextPo, who]
+    [setOrders, setNextPo, setSuppliers, who]
   );
   const placeOrder = useCallback((order: PurchaseOrder) => placeOrders([order]), [placeOrders]);
 

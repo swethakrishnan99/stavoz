@@ -1,5 +1,5 @@
 // One round of syncing, without React: send this device's changes, then fetch everyone else's.
-import { applyRemote, changesToPush, itemsOf, markSynced, type CloudRecord, type SyncedPrints, type SyncedState } from "./records";
+import { applyRemote, changesToPush, itemsOf, markSynced, pushGroups, type CloudRecord, type SyncedPrints, type SyncedState } from "./records";
 import type { CloudBackend } from "./backend";
 
 export interface LinkState {
@@ -31,7 +31,7 @@ export async function syncRound(backend: CloudBackend, link: LinkState, current:
     const state = current();
     const changes = changesToPush(state, synced);
     if (changes.length) {
-      await backend.push(link.businessId, changes);
+      for (const group of pushGroups(changes)) await backend.push(link.businessId, group);
       pushed = changes.length;
       for (const r of changes) touched.add(r.collection);
       // remember what this device had (not the adjusted copy that was sent)

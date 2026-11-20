@@ -27,6 +27,10 @@ import { useInventory } from "../state/inventoryContext";
 import type { MovementKind, Navigate } from "../types";
 import { usePlan } from "../state/planContext";
 
+/** What each kind of change starts on: taking stock out starts small, so one tap can't empty the shelf */
+const START_QTY: Record<"in" | "out", number> = { in: 10, out: 1 };
+const START_REASON: Record<MovementKind, string> = { in: "Supplier delivery", out: "Sold", count: "Stock count correction" };
+
 const MODES: [MovementKind, string][] = [
   ["in", "Stock in"],
   ["out", "Stock out"],
@@ -65,7 +69,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
   const { forecasts, products, movements, orders, batches: allBatches, recordMovement, undoMovement, updateProduct, makeBatches, addVariants, addBatch, removeBatch, can, business, reserved } = useInventory();
   const [mode, setMode] = useState<MovementKind>("in");
   const [qty, setQty] = useState(10);
-  const [reason, setReason] = useState(REASONS[0]);
+  const [reason, setReason] = useState(START_REASON.in);
   const [note, setNote] = useState("");
   const [dialog, setDialog] = useState<"edit" | "label" | "move" | "po" | "recipe" | "variants" | "bundle" | null>(null);
   const [notice, setNotice] = useState("");
@@ -107,8 +111,15 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
     recordMovement(p.id, { mode, qty, reason, note: note.trim() });
     setNotice(`Saved. ${p.name} is now ${preview} ${p.unit}.`);
     setCanUndo(true);
-    setQty(mode === "count" ? preview : 10);
+    setQty(mode === "count" ? preview : START_QTY[mode]);
     setNote("");
+  };
+
+  const changeMode = (next: MovementKind) => {
+    if (next === mode) return;
+    setMode(next);
+    setQty(next === "count" ? p.qty : START_QTY[next]);
+    setReason(START_REASON[next]);
   };
 
   const undoLatest = () => {
@@ -229,7 +240,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
           <div className="box-head mb-0!">
             <h2 id="adj-h" className="text-lg font-bold">Update stock</h2>
           </div>
-          <ModeToggle modes={MODES} value={mode} onChange={setMode} />
+          <ModeToggle modes={MODES} value={mode} onChange={changeMode} />
           <div>
             <div className="text-sm font-semibold mb-2">Quantity</div>
             <div className="flex items-center gap-3">

@@ -130,6 +130,22 @@ export function changesToPush(s: SyncedState, synced: SyncedPrints): CloudRecord
   return [...first, ...movements, ...rest];
 }
 
+/**
+ * Splits what to send into requests the database can take: stock movements never share a request
+ * with other records. A movement changes its product's quantity on the server (apply_movement), and
+ * Postgres refuses to change the same product row again in that same insert ("ON CONFLICT DO UPDATE
+ * command cannot affect row a second time"). Order is kept: new products, movements, then the rest.
+ */
+export function pushGroups(records: CloudRecord[]): CloudRecord[][] {
+  const groups: CloudRecord[][] = [];
+  for (const r of records) {
+    const last = groups.at(-1);
+    if (last && (last[0].collection === "movements") === (r.collection === "movements")) last.push(r);
+    else groups.push([r]);
+  }
+  return groups;
+}
+
 /** Fingerprints after the given records were sent (or received) successfully */
 export function markSynced(synced: SyncedPrints, records: CloudRecord[]): SyncedPrints {
   const next: SyncedPrints = { ...synced };
