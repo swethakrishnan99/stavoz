@@ -1,6 +1,6 @@
 import { isEmbedded } from "../lib/embedded";
 import { usePlan } from "../state/planContext";
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Truck } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
@@ -17,6 +17,7 @@ const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[]
   { key: "movements", label: "Stock movements", icon: ArrowLeftRight },
   { key: "locations", label: "Locations", icon: MapPin },
   { key: "reports", label: "Reports", icon: BarChart3 },
+  { key: "assistant", label: "Ask Stavoz", icon: Sparkles },
   { key: "settings", label: "Settings", icon: Settings },
 ];
 

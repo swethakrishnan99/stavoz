@@ -2,6 +2,7 @@
 create extension if not exists pgcrypto;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;

@@ -14,6 +14,7 @@ import ProductDetail from "./components/ProductDetail";
 import ScanCount from "./components/ScanCount";
 import StockMovements from "./components/StockMovements";
 import Sales from "./components/Sales";
+import Assistant from "./components/Assistant";
 import Deliveries from "./components/Deliveries";
 import Locations from "./components/Locations";
 import Reports from "./components/Reports";
@@ -50,6 +51,7 @@ const PATHS: Partial<Record<Screen, string>> = {
   reports: "/reports",
   settings: "/settings",
   scan: "/scan",
+  assistant: "/ask",
 };
 
 // Which nav item to highlight for the current address
@@ -271,6 +273,7 @@ export default function App() {
         <Route path="/movements" element={<StockMovements onNavigate={navigate} />} />
         <Route path="/orders" element={<Sales />} />
         <Route path="/deliveries" element={<Deliveries />} />
+        <Route path="/ask" element={<Assistant />} />
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />
         <Route path="/reports" element={can("viewReports") ? <Reports onOrderBySupplier={() => setOrderingBySupplier(true)} /> : <NotAllowed what="Reports" />} />
         <Route path="/settings" element={<Settings tab="business" />} />

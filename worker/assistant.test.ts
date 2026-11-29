@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { answerOf, handleAssistant, LIMITS, MODEL } from "./assistant";
+import type { Env } from "./shared";
+
+const BIZ = "00000000-0000-4000-8000-0000000000b1";
+let counts: Record<string, number>;
+let ran: { model: string; input: { messages: { role: string; content: string }[] } }[];
+let pro: boolean;
+let member: boolean;
+
+const ai = { run: vi.fn(async (model: string, input: Record<string, unknown>) => (ran.push({ model, input } as never), { response: "- Order **soy wax**: 3 kg left." })) };
+const env = { SUPABASE_URL: "https://db.test", SUPABASE_PUBLISHABLE_KEY: "pk", SUPABASE_SERVICE_KEY: "k", AI: ai } as unknown as Env;
+
+beforeEach(() => {
+  counts = {};
+  ran = [];
+  pro = false;
+  member = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/rpc/assistant_take")) {
+        const { p_key, p_limit } = JSON.parse(String(init?.body));
+        if ((counts[p_key] ?? 0) >= p_limit) return Response.json(null);
+        counts[p_key] = (counts[p_key] ?? 0) + 1;
+        return Response.json(counts[p_key]);
+      }
+      if (url.endsWith("/rpc/my_role")) return Response.json(member ? "Owner" : null);
+      if (url.includes("/subscriptions?")) return Response.json(pro ? [{ business_id: BIZ, source: "manual", status: "active" }] : []);
+      return new Response("unexpected " + url, { status: 500 });
+    }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const ask = (body: Record<string, unknown>, headers: Record<string, string> = {}, e: Env = env) =>
+  handleAssistant(new Request("https://stavoz.app/api/assistant/ask", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }), e);
+
+describe("Ask Stavoz", () => {
+  it("answers a team member from the business summary, with the rules first", async () => {
+    const res = await ask({ businessId: BIZ, question: "What should I reorder?", context: "Products: Soy wax | 3 kg", history: [{ role: "user", text: "hi" }, { role: "assistant", text: "Hello" }] }, { Authorization: "Bearer t" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ answer: "- Order **soy wax**: 3 kg left.", remaining: LIMITS.free - 1, limit: LIMITS.free });
+    const { model, input } = ran[0];
+    expect(model).toBe(MODEL);
+    expect(input.messages[0].role).toBe("system");
+    expect(input.messages[0].content).toContain("Business data:\nProducts: Soy wax | 3 kg");
+    expect(input.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(counts[`business:${BIZ}`]).toBe(1);
+    expect(counts.all).toBe(1);
+  });
+
+  it("stops at the day's limit: free, Pro, and visitors by a scrambled address", async () => {
+    for (let i = 0; i < LIMITS.free; i++) await ask({ businessId: BIZ, question: "q", context: "" }, { Authorization: "Bearer t" });
+    const over = await ask({ businessId: BIZ, question: "q", context: "" }, { Authorization: "Bearer t" });
+    expect(over.status).toBe(429);
+    expect((await over.json()).error).toContain(`Pro gets ${LIMITS.pro} a day`);
+
+    pro = true;
+    counts = {};
+    expect((await (await ask({ businessId: BIZ, question: "q" }, { Authorization: "Bearer t" })).json()).limit).toBe(LIMITS.pro);
+
+    const visitor = await ask({ question: "q", context: "demo" }, { "CF-Connecting-IP": "203.0.113.9" });
+    expect((await visitor.json()).limit).toBe(LIMITS.visitor);
+    const key = Object.keys(counts).find((k) => k.startsWith("visitor:"))!;
+    expect(key).not.toContain("203.0.113.9");
+  });
+
+  it("keeps all of Stavoz inside the free allowance", async () => {
+    const res = await ask({ question: "q" }, {}, { ...env, ASSISTANT_DAILY_CAP: "1" } as Env);
+    expect(res.status).toBe(200);
+    const next = await ask({ question: "q" }, { "CF-Connecting-IP": "198.51.100.1" }, { ...env, ASSISTANT_DAILY_CAP: "1" } as Env);
+    expect(next.status).toBe(503);
+    expect(ran).toHaveLength(1);
+  });
+
+  it("refuses people outside the business, empty or long questions, and works only when set up", async () => {
+    member = false;
+    expect((await ask({ businessId: BIZ, question: "q" }, { Authorization: "Bearer t" })).status).toBe(403);
+    expect((await ask({ question: "  " })).status).toBe(400);
+    expect((await ask({ question: "x".repeat(501) })).status).toBe(400);
+    expect((await ask({ question: "q" }, {}, { ...env, AI: undefined } as Env)).status).toBe(503);
+    expect(ran).toHaveLength(0);
+  });
+
+  it("says so when the model fails, without counting it as an answer", async () => {
+    ai.run.mockRejectedValueOnce(new Error("3036: daily free allocation exceeded"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await ask({ question: "q" });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toContain("couldn't answer just now");
+  });
+
+  it("reads the answer in either shape the model gives it", () => {
+    expect(answerOf({ response: "Hi" })).toBe("Hi");
+    expect(answerOf({ choices: [{ message: { content: "<think>hmm</think>\nHello" } }] })).toBe("Hello");
+    expect(answerOf(null)).toBe("");
+  });
+});

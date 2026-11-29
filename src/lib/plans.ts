@@ -4,6 +4,7 @@ export const PRO_FEATURES = [
   "More than 3 people on the team",
   "Shopify, Square and QuickBooks: stock, orders and books stay in step by themselves",
   "When to order: \"order 40 by Friday\", from sales speed and supplier wait",
+  "Ask Stavoz: 100 AI questions a day instead of 10",
 ];
 
 /** Free's product limit, as a sentence when adding `adding` products would go over it (null when it's fine) */

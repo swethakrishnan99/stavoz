@@ -2,6 +2,10 @@
 // and talking to the database with the service key. Runs on the server only.
 
 export interface Env {
+  /** Workers AI (wrangler.jsonc "ai"), for Ask Stavoz (worker/assistant.ts) */
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+  /** Questions a day for all of Stavoz together (default 150, inside the free Workers AI allowance) */
+  ASSISTANT_DAILY_CAP?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
