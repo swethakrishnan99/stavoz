@@ -32,6 +32,16 @@ describe("Ask Stavoz", () => {
     expect(screen.getByLabelText("Your question")).toHaveValue("How much flour do I have?");
   });
 
+  it("can be left for another page, even where scrolling returns a promise (newer Chrome)", async () => {
+    const scroll = vi.fn(() => Promise.resolve());
+    Object.defineProperty(Element.prototype, "scrollIntoView", { value: scroll, configurable: true, writable: true });
+    renderApp(<App />, { route: "/ask" });
+    expect(scroll).toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Settings" }));
+    expect(screen.queryByText("Something went wrong")).not.toBeInTheDocument();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   it("opens from the menu", async () => {
     renderApp(<App />);
     await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Ask Stavoz" }));
