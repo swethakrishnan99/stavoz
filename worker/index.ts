@@ -6,6 +6,7 @@ import { handleErrors, logServerError, pruneErrors } from "./errors";
 import { handleEmbedded, shopifyPage } from "./embedded";
 import { handleBilling } from "./billing";
 import { handleAccount } from "./account";
+import { handleAssistant } from "./assistant";
 import { checkErrors, health } from "./alerts";
 import type { Env } from "./shared";
 
@@ -20,6 +21,7 @@ export default {
       if (pathname === "/api/errors") return await handleErrors(request, env);
       if (pathname === "/api/health") return await health(env);
       if (pathname.startsWith("/api/account/")) return await handleAccount(request, env);
+      if (pathname.startsWith("/api/assistant/")) return await handleAssistant(request, env);
       if (pathname === "/shopify" || pathname.startsWith("/shopify/")) return await shopifyPage(request, env);
       if (pathname.startsWith("/api/embedded/")) return await handleEmbedded(request, env, ctx);
       if (pathname.startsWith("/api/billing/")) return await handleBilling(request, env);

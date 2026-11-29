@@ -239,7 +239,7 @@ export interface ImportError {
 }
 
 /** Screens the app can open, with an optional filter */
-export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan" | "sales" | "deliveries";
+export type Screen = "dashboard" | "products" | "product" | "movements" | "locations" | "reports" | "settings" | "scan" | "sales" | "deliveries" | "assistant";
 
 export interface NavFilter {
   id?: string;

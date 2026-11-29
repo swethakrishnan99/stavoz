@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import PublicPage from "./PublicPage";
 import { SUPPORT_EMAIL } from "../lib/site";
 
-const UPDATED = "November 18, 2026";
+const UPDATED = "November 29, 2026";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -59,6 +59,14 @@ export default function Privacy() {
             message.
           </p>
           <p>
+            <strong>Ask Stavoz (the AI assistant).</strong> When you ask it a question, your question and a summary of the business (products,
+            quantities, costs and prices, recent stock movements, open orders and suppliers' names) are sent to{" "}
+            <strong>Cloudflare Workers AI</strong> to write the answer. Customers' names, addresses and emails are never included. We don't
+            keep your questions or the answers; we only count how many questions each business asks a day (for visitors without an account, a
+            scrambled form of the internet address, never the address itself), and delete those counts after a week. Cloudflare doesn't use
+            them to train AI models. Don't use the assistant if you'd rather this data isn't sent.
+          </p>
+          <p>
             <strong>Problem reports.</strong> If the app or our server runs into an error, it sends us a short note: what went wrong, on which
             page, which version, and your browser type. Before saving it, our server removes email addresses, sign-in tokens, long numbers and
             anything after a "?" in addresses. We use these notes only to fix problems, and delete them after 30 days.
@@ -99,7 +107,7 @@ export default function Privacy() {
         <Part title="Who helps us run Stavoz">
           <p>
             <strong>Supabase</strong> stores accounts and business data and sends account emails. <strong>Cloudflare</strong> delivers the
-            website and runs our server. <strong>Stripe</strong> takes card payments for Pro. They process data only to provide these services to us, and their servers may be outside Canada, so
+            website, runs our server and answers Ask Stavoz questions with its AI. <strong>Stripe</strong> takes card payments for Pro. They process data only to provide these services to us, and their servers may be outside Canada, so
             your data may be stored or processed in other countries, such as the United States.
           </p>
           <p>Your business data is only visible to people you add to your team. Row-level security in our database enforces this.</p>

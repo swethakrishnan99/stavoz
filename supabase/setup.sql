@@ -381,3 +381,32 @@ create table if not exists public.subscriptions (
 );
 alter table public.subscriptions enable row level security;
 revoke all on public.subscriptions from anon, authenticated, public;
+
+-- ── Ask Stavoz ──────────────────────────────────────────────────────────────────────────────
+
+-- Questions asked each day (UTC), per business, per visitor (a scrambled IP address, never the address
+-- itself) and for all of Stavoz ('all'). Only the server uses it (worker/assistant.ts); rows older than
+-- a week are deleted as new ones come in.
+create table if not exists public.assistant_usage (
+  key text not null,
+  day date not null default current_date,
+  count int not null default 0,
+  primary key (key, day)
+);
+alter table public.assistant_usage enable row level security;
+revoke all on public.assistant_usage from anon, authenticated, public;
+
+-- Takes one question from today's allowance: the new count, or null when the limit is reached
+create or replace function public.assistant_take(p_key text, p_limit int) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if p_limit < 1 then return null; end if;
+  insert into public.assistant_usage (key, day, count) values (p_key, current_date, 1)
+  on conflict (key, day) do update set count = assistant_usage.count + 1 where assistant_usage.count < p_limit
+  returning count into n;
+  if n = 1 and p_key = 'all' then delete from public.assistant_usage where day < current_date - 7; end if;
+  return n;
+end $$;
+revoke all on function public.assistant_take(text, int) from public, anon, authenticated;
+grant execute on function public.assistant_take(text, int) to service_role;
