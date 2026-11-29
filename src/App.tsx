@@ -314,6 +314,8 @@ export default function App() {
 
 /** Sends the browser to the same page on stavoz.app */
 function LeaveForMainSite({ path }: { path: string }) {
-  useEffect(() => goToMainSite(path), [path]);
+  useEffect(() => {
+    goToMainSite(path);
+  }, [path]);
   return null;
 }

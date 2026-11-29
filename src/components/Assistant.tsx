@@ -43,7 +43,10 @@ export default function Assistant() {
   const [left, setLeft] = useState<{ remaining: number; limit: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }), [turns, asking]);
+  // Braces matter: newer browsers return a promise from scrollIntoView, and an effect may only return a clean-up function
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
+  }, [turns, asking]);
 
   const ask = async (text: string) => {
     const q = text.trim();
