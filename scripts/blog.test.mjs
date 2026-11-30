@@ -2,7 +2,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, parsePost, readPosts, readingMinutes, relatedTo, renderPost, slugify } from "./blog.mjs";
+import { build, HOME_IMAGES, parsePost, postPage, readPosts, readingMinutes, relatedTo, renderPost, sitemap, slugify } from "./blog.mjs";
 
 const post = (name, date, tags, extra = "") => `---
 title: ${name}
@@ -77,5 +77,21 @@ describe("blog", () => {
       // internal links point at posts that exist
       for (const [, slug] of p.body.matchAll(/\]\(\/blog\/([a-z0-9-]+)\/\)/g)) expect(posts.map((x) => x.slug)).toContain(slug);
     }
+  });
+});
+
+describe("images for Google", () => {
+  it("lists the home page screenshots in the sitemap", () => {
+    const xml = sitemap([], [], "2026-11-30");
+    expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    for (const i of HOME_IMAGES) expect(xml).toContain(`<image:loc>https://stavoz.app${i}</image:loc>`);
+    expect(xml.match(/<image:image>/g)).toHaveLength(HOME_IMAGES.length);
+  });
+
+  it("gives every post the large preview picture", () => {
+    const post = parsePost("---\ntitle: Counting stock\ndescription: How to count stock quickly.\ndate: 2026-11-01\n---\nCount it.", "counting-stock.md");
+    const html = postPage(post, [post]);
+    expect(html).toContain('content="https://stavoz.app/images/stavoz-og.jpg"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
   });
 });
