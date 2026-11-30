@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { HIGHLIGHT_MS } from "../lib/timing";
 import { Check, ChevronRight, Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import AddProduct from "./AddProduct";
 import Button from "./Button";
@@ -35,7 +36,13 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
   const { products, locations, locationNames, orders, business, can, rawProduct, updateProduct } = useInventory();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [saved, setSaved] = useState("");
+  const [saved, setSaved] = useState(""); // the product just edited, highlighted for a moment
+
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(""), HIGHLIGHT_MS);
+    return () => clearTimeout(t);
+  }, [saved]);
   const canEdit = can("editProducts");
   const editingProduct = editingId ? rawProduct(editingId) : undefined;
   const deletingProduct = deletingId ? rawProduct(deletingId) : undefined;

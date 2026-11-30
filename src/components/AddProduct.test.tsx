@@ -60,3 +60,19 @@ describe("after adding a product", () => {
     vi.useRealTimers();
   });
 });
+
+describe("after editing a product", () => {
+  it("lights up the edited row, then it fades by itself", async () => {
+    const { default: App } = await import("../App");
+    renderApp(<App />, { route: "/products" });
+    const name = "All-purpose flour, 10 kg";
+    const row = () => within(screen.getByRole("table")).getByText(name).closest("tr")!;
+    await userEvent.click(within(row()).getByRole("button", { name: /^Edit / }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save changes" }));
+    expect(row()).toHaveClass("bg-success-100");
+    await act(() => vi.advanceTimersByTimeAsync(6100));
+    expect(row()).not.toHaveClass("bg-success-100");
+    vi.useRealTimers();
+  });
+});

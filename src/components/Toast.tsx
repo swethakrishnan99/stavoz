@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Check, X } from "lucide-react";
+import { HIGHLIGHT_MS } from "../lib/timing";
 
 /** Short confirmation at the bottom of the screen, with an optional action such as Undo. Hides itself after 6 seconds. */
 export interface ToastProps {
@@ -11,7 +12,7 @@ export interface ToastProps {
 
 export default function Toast({ message, action, onAction, onClose }: ToastProps) {
   useEffect(() => {
-    const t = setTimeout(onClose, 6000);
+    const t = setTimeout(onClose, HIGHLIGHT_MS);
     return () => clearTimeout(t);
   }, [message, onClose]);
 

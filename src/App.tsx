@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { HIGHLIGHT_MS } from "./lib/timing";
 import { goToMainSite, isDemoSite } from "./lib/site";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import Sidebar from "./components/Sidebar";
@@ -68,9 +69,6 @@ interface ProductsRouteProps {
   onReceive: (productId: string) => void;
   onDelete: (productId: string) => void;
 }
-
-/** How long a just-added product stays highlighted in Products */
-const NEW_ROW_MS = 6000;
 
 function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDelete }: ProductsRouteProps) {
   const [params] = useSearchParams();
@@ -163,7 +161,7 @@ export default function App() {
   // The new product's row is lit up long enough to spot it, then goes back to normal
   useEffect(() => {
     if (!newProductId) return;
-    const t = setTimeout(() => setNewProductId(null), NEW_ROW_MS);
+    const t = setTimeout(() => setNewProductId(null), HIGHLIGHT_MS);
     return () => clearTimeout(t);
   }, [newProductId]);
 
