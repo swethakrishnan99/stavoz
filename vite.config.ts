@@ -14,7 +14,10 @@ export default defineConfig({
     tailwindcss(),
     // Makes Stavoz installable on phones and computers, and lets it open without internet
     VitePWA({
-      registerType: 'autoUpdate',
+      // src/main.tsx registers it: a new version is taken at once when Stavoz has just opened,
+      // otherwise offered with a Refresh bar (UpdateBanner) so nothing half-typed is lost
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'Stavoz',
