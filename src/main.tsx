@@ -7,6 +7,8 @@ import InventoryProvider from './state/InventoryProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import AuthProvider from './state/AuthProvider'
 import { installErrorReporting } from './lib/errorReport'
+import { registerSW } from 'virtual:pwa-register'
+import { updateReady } from './lib/appUpdate'
 
 // Plain addresses like https://stavoz.app/products/ING-0012. Cloudflare Pages serves index.html for any
 // path that isn't a file, so a refresh or a shared link opens the right page.
@@ -41,6 +43,29 @@ if (!serverAddress) {
 }
 
 installErrorReporting()
+
+// The offline copy. Without this, Stavoz opened the version saved last time, and the newest only after a
+// refresh. A newer version found in the first seconds after opening is taken at once (nothing typed yet);
+// later, the Refresh bar offers it. An open tab looks for one every half hour and when it's looked at again.
+const openedAt = Date.now()
+if (!serverAddress && 'serviceWorker' in navigator) {
+  const update = registerSW({
+    onNeedRefresh() {
+      if (Date.now() - openedAt < 8000) void update(true)
+      else updateReady(() => void update(true))
+    },
+    onRegisteredSW(_url, registration) {
+      if (!registration) return
+      const check = () => {
+        if (navigator.onLine) registration.update().catch(() => {})
+      }
+      setInterval(check, 30 * 60 * 1000)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') check()
+      })
+    },
+  })
+}
 
 // (Don't start the app on a server address: it would move to the dashboard before the reload.)
 if (!serverAddress) createRoot(document.getElementById('root')!).render(

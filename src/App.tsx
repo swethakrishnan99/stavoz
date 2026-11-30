@@ -32,6 +32,7 @@ import PoPlaced from "./components/PoPlaced";
 import OrderBySupplier from "./components/OrderBySupplier";
 import DemoBanner from "./components/DemoBanner";
 import SyncBanner from "./components/SyncBanner";
+import UpdateBanner from "./components/UpdateBanner";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
@@ -257,6 +258,7 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col">
       {mode === "demo" && <DemoBanner />}
       <SyncBanner />
+      <UpdateBanner />
       <Routes>
         <Route
           path="/dashboard"
