@@ -69,6 +69,9 @@ interface ProductsRouteProps {
   onDelete: (productId: string) => void;
 }
 
+/** How long a just-added product stays highlighted in Products */
+const NEW_ROW_MS = 6000;
+
 function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDelete }: ProductsRouteProps) {
   const [params] = useSearchParams();
   return (
@@ -154,7 +157,15 @@ export default function App() {
     setAdding(false);
     navigate("products");
     setNewProductId(product.id);
+    setToast({ message: `Added ${product.name} (${product.id})` });
   }
+
+  // The new product's row is lit up long enough to spot it, then goes back to normal
+  useEffect(() => {
+    if (!newProductId) return;
+    const t = setTimeout(() => setNewProductId(null), NEW_ROW_MS);
+    return () => clearTimeout(t);
+  }, [newProductId]);
 
   function handleOrder(order: PurchaseOrder) {
     placeOrder(order);
