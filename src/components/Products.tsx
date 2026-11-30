@@ -143,13 +143,6 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
         </p>
       )}
 
-      {newProductId && (
-        <p role="status" className="flex items-center gap-2 px-4 py-3 rounded-xl bg-success-100 text-success text-sm font-semibold">
-          <Check className="w-4 h-4" strokeWidth={2.4} />
-          Added {products.find((p) => p.id === newProductId)?.name} ({newProductId})
-        </p>
-      )}
-
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 h-11 px-3.5 bg-white border border-input rounded-[10px] flex-[1_1_280px] focus-within:border-ink">
           <Search className="w-[18px] h-[18px] text-muted" aria-hidden="true" />
@@ -276,7 +269,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                   key={r.id}
                   // the whole row opens the product (the buttons in it do their own thing)
                   onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, select") && onNavigate("product", { id: r.id })}
-                  className={`group border-t border-line-soft hover:bg-cream/60 cursor-pointer ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}
+                  className={`group border-t border-line-soft hover:bg-cream/60 cursor-pointer transition-colors duration-700 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}
                 >
                   <td className="py-3 px-5">
                     <div className="flex items-center gap-3">

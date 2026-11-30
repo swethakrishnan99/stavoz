@@ -68,8 +68,11 @@ interface AddProductProps {
   onClose: () => void;
 }
 
+/** The category picker's "+ New category…" choice */
+const NEW_CATEGORY = "__new_category__";
+
 export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }: AddProductProps) {
-  const { products, movements, orders, locationNames, business, suppliers } = useInventory();
+  const { products, movements, orders, locationNames, business, setBusiness, suppliers } = useInventory();
   const plan = usePlan();
   const categories = business.categories;
   const customFields = business.customFields;
@@ -112,6 +115,15 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           supplier: "",
         }
   );
+  const [newCategory, setNewCategory] = useState<string | null>(null); // typing a category that doesn't exist yet
+  const addCategory = () => {
+    const name = (newCategory ?? "").trim();
+    if (!name) return;
+    const known = categories.find((c) => c.toLowerCase() === name.toLowerCase());
+    if (!known) setBusiness({ ...business, categories: [...categories, name] });
+    setForm((f) => ({ ...f, cat: known ?? name }));
+    setNewCategory(null);
+  };
   const [errors, setErrors] = useState<FormErrors>({});
 
   const set = (key: keyof FormState) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -219,10 +231,42 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
             </datalist>
           </Field>
           <Field label="Category">
-            <select name="cat" value={form.cat} onChange={set("cat")} className={`${inputClass} border-input`}>
+            <select
+              name="cat"
+              value={newCategory === null ? form.cat : NEW_CATEGORY}
+              onChange={(e) => {
+                if (e.target.value === NEW_CATEGORY) return setNewCategory("");
+                setNewCategory(null);
+                set("cat")(e);
+              }}
+              className={`${inputClass} border-input`}
+            >
               {categories.map((c) => <option key={c}>{c}</option>)}
               {!categories.includes(form.cat) && <option>{form.cat}</option>}
+              <option value={NEW_CATEGORY}>+ New category…</option>
             </select>
+            {newCategory !== null && (
+              <span className="flex gap-2 mt-2">
+                <input
+                  aria-label="New category name"
+                  autoFocus
+                  value={newCategory}
+                  maxLength={40}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCategory();
+                    }
+                  }}
+                  placeholder="e.g. Shrimp, Plants, Fish food"
+                  className={`${inputClass} border-input flex-1 min-w-0`}
+                />
+                <Button type="button" onClick={addCategory} disabled={!newCategory.trim()}>
+                  Add
+                </Button>
+              </span>
+            )}
           </Field>
           <Field label="Location">
             <select name="loc" value={form.loc} onChange={set("loc")} className={`${inputClass} border-input`}>
