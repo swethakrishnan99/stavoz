@@ -45,6 +45,7 @@ export function reorderItem(p: DerivedProduct): ReorderItem {
     unit: p.unit,
     unitCost: p.unitCost,
     supplier: p.supplier,
+    ...(p.pack && { pack: p.pack }),
   };
 }
 

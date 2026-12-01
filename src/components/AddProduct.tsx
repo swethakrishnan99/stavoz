@@ -6,6 +6,7 @@ import ProductTile from "./ProductTile";
 import StatusChip from "./StatusChip";
 import { money, stockStatus } from "../lib/sampleData";
 import { nextSku } from "../lib/productCsv";
+import { readPack } from "../lib/packs";
 import { tintFor } from "../lib/templates";
 import { shrinkPhoto } from "../lib/photo";
 import { checkValue, cleanFieldValues, fieldValue, mergeFieldValues } from "../lib/customFields";
@@ -57,6 +58,8 @@ interface FormState {
   cost: string;
   price: string;
   supplier: string;
+  packSize: string;
+  packName: string;
 }
 type FormErrors = Partial<Record<keyof FormState, string>>;
 
@@ -100,6 +103,8 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           cost: String(product.unitCost),
           price: product.price ? String(product.price) : "",
           supplier: product.supplier ?? "",
+          packSize: product.pack ? String(product.pack.size) : "",
+          packName: product.pack?.name ?? "",
         }
       : {
           name: "",
@@ -113,6 +118,8 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           cost: "",
           price: "",
           supplier: "",
+          packSize: "",
+          packName: "",
         }
   );
   const [newCategory, setNewCategory] = useState<string | null>(null); // typing a category that doesn't exist yet
@@ -155,6 +162,8 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
     if (form.reorder !== "" && (reorder < 0 || !Number.isInteger(reorder))) er.reorder = "Enter a whole number.";
     if (form.cost !== "" && cost < 0) er.cost = "Enter 0 or more.";
     if (form.price !== "" && price < 0) er.price = "Enter 0 or more.";
+    const { error: packError } = readPack(form.packSize, form.packName);
+    if (packError) er.packSize = packError;
     return { er, sku };
   }
 
@@ -168,13 +177,14 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
     setFieldErrors(fer);
     const firstBad = Object.keys(er)[0] ?? (Object.keys(fer)[0] && `field-${Object.keys(fer)[0]}`);
     if (firstBad) {
-      if (er.reorder || er.cost || er.price || er.sku || Object.keys(fer).length) setMoreOpen(true);
+      if (er.reorder || er.cost || er.price || er.sku || er.packSize || Object.keys(fer).length) setMoreOpen(true);
       const form = e.currentTarget;
       const focus = () => form.querySelector<HTMLElement>(`[name="${firstBad}"]`)?.focus();
       if (form.querySelector(`[name="${firstBad}"]`)) focus();
       else setTimeout(focus); // the details section appears on the next render
       return;
     }
+    const { pack } = readPack(form.packSize, form.packName);
     if (product) {
       onSave?.(product.id, {
         name,
@@ -188,6 +198,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
         price: price || undefined,
         supplier: form.supplier,
         barcode: form.barcode.trim(),
+        pack,
         photo: photo || undefined,
         fields: mergeFieldValues(customFields, product.fields, fieldValues),
       });
@@ -207,6 +218,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
       ...(price > 0 && { price }),
       supplier: form.supplier,
       barcode: form.barcode.trim(),
+      ...(pack && { pack }),
       ...(photo && { photo }),
       ...(cleanFieldValues(customFields, fieldValues) && { fields: cleanFieldValues(customFields, fieldValues) }),
     });
@@ -312,7 +324,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
             <ChevronDown className={`w-4 h-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden="true" />
             {moreOpen
               ? "Fewer details"
-              : `More details: reorder point, cost, price, supplier, SKU, barcode${customFields.length ? `, ${customFields.map((f) => f.name.toLowerCase()).join(", ")}` : ""}`}
+              : `More details: reorder point, cost, price, supplier, pack size, SKU, barcode${customFields.length ? `, ${customFields.map((f) => f.name.toLowerCase()).join(", ")}` : ""}`}
           </button>
           {moreOpen && (
             <>
@@ -331,6 +343,12 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
               {suppliers.map((s) => <option key={s.name}>{s.name}</option>)}
               {form.supplier && !suppliers.some((s) => s.name === form.supplier) && <option>{form.supplier}</option>}
             </select>
+          </Field>
+          <Field label="Comes in packs of" hint="(optional, e.g. a case of 24)" error={errors.packSize}>
+            <div className="flex gap-2">
+              <input name="packSize" type="number" min="2" step="1" inputMode="numeric" value={form.packSize} onChange={set("packSize")} placeholder="24" aria-label="How many in one pack" className={`${inputClass.replace("w-full", "w-24")} ${border("packSize")} shrink-0`} aria-invalid={!!errors.packSize} />
+              <input name="packName" type="text" value={form.packName} onChange={set("packName")} placeholder="case" aria-label="What the pack is called" className={`${inputClass.replace("w-full", "min-w-0")} border-input flex-1`} />
+            </div>
           </Field>
           <Field label="SKU" hint={editing ? "(can't be changed)" : "(optional)"} error={errors.sku}>
             <input name="sku" type="text" value={form.sku} onChange={set("sku")} placeholder={suggestedSku} readOnly={editing} className={`${inputClass} font-mono uppercase ${border("sku")} ${editing ? "bg-table-head text-muted" : ""}`} aria-invalid={!!errors.sku} />

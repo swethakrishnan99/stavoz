@@ -6,10 +6,14 @@ import { money } from "../lib/sampleData";
 import { shortDate } from "../lib/dates";
 import { useInventory } from "../state/inventoryContext";
 import { stillToCome } from "../lib/deliveries";
+import { inPacks, packOf, packsOf, plural, readPack } from "../lib/packs";
+import type { Pack } from "../types";
 
 /**
  * Mark a purchase order as delivered. The received amount defaults to what was ordered and can be
  * changed for a short or extra delivery. The order can also be cancelled from here.
+ * A delivery can be counted in cases (or boxes, packs): it goes into stock as single units. If the
+ * product doesn't have a pack size yet, it can be set here and is saved to the product.
  */
 interface ReceiveOrderProps {
   productId: string;
@@ -18,11 +22,26 @@ interface ReceiveOrderProps {
 }
 
 export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrderProps) {
-  const { orders, products, receiveOrder, cancelOrder } = useInventory();
+  const { orders, products, receiveOrder, cancelOrder, updateProduct, can } = useInventory();
   const order = orders[productId];
   const product = products.find((p) => p.id === productId);
   const due = order ? stillToCome(order) : 0; // what's still to come (all of it, unless part already arrived)
-  const [qty, setQty] = useState(due);
+  const known = packOf(order) ?? packOf(product);
+  const [packSize, setPackSize] = useState(""); // setting a pack here, for a product without one
+  const [packName, setPackName] = useState("");
+  const [settingPack, setSettingPack] = useState(false);
+  const typed = settingPack ? readPack(packSize, packName) : {};
+  const pack: Pack | undefined = known ?? typed.pack;
+  const startByPack = !!packOf(order) && due % packOf(order)!.size === 0;
+  const [byPack, setByPack] = useState(startByPack);
+  const [count, setCount] = useState(startByPack ? due / packOf(order)!.size : due);
+  const counting = !!pack && byPack;
+  const qty = counting ? count * pack.size : count;
+  function switchTo(packs: boolean, p: Pack | undefined = pack) {
+    if (!p || packs === byPack) return;
+    setCount(packs ? Math.max(1, Math.round(qty / p.size)) : qty);
+    setByPack(packs);
+  }
   const [moreComing, setMoreComing] = useState(true);
   const [note, setNote] = useState("");
   const [bestBefore, setBestBefore] = useState("");
@@ -35,8 +54,10 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
   const receive = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const keepOpen = qty < due && moreComing;
-    receiveOrder(productId, { qty, note: note.trim(), batch: bestBefore ? { code: batchCode.trim(), bestBefore } : undefined, moreComing: keepOpen });
-    onDone(`Received ${qty} ${product.unit} of ${product.name} (PO #${order.po}). On hand is now ${after}.${keepOpen ? ` ${Math.round((due - qty) * 1000) / 1000} still to come.` : ""}`);
+    if (!known && counting && can("editProducts")) updateProduct(productId, { pack }); // remembered for next time
+    const packNote = counting ? packsOf(count, pack) : "";
+    receiveOrder(productId, { qty, note: [packNote, note.trim()].filter(Boolean).join(" · "), batch: bestBefore ? { code: batchCode.trim(), bestBefore } : undefined, moreComing: keepOpen });
+    onDone(`Received ${qty} ${product.unit}${packNote ? ` (${packNote})` : ""} of ${product.name} (PO #${order.po}). On hand is now ${after}.${keepOpen ? ` ${Math.round((due - qty) * 1000) / 1000} still to come.` : ""}`);
   };
 
   return (
@@ -47,6 +68,7 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
             <dt className="text-muted">Ordered</dt>
             <dd className="text-right font-semibold">
               {order.qty} {order.unit}
+              {inPacks(order.qty, pack) && <span className="font-normal text-muted"> ({inPacks(order.qty, pack)})</span>}
             </dd>
             {!!order.received && (
               <>
@@ -63,15 +85,78 @@ export default function ReceiveOrder({ productId, onDone, onClose }: ReceiveOrde
           </dl>
 
           <div>
-            <div className="text-sm font-semibold mb-2">Quantity received</div>
-            <div className="flex items-center gap-3">
-              <StepButton dir="down" onClick={() => setQty((n) => Math.max(0, n - 1))} />
-              <div className="min-w-16 text-center font-display text-[28px] font-bold" aria-live="polite">
-                {qty}
-              </div>
-              <StepButton dir="up" onClick={() => setQty((n) => n + 1)} />
-              <span className="text-sm text-muted">{product.unit}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="text-sm font-semibold">Quantity received</div>
+              {pack && (
+                <div role="group" aria-label="Count in" className="inline-flex rounded-[10px] border border-input p-0.5 text-sm">
+                  {[true, false].map((packs) => (
+                    <button
+                      key={String(packs)}
+                      type="button"
+                      aria-pressed={byPack === packs}
+                      onClick={() => switchTo(packs)}
+                      className={`min-h-9 px-3 rounded-lg font-semibold cursor-pointer ${byPack === packs ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
+                    >
+                      {packs ? `${plural(pack.name, 2)} of ${pack.size}` : product.unit}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <StepButton dir="down" onClick={() => setCount((n) => Math.max(0, n - 1))} />
+              <div className="min-w-16 text-center font-display text-[28px] font-bold" aria-live="polite">
+                {count}
+              </div>
+              <StepButton dir="up" onClick={() => setCount((n) => n + 1)} />
+              <span className="text-sm text-muted">{counting ? `${plural(pack.name, count)} = ${qty} ${product.unit}` : product.unit}</span>
+            </div>
+            {!known && !settingPack && (
+              <button type="button" onClick={() => setSettingPack(true)} className="mt-1 min-h-11 text-sm font-semibold text-accent hover:text-accent-800 cursor-pointer">
+                Arrived in cases or boxes?
+              </button>
+            )}
+            {!known && settingPack && (
+              <div className="mt-3 flex flex-col gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>One</span>
+                  <input
+                    type="text"
+                    value={packName}
+                    onChange={(e) => setPackName(e.target.value)}
+                    placeholder="case"
+                    aria-label="What the pack is called"
+                    className="h-11 w-28 px-3 rounded-[10px] border border-input text-[15px] text-ink placeholder:text-muted outline-none focus:border-ink"
+                  />
+                  <span>has</span>
+                  <input
+                    type="number"
+                    min="2"
+                    step="1"
+                    inputMode="numeric"
+                    value={packSize}
+                    onChange={(e) => {
+                      setPackSize(e.target.value);
+                      const next = readPack(e.target.value, packName).pack;
+                      if (next && !byPack) switchTo(true, next);
+                      if (!next && byPack) {
+                        setCount(qty);
+                        setByPack(false);
+                      }
+                    }}
+                    placeholder="24"
+                    aria-label="How many in one pack"
+                    className="h-11 w-24 px-3 rounded-[10px] border border-input text-[15px] text-ink placeholder:text-muted outline-none focus:border-ink"
+                  />
+                  <span>{product.unit}</span>
+                </div>
+                {typed.error ? (
+                  <span role="alert" className="text-danger">{typed.error}</span>
+                ) : (
+                  can("editProducts") && <span className="text-muted">Saved to the product, so next time it's ready.</span>
+                )}
+              </div>
+            )}
             {qty !== due && (
               <p className="mt-2 text-[13px] font-semibold text-warning">
                 {qty < due ? `${Math.round((due - qty) * 1000) / 1000} short of the order.` : `${Math.round((qty - due) * 1000) / 1000} more than ordered.`}

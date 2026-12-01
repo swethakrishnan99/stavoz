@@ -28,6 +28,13 @@ export interface Product {
   price?: number; // selling price per unit, CAD
   bundle?: RecipeLine[]; // a set sold together: its items and how many of each (no stock of its own)
   shopify?: { variant: string; item: string }; // the Shopify variant it's linked to (set by importing from Shopify)
+  pack?: Pack; // how the supplier sells it, e.g. a case of 24 (stock is still counted in single units)
+}
+
+/** A supplier's pack: `size` units in one `name` (e.g. 24 in a "case") */
+export interface Pack {
+  name: string;
+  size: number;
 }
 
 /** One ingredient of a recipe: how much of another product one batch uses, in that product's unit */
@@ -96,6 +103,7 @@ export interface PurchaseOrder {
   carrier?: string; // e.g. "Canada Post", or "Supplier's own delivery"
   tracking?: string;
   received?: number; // how much has arrived so far
+  pack?: Pack; // ordered in these packs (qty is still in single units)
   events?: PoEvent[]; // oldest first
   // Finished orders (kept in the delivery history)
   closedAt?: string;
@@ -197,6 +205,7 @@ export interface ReorderItem {
   unit: string;
   unitCost: number;
   supplier?: string;
+  pack?: Pack;
 }
 
 export interface Summary {
