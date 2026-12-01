@@ -320,7 +320,16 @@ ${items}
 }
 
 /** Screenshots on the home page, listed in the sitemap so Google Images finds them */
-export const HOME_IMAGES = ["/images/stavoz-inventory-dashboard.jpg", "/images/stavoz-inventory-app-phone.jpg", "/images/stavoz-products-list.jpg", "/images/stavoz-og.jpg"];
+export const HOME_IMAGES = [
+  "/images/stavoz-inventory-dashboard.jpg",
+  "/images/stavoz-inventory-app-phone.jpg",
+  "/images/stavoz-product-reorder-forecast.jpg",
+  "/images/stavoz-purchase-orders-by-supplier.jpg",
+  "/images/stavoz-supplier-deliveries.jpg",
+  "/images/stavoz-inventory-reports.jpg",
+  "/images/stavoz-products-list.jpg",
+  "/images/stavoz-og.jpg",
+];
 
 export function sitemap(all, tags, today) {
   const url = (loc, lastmod, images = []) =>
