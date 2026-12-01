@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, withDeliveryUpdate, pushPlan, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 const SECRET = "shh";
@@ -103,9 +103,40 @@ describe("Shopify helpers", () => {
     expect(pushPlan(variants, products, free, { I1: 23 })).toEqual({
       matched: 3,
       send: [
-        { inventoryItemId: "I2", quantity: 7 },
-        { inventoryItemId: "I3", quantity: 2 },
+        { inventoryItemId: "I2", quantity: 7, changeFrom: null },
+        { inventoryItemId: "I3", quantity: 2, changeFrom: null },
       ],
+      record: {},
+      holds: {},
+    });
+  });
+
+  describe("changing Shopify's stock safely", () => {
+    const at = (n: number) => ({ quantities: [{ quantity: n }] });
+    const item = (n?: number) => [{ sku: "BKD-0009", inventoryItem: { id: "I1", tracked: true, inventoryLevel: n === undefined ? null : at(n) } }];
+    const free = new Map([["BKD-0009", 20]]);
+
+    it("only changes Shopify's number if it is still what we saw", () => {
+      expect(pushPlan(item(25), products, free, { I1: 25 }).send).toEqual([{ inventoryItemId: "I1", quantity: 20, changeFrom: 25 }]);
+      expect(pushPlan(item(), products, free, {}).send).toEqual([{ inventoryItemId: "I1", quantity: 20, changeFrom: null }]);
+    });
+
+    it("just remembers a number Shopify already has", () => {
+      expect(pushPlan(item(20), products, free, { I1: 25 })).toMatchObject({ send: [], record: { I1: 20 } });
+    });
+
+    it("waits one round when Shopify's number moved on its own, so a sale's order can arrive first", () => {
+      // We sent 25; Shopify sold 3 (22) but that order isn't in Stavoz yet
+      const first = pushPlan(item(22), products, free, { I1: 25 });
+      expect(first).toMatchObject({ send: [], holds: { "hold:I1": 22 } });
+      // Next round, nothing new happened in Shopify: send, still only if it's 22
+      expect(pushPlan(item(22), products, free, { I1: 25, ...first.holds }).send).toEqual([{ inventoryItemId: "I1", quantity: 20, changeFrom: 22 }]);
+      // Shopify moved again meanwhile: wait again
+      expect(pushPlan(item(21), products, free, { I1: 25, ...first.holds })).toMatchObject({ send: [], holds: { "hold:I1": 21 } });
+    });
+
+    it("never waits on the first send to a store", () => {
+      expect(pushPlan(item(40), products, free, {}).send).toEqual([{ inventoryItemId: "I1", quantity: 20, changeFrom: 40 }]);
     });
   });
 });
@@ -126,7 +157,7 @@ describe("Products linked by importing from Shopify", () => {
   it("sends stock to the linked inventory item whatever its SKU says", () => {
     const free = availableNow(linked, []);
     const plan = pushPlan([{ sku: "", inventoryItem: { id: "gid://shopify/InventoryItem/9", tracked: true } }], linked, free, {});
-    expect(plan).toEqual({ matched: 1, send: [{ inventoryItemId: "gid://shopify/InventoryItem/9", quantity: 12 }] });
+    expect(plan).toMatchObject({ matched: 1, send: [{ inventoryItemId: "gid://shopify/InventoryItem/9", quantity: 12, changeFrom: null }] });
   });
 
   it("flattens Shopify's products into one list of variants", () => {
@@ -313,5 +344,54 @@ describe("Shopify webhooks and connecting", () => {
       expect((await call("shop=stavoz-test.myshopify.com&timestamp=1&hmac=bad")).status).toBe(400);
       expect((await call(await launchFor("stavoz-test.myshopify.com", Math.floor(Date.now() / 1000) - 3600))).status).toBe(400);
     });
+  });
+});
+
+describe("Sending stock to Shopify", () => {
+  const env = { SUPABASE_URL: "https://db.example", SUPABASE_PUBLISHABLE_KEY: "pk", SUPABASE_SERVICE_KEY: "k", SHOPIFY_CLIENT_ID: "c", SHOPIFY_CLIENT_SECRET: "s" } as Env;
+  const conn = (pushed: Record<string, number>) =>
+    ({ business_id: "b1", shop: "maple.myshopify.com", access_token: "t", refresh_token: "r", expires_at: "2999-01-01T00:00:00Z", location_id: "gid://shopify/Location/1", pushed, matched: 0 }) as unknown as Connection;
+
+  async function run(pushed: Record<string, number>, shopifyNow: number, answer: { code: string; message: string }[]) {
+    const sets: { quantities: unknown[] }[] = [];
+    let saved: { pushed: Record<string, number> } | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const reply = (data: unknown) => new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
+        if (url.includes("/subscriptions?")) return reply([{ status: "active" }]);
+        if (url.includes("collection=eq.products")) return reply([{ id: "CRO-1", data: { name: "Croissant", unit: "pcs", loc: "Front", unitCost: 1, qty: 12 } }]);
+        if (url.includes("collection=eq.sales")) return reply([]);
+        if (url.includes("/graphql.json")) {
+          const body = JSON.parse(String(init!.body));
+          if (body.query.includes("inventorySetQuantities")) return (sets.push(body.variables.input), reply({ data: { inventorySetQuantities: { userErrors: answer } } }));
+          expect(body.variables.loc).toBe("gid://shopify/Location/1");
+          return reply({ data: { productVariants: { nodes: [{ sku: "CRO-1", inventoryItem: { id: "I1", tracked: true, inventoryLevel: { quantities: [{ quantity: shopifyNow }] } } }], pageInfo: { hasNextPage: false } } } });
+        }
+        if (url.includes("/shopify_connections?") && init?.method === "PATCH") return ((saved = JSON.parse(String(init.body))), new Response(null, { status: 204 }));
+        return reply([]);
+      }),
+    );
+    const result = await pushStock(env, conn(pushed));
+    vi.unstubAllGlobals();
+    return { result, sets, saved: saved! };
+  }
+
+  it("sends the change with Shopify's current number as the check, and remembers it", async () => {
+    const { result, sets, saved } = await run({ I1: 15, webhooks: 3 }, 15, []);
+    expect(sets[0].quantities).toEqual([{ inventoryItemId: "I1", locationId: "gid://shopify/Location/1", quantity: 12, changeFromQuantity: 15 }]);
+    expect(result).toEqual({ sent: 1, matched: 1 });
+    expect(saved.pushed).toMatchObject({ I1: 12 });
+  });
+
+  it("leaves it for the next round when Shopify's number moved just then", async () => {
+    const { result, saved } = await run({ I1: 15, webhooks: 3 }, 15, [{ code: "CHANGE_FROM_QUANTITY_STALE", message: "The compare quantity is stale" }]);
+    expect(result).toEqual({ sent: 0, matched: 1 });
+    expect(saved.pushed.I1).toBe(15);
+  });
+
+  it("still reports other problems", async () => {
+    await expect(run({ I1: 15, webhooks: 3 }, 15, [{ code: "INVALID_LOCATION", message: "Location not found" }])).rejects.toThrow("Location not found");
+    vi.unstubAllGlobals();
   });
 });
