@@ -67,6 +67,10 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
           {business.customFields.length > 0 && <>, and so are columns for your custom fields ({business.customFields.map((f) => f.name).join(", ")})</>}. A row with an
           existing SKU updates that product; other rows add new products. Products → Export gives you a file in this format.
         </p>
+        <p className="text-muted leading-relaxed">
+          <strong className="text-ink">Changing just a few details?</strong> A file with only <strong className="text-ink">SKU</strong> and the columns to change
+          (for example SKU and Unit cost) works too. Everything else stays as it is, and empty cells are left alone.
+        </p>
         <button
           type="button"
           onClick={() => downloadCsv("stavoz-import-template.csv", productHeader(business.customFields), TEMPLATE_ROWS.map((r) => [...r, ...business.customFields.map(() => "")]))}
