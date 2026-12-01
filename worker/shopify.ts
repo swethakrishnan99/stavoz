@@ -145,12 +145,27 @@ export function availableNow(products: StockProduct[], openSales: { lines: SaleL
 export interface ShopifyVariant {
   sku?: string | null;
   barcode?: string | null;
-  inventoryItem: { id: string; tracked: boolean };
+  inventoryItem: { id: string; tracked: boolean; inventoryLevel?: { quantities: { quantity: number }[] } | null };
 }
 
-/** The Shopify stock levels to set: tracked variants that match a product and changed since the last send */
+export interface PushSend {
+  inventoryItemId: string;
+  quantity: number;
+  /** Shopify's number when we looked: the change only goes through if it is still this (null: no check) */
+  changeFrom: number | null;
+}
+
+const holdKey = (item: string) => `hold:${item}`;
+
+/**
+ * The Shopify stock levels to set: tracked variants that match a product and changed since the last send.
+ * When Shopify's own number moved since our last send (a sale whose order hasn't reached Stavoz yet, or an edit
+ * in Shopify), that item waits one round so the order can arrive first, instead of being overwritten with an older count.
+ */
 export function pushPlan(variants: ShopifyVariant[], products: StavozProduct[], available: Map<string, number>, lastSent: Record<string, number>) {
-  const send: { inventoryItemId: string; quantity: number }[] = [];
+  const send: PushSend[] = [];
+  const record: Record<string, number> = {}; // already right in Shopify: just remember it
+  const holds: Record<string, number> = {}; // waiting a round, keyed hold:<item>
   let matched = 0;
   for (const v of variants) {
     if (!v.inventoryItem.tracked) continue;
@@ -162,10 +177,21 @@ export function pushPlan(variants: ShopifyVariant[], products: StavozProduct[], 
       (sku && digits(sku).length >= 6 && products.find((x) => x.barcode && digits(x.barcode) === digits(sku)));
     if (!p || !available.has(p.id)) continue;
     matched++;
+    const id = v.inventoryItem.id;
     const quantity = available.get(p.id)!;
-    if (lastSent[v.inventoryItem.id] !== quantity) send.push({ inventoryItemId: v.inventoryItem.id, quantity });
+    if (lastSent[id] === quantity) continue;
+    const now = v.inventoryItem.inventoryLevel?.quantities[0]?.quantity;
+    if (now === quantity) {
+      record[id] = quantity;
+      continue;
+    }
+    if (lastSent[id] !== undefined && now !== undefined && now !== lastSent[id] && lastSent[holdKey(id)] !== now) {
+      holds[holdKey(id)] = now;
+      continue;
+    }
+    send.push({ inventoryItemId: id, quantity, changeFrom: now ?? null });
   }
-  return { send, matched };
+  return { send, matched, record, holds };
 }
 
 // ── Database ──────────────────────────────────────────────────────────────────────────────────
@@ -258,9 +284,9 @@ export async function gql<T>(shop: string, token: string, query: string, variabl
   return body.data;
 }
 
-const VARIANTS = `query($after: String) {
+const VARIANTS = `query($after: String, $loc: ID!) {
   productVariants(first: 250, after: $after) {
-    nodes { sku barcode inventoryItem { id tracked } }
+    nodes { sku barcode inventoryItem { id tracked inventoryLevel(locationId: $loc) { quantities(names: ["available"]) { quantity } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -304,29 +330,38 @@ export async function pushStock(env: Env, conn: Connection) {
   const variants: ShopifyVariant[] = [];
   let after: string | null = null;
   for (let page = 0; page < 20; page++) {
-    const data: { productVariants: { nodes: ShopifyVariant[]; pageInfo: { hasNextPage: boolean; endCursor: string } } } = await gql(conn.shop, token, VARIANTS, { after });
+    const data: { productVariants: { nodes: ShopifyVariant[]; pageInfo: { hasNextPage: boolean; endCursor: string } } } = await gql(conn.shop, token, VARIANTS, { after, loc: conn.location_id });
     variants.push(...data.productVariants.nodes);
     if (!data.productVariants.pageInfo.hasNextPage) break;
     after = data.productVariants.pageInfo.endCursor;
   }
-  const { send, matched } = pushPlan(variants, products, available, conn.pushed ?? {});
-  const pushed: Record<string, number> = { ...(conn.pushed ?? {}), ...(upgraded && { webhooks: WEBHOOKS_VERSION }) };
+  const { send, matched, record, holds } = pushPlan(variants, products, available, conn.pushed ?? {});
+  const pushed: Record<string, number> = { ...(conn.pushed ?? {}), ...record, ...holds, ...(upgraded && { webhooks: WEBHOOKS_VERSION }) };
+  let sent = 0;
   for (let i = 0; i < send.length; i += 100) {
     const chunk = send.slice(i, i + 100);
-    const result: { inventorySetQuantities: { userErrors: { message: string }[] } } = await gql(conn.shop, token, SET_QUANTITIES, {
+    const result: { inventorySetQuantities: { userErrors: { code?: string | null; field?: string[] | null; message: string }[] } } = await gql(conn.shop, token, SET_QUANTITIES, {
       key: crypto.randomUUID(),
       input: {
         name: "available",
         reason: "correction",
         referenceDocumentUri: "stavoz://available-stock",
-        quantities: chunk.map((s) => ({ inventoryItemId: s.inventoryItemId, locationId: conn.location_id, quantity: s.quantity, changeFromQuantity: null })),
+        quantities: chunk.map((s) => ({ inventoryItemId: s.inventoryItemId, locationId: conn.location_id, quantity: s.quantity, changeFromQuantity: s.changeFrom })),
       },
     });
-    if (result.inventorySetQuantities.userErrors.length) throw new Error(`Shopify stock: ${result.inventorySetQuantities.userErrors.map((e) => e.message).join("; ")}`);
-    for (const s of chunk) pushed[s.inventoryItemId] = s.quantity;
+    const errors = result.inventorySetQuantities.userErrors;
+    // Shopify's number moved between our look and our change (a sale just then): nothing in this batch was
+    // changed, so leave it unrecorded and the next round tries again with the new number.
+    if (errors.length && errors.every((e) => e.code === "CHANGE_FROM_QUANTITY_STALE")) continue;
+    if (errors.length) throw new Error(`Shopify stock: ${errors.map((e) => e.message).join("; ")}`);
+    for (const s of chunk) {
+      pushed[s.inventoryItemId] = s.quantity;
+      delete pushed[holdKey(s.inventoryItemId)];
+    }
+    sent += chunk.length;
   }
   await patchConnection(env, conn.business_id, { pushed, matched, last_push_at: new Date().toISOString() });
-  return { sent: send.length, matched };
+  return { sent, matched };
 }
 
 /** Every connected store, every 10 minutes (also keeps the sign-in fresh) */
