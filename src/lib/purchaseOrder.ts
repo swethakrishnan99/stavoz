@@ -2,6 +2,7 @@
 // kept as its own open order (so lines are received one by one); they share the PO number.
 import { money } from "./sampleData";
 import { shortDate } from "./dates";
+import { orderQty } from "./packs";
 import type { Business, PurchaseOrder, Supplier } from "../types";
 
 /** Usual days from ordering to delivery for a supplier (3 when we don't know) */
@@ -28,7 +29,7 @@ export function poEmailLink(doc: PoDocument, business: Business, supplier?: Supp
     "",
     `Please supply the following for purchase order #${doc.po}, needed by ${shortDate(doc.due)}:`,
     "",
-    ...doc.lines.map((l) => `- ${l.qty} ${l.unit} · ${l.item}${l.note ? ` (${l.note})` : ""}`),
+    ...doc.lines.map((l) => `- ${orderQty(l)} · ${l.item}${l.note ? ` (${l.note})` : ""}`),
     "",
     `Estimated total: ${money(doc.total)}`,
     "",
@@ -52,7 +53,7 @@ export async function downloadPoPdf(doc: PoDocument, business: Business, supplie
   autoTable(pdf, {
     startY: 140,
     head: [["Item", "Quantity", "Est. cost"]],
-    body: doc.lines.map((l) => [l.item + (l.note ? `\n${l.note}` : ""), `${l.qty} ${l.unit}`, money(l.total)]),
+    body: doc.lines.map((l) => [l.item + (l.note ? `\n${l.note}` : ""), orderQty(l), money(l.total)]),
     foot: [["", "Total", money(doc.total)]],
     headStyles: { fillColor: [15, 30, 61] },
     footStyles: { fillColor: [238, 240, 245], textColor: [15, 30, 61] },

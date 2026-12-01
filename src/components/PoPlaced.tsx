@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { FileDown, Mail, CircleCheck } from "lucide-react";
 import Modal from "./Modal";
+import { orderQty } from "../lib/packs";
 import Button from "./Button";
 import { money } from "../lib/sampleData";
 import { shortDate } from "../lib/dates";
@@ -38,7 +39,7 @@ export default function PoPlaced({ po, justPlaced = true, onClose }: { po: numbe
             <li key={l.productId} className="flex justify-between gap-3 px-4 py-2.5">
               <span>
                 {l.item}
-                <span className="text-muted"> · {l.qty} {l.unit}</span>
+                <span className="text-muted"> · {orderQty(l)}</span>
               </span>
               <span className="font-semibold">{money(l.total)}</span>
             </li>

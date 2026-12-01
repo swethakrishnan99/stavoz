@@ -1,3 +1,4 @@
+import { inPacks, packOf, wholePacks } from "../lib/packs";
 import { useState } from "react";
 import Modal from "./Modal";
 import Button from "./Button";
@@ -24,7 +25,8 @@ export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: 
   const groups = [...new Set(waiting.map((i) => i.supplier || NO_SUPPLIER))].sort((a, b) => (a === NO_SUPPLIER ? 1 : b === NO_SUPPLIER ? -1 : a.localeCompare(b)));
   const firstOrderable = groups.find((g) => g !== NO_SUPPLIER) ?? "";
   const [supplier, setSupplier] = useState(firstOrderable);
-  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(waiting.map((i) => [i.id, orderAmount(i, forecasts)])));
+  // Products sold in cases start at whole cases
+  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(waiting.map((i) => [i.id, wholePacks(orderAmount(i, forecasts), packOf(i))])));
   const [picked, setPicked] = useState<Record<string, boolean>>(() => Object.fromEntries(waiting.map((i) => [i.id, true])));
 
   const items = waiting.filter((i) => (i.supplier || NO_SUPPLIER) === supplier);
@@ -43,6 +45,7 @@ export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: 
       due,
       total: qty[i.id] * i.unitCost,
       note: "",
+      ...(packOf(i) && qty[i.id] % packOf(i)!.size === 0 && { pack: packOf(i) }),
     }));
     placeOrders(order);
     onPlaced(nextPo);
@@ -109,6 +112,7 @@ export default function OrderBySupplier({ onPlaced, onClose }: { onPlaced: (po: 
                       className="w-20 h-10 px-2 rounded-lg border border-input text-right"
                     />
                     <span className="text-muted w-14">{i.unit}</span>
+                    {inPacks(qty[i.id] ?? 0, packOf(i)) && <span className="text-[13px] text-muted whitespace-nowrap">= {inPacks(qty[i.id] ?? 0, packOf(i))}</span>}
                   </label>
                 </li>
               ))}

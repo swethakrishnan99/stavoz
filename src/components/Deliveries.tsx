@@ -10,6 +10,7 @@ import { money } from "../lib/sampleData";
 import { addDays, daysBetween, shortDate, todayISO, when } from "../lib/dates";
 import { arrivalText, byArrival, daysToGo, isLate, stageOf, steps, stillToCome, timeline, trackingUrl } from "../lib/deliveries";
 import { useInventory } from "../state/inventoryContext";
+import { orderQty } from "../lib/packs";
 import type { PurchaseOrder } from "../types";
 
 type Tab = "coming" | "received" | "cancelled";
@@ -115,7 +116,7 @@ export default function Deliveries() {
                       PO #{o.po} <span className="font-normal text-muted">· {o.item}</span>
                     </h2>
                     <p className="text-[13px] text-muted">
-                      {o.qty} {o.unit} · {money(o.total)} · from {o.supplier}
+                      {orderQty(o)} · {money(o.total)} · from {o.supplier}
                     </p>
                   </div>
                   {o.outcome ? (
