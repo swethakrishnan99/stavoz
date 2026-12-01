@@ -169,9 +169,11 @@ function page({ title, description, path, type = "website", head = "", body, cur
 <meta property="og:title" content="${escape(title)}">
 <meta property="og:description" content="${escape(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/icons/icon-512.png">
+<meta property="og:image" content="${SITE}/images/stavoz-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:locale" content="en_CA">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="${BRAND.navy}">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -317,12 +319,25 @@ ${items}
 `;
 }
 
+/** Screenshots on the home page, listed in the sitemap so Google Images finds them */
+export const HOME_IMAGES = [
+  "/images/stavoz-inventory-dashboard.jpg",
+  "/images/stavoz-inventory-app-phone.jpg",
+  "/images/stavoz-product-reorder-forecast.jpg",
+  "/images/stavoz-purchase-orders-by-supplier.jpg",
+  "/images/stavoz-supplier-deliveries.jpg",
+  "/images/stavoz-inventory-reports.jpg",
+  "/images/stavoz-products-list.jpg",
+  "/images/stavoz-og.jpg",
+];
+
 export function sitemap(all, tags, today) {
-  const url = (loc, lastmod) => `<url><loc>${SITE}${loc}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`;
+  const url = (loc, lastmod, images = []) =>
+    `<url><loc>${SITE}${loc}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}${images.map((i) => `<image:image><image:loc>${SITE}${i}</image:loc></image:image>`).join("")}</url>`;
   const newest = all[0]?.updated ?? today;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...PUBLIC_PAGES.map((p) => url(p)), url("/blog/", newest), ...all.map((p) => url(`/blog/${p.slug}/`, p.updated)), ...tags.map((t) => url(`/blog/topic/${slugify(t)}/`))].join("\n")}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${[...PUBLIC_PAGES.map((p) => url(p, undefined, p === "/" ? HOME_IMAGES : [])), url("/blog/", newest), ...all.map((p) => url(`/blog/${p.slug}/`, p.updated)), ...tags.map((t) => url(`/blog/topic/${slugify(t)}/`))].join("\n")}
 </urlset>
 `;
 }

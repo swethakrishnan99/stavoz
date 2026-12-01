@@ -23,6 +23,34 @@ const primary = "whitespace-nowrap inline-flex items-center justify-center h-12 
 const outline = "whitespace-nowrap inline-flex items-center justify-center h-12 px-6 rounded-xl border-2 border-navy text-navy font-bold hover:bg-cream cursor-pointer transition-colors";
 
 /** The home page a new visitor sees: what Stavoz does, then start free, the demo or sign in */
+/** More screenshots under "See Stavoz in action" (public/images; also in the sitemap and index.html) */
+const SCREENS = [
+  {
+    src: "/images/stavoz-product-reorder-forecast.jpg",
+    title: "Know when to reorder",
+    caption: "Each product shows how long its stock will last and how much to order.",
+    alt: "Stavoz product page for all-purpose flour: 6 bags on hand, lasts about 3 days, order 24 today, with best-before batches",
+  },
+  {
+    src: "/images/stavoz-purchase-orders-by-supplier.jpg",
+    title: "Order by supplier",
+    caption: "One purchase order per supplier for everything that's running low.",
+    alt: "Stavoz Order by supplier window listing items to reorder from each supplier, with quantities and an expected delivery date",
+  },
+  {
+    src: "/images/stavoz-supplier-deliveries.jpg",
+    title: "Track deliveries",
+    caption: "See what's ordered, shipped and late, then receive it in one tap.",
+    alt: "Stavoz deliveries page with purchase orders showing ordered, shipped and arrived steps, tracking numbers and Receive buttons",
+  },
+  {
+    src: "/images/stavoz-inventory-reports.jpg",
+    title: "Reports",
+    caption: "Stock value, what came in and went out each week, waste and best sellers.",
+    alt: "Stavoz inventory reports with stock value, stock in and out per week chart, waste and top items by value",
+  },
+];
+
 export default function Landing() {
   const navigate = useNavigate();
   const { loadDemo, mode } = useInventory();
@@ -106,6 +134,46 @@ export default function Landing() {
           </div>
 
           <HeroStockCard />
+        </section>
+
+        <section aria-labelledby="screens-h" className="max-w-[1248px] mx-auto px-5 sm:px-8 pb-16 lg:pb-24">
+          <h2 id="screens-h" className="font-display text-[28px] sm:text-[36px] font-bold tracking-[-0.01em] mb-8">See Stavoz in action</h2>
+          <div className="grid lg:grid-cols-[1fr_260px] gap-6 lg:gap-10 items-end">
+            <figure>
+              <img
+                src="/images/stavoz-inventory-dashboard.jpg"
+                width={1280}
+                height={800}
+                loading="lazy"
+                alt="Stavoz inventory dashboard: products, stock value, low and out-of-stock items, a reorder list and recent stock movements"
+                className="w-full h-auto rounded-2xl border border-line shadow-[0_20px_50px_rgba(15,30,61,0.15)]"
+              />
+              <figcaption className="mt-3 text-sm text-muted">The dashboard: what's low, what to reorder today, and what moved.</figcaption>
+            </figure>
+            <figure className="max-w-[260px] mx-auto lg:mx-0">
+              <img
+                src="/images/stavoz-inventory-app-phone.jpg"
+                width={780}
+                height={1560}
+                loading="lazy"
+                alt="Stavoz inventory app on a phone with Scan to count, low-stock numbers and items that need reordering"
+                className="w-full h-auto rounded-[28px] border-[6px] border-navy shadow-[0_20px_50px_rgba(15,30,61,0.2)]"
+              />
+              <figcaption className="mt-3 text-sm text-muted">On your phone: scan to count stock in or out.</figcaption>
+            </figure>
+          </div>
+          <ul className="grid sm:grid-cols-2 gap-6 lg:gap-8 mt-10">
+            {SCREENS.map((s) => (
+              <li key={s.src}>
+                <figure>
+                  <img src={s.src} width={1280} height={800} loading="lazy" alt={s.alt} className="w-full h-auto rounded-xl border border-line shadow-[0_12px_32px_rgba(15,30,61,0.12)]" />
+                  <figcaption className="mt-3 text-sm text-muted">
+                    <strong className="text-ink font-semibold">{s.title}.</strong> {s.caption}
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="features" aria-labelledby="features-h" className="bg-white">
