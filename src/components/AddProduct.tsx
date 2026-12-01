@@ -346,8 +346,8 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           </Field>
           <Field label="Comes in packs of" hint="(optional, e.g. a case of 24)" error={errors.packSize}>
             <div className="flex gap-2">
-              <input name="packSize" type="number" min="2" step="1" inputMode="numeric" value={form.packSize} onChange={set("packSize")} placeholder="24" aria-label="How many in one pack" className={`${inputClass} ${border("packSize")} w-24 shrink-0`} aria-invalid={!!errors.packSize} />
-              <input name="packName" type="text" value={form.packName} onChange={set("packName")} placeholder="case" aria-label="What the pack is called" className={`${inputClass} border-input flex-1 min-w-0`} />
+              <input name="packSize" type="number" min="2" step="1" inputMode="numeric" value={form.packSize} onChange={set("packSize")} placeholder="24" aria-label="How many in one pack" className={`${inputClass.replace("w-full", "w-24")} ${border("packSize")} shrink-0`} aria-invalid={!!errors.packSize} />
+              <input name="packName" type="text" value={form.packName} onChange={set("packName")} placeholder="case" aria-label="What the pack is called" className={`${inputClass.replace("w-full", "min-w-0")} border-input flex-1`} />
             </div>
           </Field>
           <Field label="SKU" hint={editing ? "(can't be changed)" : "(optional)"} error={errors.sku}>
