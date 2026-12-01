@@ -63,8 +63,46 @@ describe("readProductRows", () => {
   it("rejects duplicate SKUs and files with missing columns", () => {
     const dup = [header, productToRow(flour).map(String), productToRow(flour).map(String)];
     expect(readProductRows(dup, [flour], ["Pantry"], CATS).errors[0].message).toMatch(/appears twice/);
-    expect(readProductRows([["Name", "Unit"]], [], [], CATS).errors[0].message).toBe("Missing columns: Category, Location, On hand.");
+    expect(readProductRows([["Name", "Unit"]], [], [], CATS).errors[0].message).toBe("Missing columns: Category, Location, On hand. To update only some details, include a SKU column.");
     expect(readProductRows([], [], [], CATS).errors[0].message).toBe("The file is empty.");
+  });
+});
+
+describe("updating only some columns", () => {
+  const box: Product = { ...flour, id: "PKG-0100", name: "Cake box", cat: "Packaging", loc: "Back room", qty: 40, unit: "pcs", reorder: 20, unitCost: 0.8, supplier: "BoxCo" };
+
+  it("changes just the cost, leaving location, stock and everything else alone", () => {
+    const { rows, errors } = readProductRows([["SKU", "Unit cost"], ["ing-0012", "19.25"], ["PKG-0100", "$0.95"]], [flour, box], ["Pantry"], CATS);
+    expect(errors).toEqual([]);
+    expect(rows.map((r) => r.product)).toEqual([
+      { ...flour, unitCost: 19.25, barcode: "" },
+      { ...box, unitCost: 0.95, barcode: "" },
+    ]);
+    expect(rows.every((r) => !r.isNew && !r.newLocation)).toBe(true);
+  });
+
+  it("keeps what's there when a cell is empty", () => {
+    const { rows } = readProductRows([["SKU", "Reorder at", "Supplier"], ["ING-0012", "", "North Mills"]], [flour], ["Pantry"], CATS);
+    expect(rows[0].product).toMatchObject({ reorder: 10, supplier: "North Mills", qty: 6, loc: "Pantry" });
+  });
+
+  it("explains that an unknown SKU can't be added without the new-product columns", () => {
+    const { rows, errors } = readProductRows([["SKU", "Unit cost"], ["ING-0099", "3"], ["", "4"]], [flour], ["Pantry"], CATS);
+    expect(rows).toEqual([]);
+    expect(errors).toEqual([
+      { line: 2, message: "SKU ING-0099 isn't in your products. To add it as a new product, the file needs Name, Category, Location, On hand, Unit columns." },
+      { line: 3, message: "No SKU. To add it as a new product, the file needs Name, Category, Location, On hand, Unit columns." },
+    ]);
+  });
+
+  it("still checks the values it does change", () => {
+    const { errors } = readProductRows([["SKU", "On hand", "Unit cost"], ["ING-0012", "2.5", "-1"]], [flour], ["Pantry"], CATS);
+    expect(errors[0].message).toBe("All-purpose flour, 10 kg: on hand must be a whole number, 0 or more; unit cost must be a number, 0 or more.");
+  });
+
+  it("needs something to change besides the SKU, and skips blank lines", () => {
+    expect(readProductRows([["SKU"], ["ING-0012"]], [flour], [], CATS).errors[0].message).toMatch(/nothing to update/);
+    expect(readProductRows([["SKU", "Unit cost"], ["", ""], ["ING-0012", "20"]], [flour], [], CATS)).toMatchObject({ errors: [], rows: [{ line: 3 }] });
   });
 });
 

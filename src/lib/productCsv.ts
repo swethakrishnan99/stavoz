@@ -27,10 +27,16 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z]/g, "");
 type Column = "sku" | "name" | "cat" | "loc" | "qty" | "unit" | "reorder" | "cost" | "supplier" | "barcode";
 const COLUMN_KEYS: Record<string, Column> = { sku: "sku", name: "name", product: "name", category: "cat", location: "loc", onhand: "qty", quantity: "qty", qty: "qty", unit: "unit", reorderat: "reorder", reorderpoint: "reorder", unitcost: "cost", cost: "cost", supplier: "supplier", barcode: "barcode" };
 
+const REQUIRED = ["name", "cat", "loc", "qty", "unit"] as const;
+const COLUMN_NAMES: Record<Column, string> = { sku: "SKU", name: "Name", cat: "Category", loc: "Location", qty: "On hand", unit: "Unit", reorder: "Reorder at", cost: "Unit cost", supplier: "Supplier", barcode: "Barcode" };
+
 /**
  * Checks spreadsheet rows against the current products.
  * Returns { rows: [{ line, product, isNew, newLocation }], errors: [{ line, message }] }.
  * Rows with the SKU of an existing product update it; other rows add a product.
+ * A file with a SKU column can have just the columns to change (say SKU and Unit cost): an update only
+ * touches the columns in the file, and an empty cell keeps what's there. New products need
+ * Name, Category, Location, On hand and Unit.
  */
 export function readProductRows(
   table: string[][],
@@ -43,10 +49,13 @@ export function readProductRows(
   // A column named like a custom field fills that field; standard columns win if the names clash
   const fieldCols = table[0].map((h) => (COLUMN_KEYS[norm(h)] ? undefined : fields.find((f) => f.name.trim().toLowerCase() === h.trim().toLowerCase())));
   const keys = table[0].map((h) => COLUMN_KEYS[norm(h)]);
-  const missing = (["name", "cat", "loc", "qty", "unit"] as const).filter((k) => !keys.includes(k));
-  if (missing.length) {
-    const names: Record<string, string> = { name: "Name", cat: "Category", loc: "Location", qty: "On hand", unit: "Unit" };
-    return { rows: [], errors: [{ line: 1, message: `Missing column${missing.length > 1 ? "s" : ""}: ${missing.map((k) => names[k]).join(", ")}.` }] };
+  const has = (k: Column) => keys.includes(k);
+  const missing = REQUIRED.filter((k) => !has(k));
+  if (!has("sku") && missing.length) {
+    return { rows: [], errors: [{ line: 1, message: `Missing column${missing.length > 1 ? "s" : ""}: ${missing.map((k) => COLUMN_NAMES[k]).join(", ")}. To update only some details, include a SKU column.` }] };
+  }
+  if (!keys.some((k) => k && k !== "sku") && !fieldCols.some(Boolean)) {
+    return { rows: [], errors: [{ line: 1, message: "There's nothing to update: add a column such as Unit cost or Reorder at next to the SKU." }] };
   }
 
   const rows: ImportRow[] = [];
@@ -57,26 +66,41 @@ export function readProductRows(
 
   table.slice(1).forEach((cells, i) => {
     const line = i + 2;
-    const get = (k: Column) => (cells[keys.indexOf(k)] ?? "").trim();
+    const get = (k: Column) => (has(k) ? (cells[keys.indexOf(k)] ?? "").trim() : "");
+    if (cells.every((c) => !String(c ?? "").trim())) return; // blank line
     const problems: string[] = [];
+    let sku = get("sku").toUpperCase();
+    const existing = sku ? known.get(sku) : undefined;
+
+    // A product not in Stavoz yet needs the columns a new product needs
+    if (!existing && missing.length) {
+      errors.push({ line, message: `${sku ? `SKU ${sku} isn't in your products` : "No SKU"}. To add it as a new product, the file needs ${missing.map((k) => COLUMN_NAMES[k]).join(", ")} columns.` });
+      return;
+    }
+
     const name = get("name");
     // A category the business doesn't have yet is added when the file is imported
-    const cat = categories.find((c) => c.toLowerCase() === get("cat").toLowerCase()) ?? get("cat");
+    const catText = get("cat");
+    const cat = categories.find((c) => c.toLowerCase() === catText.toLowerCase()) ?? catText;
     const loc = get("loc");
-    const qty = Number(get("qty"));
+    const qtyText = get("qty");
     const reorderText = get("reorder");
     const costText = get("cost").replace(/[$,]/g, "");
-    const reorder = reorderText === "" ? 0 : Number(reorderText);
-    const cost = costText === "" ? 0 : Number(costText);
     const unit = get("unit");
+    const qty = Number(qtyText);
+    const reorder = Number(reorderText);
+    const cost = Number(costText);
 
-    if (!name) problems.push("name is missing");
-    if (!cat) problems.push("category is missing");
-    if (!loc) problems.push("location is missing");
-    if (get("qty") === "" || !Number.isInteger(qty) || qty < 0) problems.push("on hand must be a whole number, 0 or more");
-    if (!unit) problems.push("unit is missing");
-    if (!Number.isInteger(reorder) || reorder < 0) problems.push("reorder at must be a whole number, 0 or more");
-    if (!Number.isFinite(cost) || cost < 0) problems.push("unit cost must be a number, 0 or more");
+    if (!existing) {
+      if (!name) problems.push("name is missing");
+      if (!cat) problems.push("category is missing");
+      if (!loc) problems.push("location is missing");
+      if (!unit) problems.push("unit is missing");
+      if (qtyText === "") problems.push("on hand must be a whole number, 0 or more");
+    }
+    if (qtyText !== "" && (!Number.isInteger(qty) || qty < 0)) problems.push("on hand must be a whole number, 0 or more");
+    if (reorderText !== "" && (!Number.isInteger(reorder) || reorder < 0)) problems.push("reorder at must be a whole number, 0 or more");
+    if (costText !== "" && (!Number.isFinite(cost) || cost < 0)) problems.push("unit cost must be a number, 0 or more");
 
     const values: Record<string, string> = {};
     fieldCols.forEach((f, col) => {
@@ -87,28 +111,30 @@ export function readProductRows(
       else if (raw) values[f.id] = cleanValue(f, raw);
     });
 
-    let sku = get("sku").toUpperCase();
     if (sku && seen.has(sku)) problems.push(`SKU ${sku} appears twice in the file`);
+    const label = name || existing?.name || (sku ? `SKU ${sku}` : "Row");
     if (problems.length) {
-      errors.push({ line, message: `${name || "Row"}: ${problems.join("; ")}.` });
+      errors.push({ line, message: `${label}: ${problems.join("; ")}.` });
       return;
     }
     if (!sku) sku = nextSku(working, cat);
     seen.add(sku);
 
-    const existing = known.get(sku);
+    // Filled cells change the product; empty cells and columns not in the file keep what it has
+    const base: Product = existing ?? { id: sku, name, initial: name[0].toUpperCase(), tint: tintFor(categories, cat), cat, loc, qty: 0, unit, reorder: 0, unitCost: 0, supplier: "", barcode: "" };
+    const locName = loc ? (locationNames.find((l) => l.toLowerCase() === loc.toLowerCase()) ?? loc) : base.loc;
     const product: Product = {
-      ...(existing ?? { initial: name[0].toUpperCase(), tint: tintFor(categories, cat) }),
+      ...base,
       id: sku,
-      name,
-      cat,
-      loc: locationNames.find((l) => l.toLowerCase() === loc.toLowerCase()) ?? loc,
-      qty,
-      unit,
-      reorder,
-      unitCost: cost,
-      supplier: get("supplier") || existing?.supplier || "",
-      barcode: get("barcode") || existing?.barcode || "",
+      name: name || base.name,
+      cat: cat || base.cat,
+      loc: locName,
+      qty: qtyText !== "" ? qty : base.qty,
+      unit: unit || base.unit,
+      reorder: reorderText !== "" ? reorder : base.reorder,
+      unitCost: costText !== "" ? cost : base.unitCost,
+      supplier: get("supplier") || base.supplier || "",
+      barcode: get("barcode") || base.barcode || "",
     };
     // Fields with a column in the file take its value (an empty cell clears it); others are kept
     const fieldValues = { ...existing?.fields };
@@ -119,13 +145,12 @@ export function readProductRows(
     });
     if (Object.keys(fieldValues).length) product.fields = fieldValues;
     else delete product.fields;
-    if (!existing) product.initial = name[0].toUpperCase();
     working.push(product);
     rows.push({
       line,
       product,
       isNew: !existing,
-      newLocation: !locationNames.some((l) => l.toLowerCase() === loc.toLowerCase()),
+      newLocation: !!loc && !locationNames.some((l) => l.toLowerCase() === loc.toLowerCase()),
     });
   });
   return { rows, errors };
