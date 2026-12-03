@@ -10,7 +10,7 @@ import { todayISO } from "../lib/dates";
 import { backupFileName, downloadBackup, parseBackup } from "../lib/backup";
 import { askForDeviceNotifications, deviceNotificationsAllowed, deviceNotificationsSupported } from "../lib/deviceNotify";
 import { ROLE_HINTS } from "../lib/permissions";
-import { useInstallPrompt } from "../lib/useInstallPrompt";
+import { INSTALL_STEPS, useInstallPrompt } from "../lib/useInstallPrompt";
 import { useInventory } from "../state/inventoryContext";
 import SquareCard from "./SquareCard";
 import ShopifyCard from "./ShopifyCard";
@@ -90,13 +90,7 @@ function YouCard() {
         <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-line-soft">
           <Smartphone className="w-5 h-5 text-navy-700" aria-hidden="true" />
           <p className="flex-1 min-w-[220px] text-sm">
-            {how === "installed"
-              ? "Stavoz is installed on this device."
-              : how === "ios"
-                ? "Put Stavoz on your home screen: in Safari, tap Share, then Add to Home Screen."
-                : how === "prompt"
-                  ? "Install Stavoz on this device. It opens like an app and works offline."
-                  : "To install, choose Install app or Add to Home screen in your browser's menu."}
+            {INSTALL_STEPS[how]}
           </p>
           {how === "prompt" && <Button onClick={install}>Install app</Button>}
         </div>

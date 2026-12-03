@@ -18,12 +18,29 @@ const isStandalone = () =>
   typeof window !== "undefined" &&
   (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 
-const isIos = () => typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+const ua = () => (typeof navigator === "undefined" ? "" : navigator.userAgent);
+// iPads can say they're Macs; a Mac with a touch screen is an iPad
+const isIos = () => /iphone|ipad|ipod/i.test(ua()) || (/macintosh/i.test(ua()) && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1);
+const isMacSafari = () => /macintosh/i.test(ua()) && /safari/i.test(ua()) && !/chrome|chromium|crios|edg|firefox|fxios/i.test(ua()) && !isIos();
+const isDesktopFirefox = () => /firefox/i.test(ua()) && !/android|mobile/i.test(ua());
+
+export type InstallHow = "installed" | "prompt" | "ios" | "mac-safari" | "firefox" | "menu";
+
+/** What to tell people, for each way of installing */
+export const INSTALL_STEPS: Record<InstallHow, string> = {
+  installed: "Stavoz is installed on this device.",
+  prompt: "Install Stavoz on this device. It opens in its own window like an app and works offline.",
+  ios: "In Safari, tap Share, then Add to Home Screen.",
+  "mac-safari": "In Safari, choose File, then Add to Dock. Stavoz opens from your Dock like an app.",
+  firefox: "Firefox can't install apps. Open stavoz.app in Chrome or Edge and click the install icon at the right of the address bar.",
+  menu: "On a computer, click the install icon at the right of the address bar in Chrome or Edge. On a phone, choose Install app or Add to Home screen in the browser's menu.",
+};
 
 /**
- * How Stavoz can be installed here:
+ * How Stavoz can be installed here, on a phone or a computer:
  * "installed" (already running as an app), "prompt" (we can show the browser's install dialog),
- * "ios" (Safari: Share → Add to Home Screen) or "menu" (use the browser's menu).
+ * "ios" (Safari: Share → Add to Home Screen), "mac-safari" (File → Add to Dock),
+ * "firefox" (can't install: use Chrome or Edge) or "menu" (use the browser's menu or address bar).
  */
 export function useInstallPrompt() {
   const [event, setEvent] = useState<InstallPromptEvent | null>(saved);
@@ -44,7 +61,7 @@ export function useInstallPrompt() {
     };
   }, []);
 
-  const how: "installed" | "prompt" | "ios" | "menu" = installed ? "installed" : event ? "prompt" : isIos() ? "ios" : "menu";
+  const how: InstallHow = installed ? "installed" : event ? "prompt" : isIos() ? "ios" : isMacSafari() ? "mac-safari" : isDesktopFirefox() ? "firefox" : "menu";
 
   async function install() {
     if (!event) return false;

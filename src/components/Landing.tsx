@@ -15,7 +15,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: ScanBarcode, title: "Scan with your phone", text: "Use your camera as a barcode scanner. No extra hardware." },
   { icon: BellRing, title: "Low-stock alerts", text: "Set reorder points and see what to buy before you run out." },
   { icon: ClipboardList, title: "Purchase orders", text: "Create a PO, email or download it as a PDF, then receive it." },
-  { icon: WifiOff, title: "Works offline", text: "Install it like an app. Changes sync when you're back online." },
+  { icon: WifiOff, title: "Works offline", text: "Install it like an app on your phone or computer. Changes sync when you're back online." },
   { icon: Users, title: "Team and roles", text: "Owner, Manager and Staff access, with two-step login." },
 ];
 
