@@ -23,6 +23,12 @@ export const PRO_STATUSES: SubscriptionStatus[] = ["trialing", "active", "past_d
 
 export const FREE_LIMITS = { products: 500, team: 3 };
 
+// The free beta: every business gets Pro and nobody is charged until it ends.
+// The app has the same date in src/lib/beta.ts; change both together.
+export const BETA_ENDS = "2027-04-01T00:00:00-04:00"; // midnight in Toronto
+export const inBeta = (now = Date.now()) => now < Date.parse(BETA_ENDS);
+export const BETA_NOTICE = "Stavoz is free during the beta, until April 1, 2027. Paid plans start after that.";
+
 export async function subscriptionOf(env: Env, businessId: string): Promise<Subscription | null> {
   const res = await db(env, `subscriptions?business_id=eq.${businessId}&select=*`);
   if (!res.ok) return null;
@@ -33,6 +39,7 @@ export const isProSubscription = (s: Subscription | null) => !!s && PRO_STATUSES
 
 /** On Pro now (if the plans table can't be read, the answer is no, and the work waits) */
 export async function isPro(env: Env, businessId: string): Promise<boolean> {
+  if (inBeta()) return true;
   return isProSubscription(await subscriptionOf(env, businessId));
 }
 

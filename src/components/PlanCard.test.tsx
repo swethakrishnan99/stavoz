@@ -11,6 +11,11 @@ import PlanProvider from "../state/PlanProvider";
 import { productLimitMessage, teamLimitMessage } from "../lib/plans";
 import type { PlanStatus } from "../lib/billingApi";
 
+// These tests are about paid plans, which start once the free beta is over
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
+
+
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const free: PlanStatus = { pro: false, canTrial: true, payWith: "stripe", owner: true, prices: { currency: "CAD", month: 19, year: 190 }, limits: FREE_LIMITS };
 
@@ -97,5 +102,25 @@ describe("the plan", () => {
     expect(productLimitMessage(false, 500, 10, 5)).toBeNull();
     expect(teamLimitMessage(false, 3, 3)).toBe("Free covers 3 people. Start Pro in Settings → Account → Plan to add more.");
     expect(teamLimitMessage(false, 3, 2)).toBeNull();
+  });
+});
+
+describe("during the free beta", () => {
+  beforeEach(() => vi.setSystemTime(new Date("2026-12-10T12:00:00Z")));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says Pro is free until April 1, with no way to pay, and says what happens after", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply({ ...free, pro: true, beta: "2027-04-01T00:00:00-04:00" })));
+    renderApp(
+      <OwnBusiness>
+        <PlanCard />
+      </OwnBusiness>,
+    );
+    const card = screen.getByRole("region", { name: "Plan" });
+    expect(await within(card).findByText(/Pro, free during the beta/)).toBeInTheDocument();
+    expect(card).toHaveTextContent("until April 1, 2027");
+    expect(card).toHaveTextContent("keep Pro for CA$19 a month (US$19 in Shopify), or stay on the free plan");
+    expect(card).toHaveTextContent("of unlimited products");
+    expect(within(card).queryByRole("button")).toBeNull();
   });
 });

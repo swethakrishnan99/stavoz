@@ -1,3 +1,4 @@
+import { BETA_END_DAY, BETA_LINE, inBeta } from "../lib/beta";
 import { Check } from "lucide-react";
 import PublicPage from "./PublicPage";
 import { useStartSetup } from "../lib/useStartSetup";
@@ -19,7 +20,12 @@ const PRO = [...PRO_FEATURES, "Priority email support"];
 
 const FAQ = [
   ["Is the free plan really free?", `Yes. No card, no time limit. It covers up to ${PLAN.limit} products, which is plenty for most small and home businesses.`],
-  ["How does the free trial work?", "Start Pro from Settings and you get 14 days free, once per business. Nothing is charged until the trial ends, and you can cancel before then."],
+  ...(inBeta()
+    ? ([
+        ["What is the free beta?", `Stavoz is new, so until ${BETA_END_DAY} every business gets all of Pro for free, with no card. It helps us find what to improve while you get the full app.`],
+        ["What happens when the beta ends?", "You choose. Keep Pro for CA$19 a month (US$19 in Shopify), or stay on the free plan. Nothing is charged unless you start Pro yourself, we'll remind you before the beta ends, and beta users get a founding discount."],
+      ] as const)
+    : ([["How does the free trial work?", "Start Pro from Settings and you get 14 days free, once per business. Nothing is charged until the trial ends, and you can cancel before then."]] as const)),
   ["What if I stop paying?", "Your business goes back to Free. Nothing is deleted: the extra products and people stay, you just can't add more, and syncing with Shopify, Square and QuickBooks pauses until Pro starts again."],
   ["I use Stavoz inside Shopify. How do I pay?", "Through Shopify, on your Shopify bill, in US dollars (US$19 a month or US$190 a year). Everywhere else, you pay by card through Stripe, in Canadian dollars."],
   ["Can I take my data with me?", "Any time. Export your products and stock history as a spreadsheet, or download a full backup from Settings."],
@@ -29,7 +35,7 @@ const FAQ = [
 export default function Pricing() {
   const start = useStartSetup();
   return (
-    <PublicPage title="Simple pricing" intro="Start free. Try Pro free for 14 days when you need more.">
+    <PublicPage title="Simple pricing" intro={inBeta() ? BETA_LINE : "Start free. Try Pro free for 14 days when you need more."}>
       <div className="anim-stagger grid md:grid-cols-2 gap-5">
         <section aria-labelledby="free-h" className="bg-white border-2 border-navy rounded-[20px] p-6 sm:p-7 flex flex-col">
           <h2 id="free-h" className="text-xl font-bold">Free</h2>
@@ -52,10 +58,10 @@ export default function Pricing() {
         <section aria-labelledby="pro-h" className="bg-white border border-line rounded-[20px] p-6 sm:p-7 flex flex-col">
           <div className="flex items-center gap-3">
             <h2 id="pro-h" className="text-xl font-bold">Pro</h2>
-            <span className="text-xs font-bold uppercase tracking-[0.04em] px-2.5 py-1 rounded-full bg-cream text-accent-800">14 days free</span>
+            <span className="text-xs font-bold uppercase tracking-[0.04em] px-2.5 py-1 rounded-full bg-cream text-accent-800">{inBeta() ? `Free until ${BETA_END_DAY}` : "14 days free"}</span>
           </div>
           <p className="mt-2">
-            <span className="font-display text-[44px] font-bold">CA$19</span> <span className="text-muted">a month</span>
+            <span className="font-display text-[44px] font-bold">CA$19</span> <span className="text-muted">a month{inBeta() && " after the beta"}</span>
           </p>
           <p className="text-muted">or CA$190 a year (2 months free). Inside Shopify: US$19 a month, on your Shopify bill.</p>
           <ul className="mt-5 flex flex-col gap-3 text-[15px]">
@@ -68,9 +74,9 @@ export default function Pricing() {
             ))}
           </ul>
           <button type="button" onClick={start} className="mt-7 h-12 rounded-xl bg-navy text-white font-bold hover:bg-navy-700 cursor-pointer">
-            Start free, then try Pro
+            {inBeta() ? "Join the free beta" : "Start free, then try Pro"}
           </button>
-          <p className="mt-2 text-[13px] text-muted">Set up your business, then start the trial in Settings → Account → Plan.</p>
+          <p className="mt-2 text-[13px] text-muted">{inBeta() ? "No card needed. Pro is on for every business until the beta ends." : "Set up your business, then start the trial in Settings → Account → Plan."}</p>
         </section>
       </div>
 

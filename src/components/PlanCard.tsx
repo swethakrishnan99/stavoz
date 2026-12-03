@@ -1,3 +1,4 @@
+import { AFTER_BETA, BETA_END_DAY, inBeta } from "../lib/beta";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Check, Sparkles } from "lucide-react";
@@ -78,6 +79,17 @@ export default function PlanCard() {
         <p className="text-sm text-muted">
           You're on <strong>Free</strong>: up to {plan.limits.products} products and {plan.limits.team} people. To try Pro, sign in and save your business to the cloud (Account and sync, above).
         </p>
+      ) : inBeta() && !(s?.status && s.source !== "manual") ? (
+        <div className="flex flex-col gap-2 text-[15px]">
+          <p className="flex items-start gap-2.5">
+            <Sparkles className="w-5 h-5 text-accent-800 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong>Pro, free during the beta</strong> · until {BETA_END_DAY}
+              <span className="block text-sm text-muted">Every Pro feature is on, and no card is needed.</span>
+            </span>
+          </p>
+          <p className="text-sm text-muted">{AFTER_BETA}</p>
+        </div>
       ) : plan.pro && s ? (
         <div className="flex flex-col gap-3 text-[15px]">
           <p className="flex items-start gap-2.5">

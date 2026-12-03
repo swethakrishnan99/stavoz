@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import App from "../App";
 import { renderApp } from "../test/render";
 
+// These tests are about paid plans, which start once the free beta is over
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
+
+
 describe("pricing, help and privacy", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -34,5 +39,18 @@ describe("pricing, help and privacy", () => {
     renderApp(<App />, { route: "/privacy" });
     expect(screen.getByRole("heading", { name: "Privacy policy" })).toBeInTheDocument();
     expect(screen.getByText(/no tracking cookies/)).toBeInTheDocument();
+  });
+});
+
+describe("pricing during the free beta", () => {
+  beforeEach(() => vi.setSystemTime(new Date("2026-12-10T12:00:00Z")));
+
+  it("says Pro is free until April 1 and what it costs after", () => {
+    renderApp(<App />, { route: "/pricing" });
+    const main = screen.getByRole("main");
+    expect(main).toHaveTextContent("Free beta: every Pro feature is free until April 1, 2027. No card needed.");
+    expect(main).toHaveTextContent("CA$19 a month after the beta");
+    expect(main).toHaveTextContent("What happens when the beta ends?");
+    expect(screen.getByRole("button", { name: "Join the free beta" })).toBeInTheDocument();
   });
 });

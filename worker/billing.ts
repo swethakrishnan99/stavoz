@@ -3,7 +3,7 @@
 // with a 14-day free trial, once per business. Runs on the server only.
 import { db, json, roleOf, same, verifyShopifyIdToken, businessOfShop, type Env } from "./shared";
 import { connectionWhere, freshToken, gql, type Connection } from "./shopify";
-import { FREE_LIMITS, isProSubscription, saveSubscription, subscriptionOf, type Subscription, type SubscriptionStatus } from "./plan";
+import { FREE_LIMITS, isProSubscription, saveSubscription, subscriptionOf, type Subscription, type SubscriptionStatus, inBeta, BETA_ENDS, BETA_NOTICE } from "./plan";
 import { logServerError } from "./errors";
 
 export const PRICE = { month: 19, year: 190 };
@@ -159,6 +159,7 @@ async function stripeWebhook(env: Env, request: Request) {
 
 /** POST /api/billing/checkout { businessId, interval } → Stripe's payment page */
 async function checkout(env: Env, request: Request) {
+  if (inBeta()) return json({ error: BETA_NOTICE }, 409);
   if (!stripeConfigured(env)) return json({ error: "Paying by card isn't set up on this server yet." }, 503);
   const { businessId, interval } = (await request.json()) as { businessId: string; interval: "month" | "year" };
   if ((await roleOf(env, request, businessId)) !== "Owner") return json({ error: "Only the owner can change the plan." }, 403);
@@ -257,6 +258,7 @@ async function embeddedStore(env: Env, request: Request) {
 
 /** POST /api/billing/shopify/subscribe { interval } (inside the Shopify admin) → Shopify's page to approve the charge */
 async function shopifySubscribe(env: Env, request: Request) {
+  if (inBeta()) return json({ error: BETA_NOTICE }, 409);
   const conn = await embeddedStore(env, request);
   if (!conn) return json({ error: "Open Stavoz from your Shopify admin to choose a plan." }, 403);
   const { interval } = (await request.json()) as { interval: "month" | "year" };
@@ -316,7 +318,8 @@ async function status(env: Env, request: Request) {
   const inShopify = !!(await verifyShopifyIdToken(token, env));
   const s = await subscriptionOf(env, businessId);
   return json({
-    pro: isProSubscription(s),
+    pro: inBeta() || isProSubscription(s),
+    beta: inBeta() ? BETA_ENDS : null, // free for everyone until then, and nothing can be bought
     ...(s && { source: s.source, status: s.status, interval: s.interval, periodEnd: s.current_period_end, trialEndsAt: s.trial_ends_at, cancelAtPeriodEnd: s.cancel_at_period_end }),
     canTrial: canTrial(s),
     // Inside Shopify, Shopify bills; outside, Stripe does (unless the store already pays through Shopify)

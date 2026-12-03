@@ -2,6 +2,11 @@
 import { answerOf, handleAssistant, LIMITS, MODEL } from "./assistant";
 import type { Env } from "./shared";
 
+// These tests are about paid plans, which start once the free beta is over
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
+
+
 const BIZ = "00000000-0000-4000-8000-0000000000b1";
 let counts: Record<string, number>;
 let ran: { model: string; input: { messages: { role: string; content: string }[] } }[];
