@@ -2,7 +2,7 @@ import PublicPage from "./PublicPage";
 import { Part } from "./Privacy";
 import { SUPPORT_EMAIL } from "../lib/site";
 
-const UPDATED = "November 18, 2026";
+const UPDATED = "December 3, 2026";
 
 export default function Terms() {
   const mail = (
@@ -62,6 +62,10 @@ export default function Terms() {
             <li>
               <strong>Price.</strong> Pro is CA$19 a month or CA$190 a year by card. If we have to charge sales tax, it's added and shown before you pay. Inside the Shopify admin, it's
               US$19 a month or US$190 a year, billed by Shopify on your Shopify bill.
+            </li>
+            <li>
+              <strong>Free beta.</strong> Until April 1, 2027, every business gets Pro free and nothing can be bought or charged. When the beta
+              ends, you go back to Free unless you choose to start Pro, and we'll tell you before it ends.
             </li>
             <li>
               <strong>Free trial.</strong> Each business gets one 14-day free trial. Nothing is charged until it ends, and if you cancel before then,

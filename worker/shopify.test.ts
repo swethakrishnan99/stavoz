@@ -2,6 +2,11 @@
 import { availableNow, flattenProducts, handleShopify, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
+// These tests are about paid plans, which start once the free beta is over
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
+
+
 const SECRET = "shh";
 const enc = new TextEncoder();
 async function mac(message: string, as: "hex" | "b64") {

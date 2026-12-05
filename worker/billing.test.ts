@@ -2,6 +2,11 @@
 import { fromShopify, fromStripe, handleBilling, stripeNotice, subscriptionOfInvoice, verifyStripeSignature, STRIPE_VERSION } from "./billing";
 import type { Env } from "./shared";
 
+// These tests are about paid plans, which start once the free beta is over
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
+
+
 const env = { SUPABASE_URL: "https://db.test", SUPABASE_PUBLISHABLE_KEY: "pk", SUPABASE_SERVICE_KEY: "k", STRIPE_SECRET_KEY: "sk_test_1", STRIPE_WEBHOOK_SECRET: "whsec_1", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_YEARLY: "price_y" } as Env;
 const BIZ = "00000000-0000-4000-8000-0000000000b1";
 
@@ -174,6 +179,29 @@ describe("paying by card", () => {
       owner: true,
       prices: { currency: "CAD", month: 19, year: 190, plusTax: false },
       limits: { products: 500, team: 3 },
+      beta: null,
     });
   });
+
+  describe("the free beta", () => {
+  beforeEach(() => vi.setSystemTime(new Date("2026-12-10T12:00:00Z")));
+
+  it("gives everyone Pro, says when the beta ends, and can't charge anyone", async () => {
+    stub();
+    current = [];
+    expect(await (await post("status", { businessId: BIZ })).json()).toMatchObject({ pro: true, beta: "2027-04-01T00:00:00-04:00" });
+    const paying = await post("checkout", { businessId: BIZ, interval: "month" });
+    expect(paying.status).toBe(409);
+    expect((await paying.json()).error).toMatch(/free during the beta, until April 1, 2027/);
+  });
+
+  it("ends at midnight in Toronto on April 1", async () => {
+    stub();
+    current = [];
+    vi.setSystemTime(new Date("2027-04-01T03:59:00Z"));
+    expect((await (await post("status", { businessId: BIZ })).json()).pro).toBe(true);
+    vi.setSystemTime(new Date("2027-04-01T04:00:00Z"));
+    expect((await (await post("status", { businessId: BIZ })).json()).pro).toBe(false);
+  });
+});
 });

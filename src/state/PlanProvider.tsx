@@ -1,3 +1,4 @@
+import { inBeta } from "../lib/beta";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PlanContext, FREE_LIMITS, type Plan } from "./planContext";
 import { planStatus, type PlanStatus } from "../lib/billingApi";
@@ -59,7 +60,7 @@ export default function PlanProvider({ children, businessId, demo }: { children:
   }, [businessId, refresh]);
 
   const value = useMemo(
-    (): Plan => ({ pro: demo || !!status?.pro, status: businessId ? status : null, loading, limits: status?.limits ?? FREE_LIMITS, refresh }),
+    (): Plan => ({ pro: demo || inBeta() || !!status?.pro, status: businessId ? status : null, loading, limits: status?.limits ?? FREE_LIMITS, refresh }),
     [demo, status, businessId, loading, refresh]
   );
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;

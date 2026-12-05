@@ -13,6 +13,8 @@ export interface PlanStatus {
   owner: boolean;
   prices: { currency: string; month: number; year: number; plusTax?: boolean };
   limits: { products: number; team: number };
+  /** When the free beta ends (null once it's over) */
+  beta?: string | null;
 }
 
 async function call<T>(path: string, body: Record<string, unknown>, token: string): Promise<T> {

@@ -1,3 +1,4 @@
+import { BETA_END_DAY, inBeta } from "../lib/beta";
 import { useNavigate } from "react-router";
 import { openDemoSite } from "../lib/site";
 import { BellRing, ClipboardList, RefreshCw, ScanBarcode, Users, WifiOff } from "lucide-react";
@@ -110,7 +111,7 @@ export default function Landing() {
         <section className="max-w-[1248px] mx-auto px-5 sm:px-8 pt-8 pb-16 lg:pt-14 lg:pb-24 grid lg:grid-cols-[1.05fr_1fr] gap-12 lg:gap-16 items-center">
           <div>
             <span className="hero-in inline-block bg-[#FDE4E1] text-accent-800 font-bold text-sm uppercase tracking-[0.02em] px-3.5 py-2 rounded-full">
-              Inventory for small businesses
+              {inBeta() ? `Free beta · Pro free until ${BETA_END_DAY}` : "Inventory for small businesses"}
             </span>
             <h1 style={{ animationDelay: "0.08s" }} className="hero-in font-display text-[40px] sm:text-[56px] leading-[1.06] font-bold tracking-[-0.02em] mt-5">
               Know what's on your shelves. Reorder before you run out.
