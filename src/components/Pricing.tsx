@@ -29,7 +29,7 @@ const FAQ = [
   ["What if I stop paying?", "Your business goes back to Free. Nothing is deleted: the extra products and people stay, you just can't add more, and syncing with Shopify, Square and QuickBooks pauses until Pro starts again."],
   ["I use Stavoz inside Shopify. How do I pay?", "Through Shopify, on your Shopify bill, in US dollars (US$19 a month or US$190 a year). Everywhere else, you pay by card through Stripe, in Canadian dollars."],
   ["Can I take my data with me?", "Any time. Export your products and stock history as a spreadsheet, or download a full backup from Settings."],
-  ["Do I need to install anything?", "No. Stavoz runs in your browser on a phone, tablet or computer, and you can add it to your home screen like an app."],
+  ["Do I need to install anything?", "No. Stavoz runs in your browser on a phone, tablet or computer. You can also install it like an app: on your home screen, or on your computer with its own window and icon."],
 ] as const;
 
 export default function Pricing() {

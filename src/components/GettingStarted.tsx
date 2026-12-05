@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 import { Check, PackagePlus, FileSpreadsheet, Smartphone, Users } from "lucide-react";
 import Button from "./Button";
 import { useInventory } from "../state/inventoryContext";
-import { useInstallPrompt } from "../lib/useInstallPrompt";
+import { INSTALL_STEPS, useInstallPrompt } from "../lib/useInstallPrompt";
 import type { Navigate } from "../types";
 
 /** What a new business sees on the Dashboard until it has products */
@@ -32,13 +32,8 @@ export default function GettingStarted({ onNavigate, onAddProduct }: { onNavigat
     {
       done: how === "installed",
       icon: Smartphone,
-      title: "Put Stavoz on your phone",
-      text:
-        how === "ios"
-          ? "In Safari, tap Share, then Add to Home Screen. Then you can scan barcodes with the camera."
-          : how === "menu"
-            ? "In your browser's menu, choose Install app or Add to Home screen (on a computer, open this page on your phone first). Then you can scan barcodes with the camera."
-            : "Install it like an app. It works offline and can scan barcodes with the camera.",
+      title: "Install Stavoz on your phone or computer",
+      text: `${INSTALL_STEPS[how]} On a phone you can also scan barcodes with the camera.`,
       action: how === "prompt" && <Button onClick={install}>Install app</Button>,
     },
     {

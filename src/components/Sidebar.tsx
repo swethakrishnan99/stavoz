@@ -1,6 +1,7 @@
 import { isEmbedded } from "../lib/embedded";
 import { usePlan } from "../state/planContext";
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MonitorDown } from "lucide-react";
+import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
@@ -27,6 +28,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const { signOut, dialog: signOutDialog } = useSignOut();
   const plan = usePlan();
   const routerNavigate = useNavigate();
+  const { how, install } = useInstallPrompt();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
     <aside className="hidden md:flex w-[220px] shrink-0 bg-navy text-white flex-col gap-1 px-4 py-6 sticky top-0 h-screen self-start">
@@ -55,7 +57,13 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
         })}
       </nav>
 
-      <div className="mt-auto pt-4 px-3 border-t border-navy-line text-[13px] text-navy-text leading-normal">
+      {how === "prompt" && !isEmbedded() && (
+        <button type="button" onClick={() => void install()} className="mt-auto mb-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] font-semibold text-white bg-white/10 hover:bg-white/15 cursor-pointer">
+          <MonitorDown className="w-[18px] h-[18px]" aria-hidden="true" />
+          Install app
+        </button>
+      )}
+      <div className={`${how === "prompt" && !isEmbedded() ? "" : "mt-auto "}pt-4 px-3 border-t border-navy-line text-[13px] text-navy-text leading-normal`}>
         <div className="text-white font-semibold">{businessName}</div>
         <div>
           {plan.pro ? (plan.status?.status === "trialing" ? "Pro trial" : "Pro plan") : "Free plan"} · {plan.pro ? `${products.length} items` : `${products.length} of ${plan.limits.products} items`}
