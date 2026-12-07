@@ -5,13 +5,13 @@ import { skuPrefix, tintFor } from "./templates";
 import { checkValue, cleanValue, fieldValue } from "./customFields";
 import type { CustomField, ImportError, ImportRow, Product } from "../types";
 
-export const PRODUCT_CSV_HEADER = ["SKU", "Name", "Category", "Location", "On hand", "Unit", "Reorder at", "Unit cost", "Supplier", "Barcode"];
+export const PRODUCT_CSV_HEADER = ["SKU", "Name", "Category", "Location", "On hand", "Unit", "Reorder at", "Unit cost", "Price", "Supplier", "Barcode"];
 
 /** The header for a business's products, with a column per custom field */
 export const productHeader = (fields: CustomField[] = []) => [...PRODUCT_CSV_HEADER, ...fields.map((f) => f.name)];
 
 export const productToRow = (p: Product, fields: CustomField[] = []): (string | number)[] => [
-  p.id, p.name, p.cat, p.loc, p.qty, p.unit, p.reorder, p.unitCost, p.supplier ?? "", p.barcode ?? "",
+  p.id, p.name, p.cat, p.loc, p.qty, p.unit, p.reorder, p.unitCost, p.price ?? "", p.supplier ?? "", p.barcode ?? "",
   ...fields.map((f) => fieldValue(p, f)),
 ];
 
@@ -24,11 +24,11 @@ export function nextSku(products: Pick<Product, "id">[], cat: string): string {
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z]/g, "");
-type Column = "sku" | "name" | "cat" | "loc" | "qty" | "unit" | "reorder" | "cost" | "supplier" | "barcode";
-const COLUMN_KEYS: Record<string, Column> = { sku: "sku", name: "name", product: "name", category: "cat", location: "loc", onhand: "qty", quantity: "qty", qty: "qty", unit: "unit", reorderat: "reorder", reorderpoint: "reorder", unitcost: "cost", cost: "cost", supplier: "supplier", barcode: "barcode" };
+type Column = "sku" | "name" | "cat" | "loc" | "qty" | "unit" | "reorder" | "cost" | "price" | "supplier" | "barcode";
+const COLUMN_KEYS: Record<string, Column> = { sku: "sku", name: "name", product: "name", category: "cat", location: "loc", onhand: "qty", quantity: "qty", qty: "qty", unit: "unit", reorderat: "reorder", reorderpoint: "reorder", unitcost: "cost", cost: "cost", price: "price", sellingprice: "price", salesprice: "price", supplier: "supplier", barcode: "barcode" };
 
 const REQUIRED = ["name", "cat", "loc", "qty", "unit"] as const;
-const COLUMN_NAMES: Record<Column, string> = { sku: "SKU", name: "Name", cat: "Category", loc: "Location", qty: "On hand", unit: "Unit", reorder: "Reorder at", cost: "Unit cost", supplier: "Supplier", barcode: "Barcode" };
+const COLUMN_NAMES: Record<Column, string> = { sku: "SKU", name: "Name", cat: "Category", loc: "Location", qty: "On hand", unit: "Unit", reorder: "Reorder at", cost: "Unit cost", price: "Price", supplier: "Supplier", barcode: "Barcode" };
 
 /**
  * Checks spreadsheet rows against the current products.
@@ -86,6 +86,8 @@ export function readProductRows(
     const qtyText = get("qty");
     const reorderText = get("reorder");
     const costText = get("cost").replace(/[$,]/g, "");
+    const priceText = get("price").replace(/[$,]/g, "");
+    const price = Number(priceText);
     const unit = get("unit");
     const qty = Number(qtyText);
     const reorder = Number(reorderText);
@@ -101,6 +103,7 @@ export function readProductRows(
     if (qtyText !== "" && (!Number.isInteger(qty) || qty < 0)) problems.push("on hand must be a whole number, 0 or more");
     if (reorderText !== "" && (!Number.isInteger(reorder) || reorder < 0)) problems.push("reorder at must be a whole number, 0 or more");
     if (costText !== "" && (!Number.isFinite(cost) || cost < 0)) problems.push("unit cost must be a number, 0 or more");
+    if (priceText !== "" && (!Number.isFinite(price) || price < 0)) problems.push("price must be a number, 0 or more");
 
     const values: Record<string, string> = {};
     fieldCols.forEach((f, col) => {
@@ -133,6 +136,7 @@ export function readProductRows(
       unit: unit || base.unit,
       reorder: reorderText !== "" ? reorder : base.reorder,
       unitCost: costText !== "" ? cost : base.unitCost,
+      ...(priceText !== "" && { price }),
       supplier: get("supplier") || base.supplier || "",
       barcode: get("barcode") || base.barcode || "",
     };

@@ -138,3 +138,15 @@ describe("custom field columns", () => {
     expect(rows[0].product.fields).toEqual(stored.fields);
   });
 });
+
+describe("selling price", () => {
+  const item: Product = { id: "FOO-0001", name: "Shrimp Food", initial: "S", tint: "", cat: "Food", loc: "Storage", qty: 1, unit: "bags", reorder: 0, unitCost: 5, supplier: "", barcode: "", price: 12 };
+
+  it("is exported, read back, and can be changed on its own", () => {
+    const header = productHeader();
+    expect(productToRow(item)[header.indexOf("Price")]).toBe(12);
+    expect(readProductRows([header, productToRow(item).map(String)], [item], ["Storage"], ["Food"]).rows[0].product.price).toBe(12);
+    expect(readProductRows([["SKU", "Price"], ["FOO-0001", "$13.50"]], [item], ["Storage"], ["Food"]).rows[0].product).toMatchObject({ price: 13.5, unitCost: 5 });
+    expect(readProductRows([["SKU", "Price"], ["FOO-0001", "-1"]], [item], ["Storage"], ["Food"]).errors[0].message).toMatch(/price must be a number/);
+  });
+});
