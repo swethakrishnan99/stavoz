@@ -3,6 +3,7 @@
 // this only checks who is asking, counts against the day's limit and asks the model. Read-only:
 // nothing here changes any data.
 import { isPro } from "./plan";
+import { logServerError } from "./errors";
 import { db, json, roleOf, type Env } from "./shared";
 
 /** Free on Workers Free, cheap per question (developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it) */
@@ -50,8 +51,28 @@ async function take(env: Env, key: string, limit: number): Promise<number | null
 /** The model's text, whichever shape it answers in */
 export function answerOf(result: unknown): string {
   const r = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
-  const text = typeof r?.response === "string" ? r.response : typeof r?.choices?.[0]?.message?.content === "string" ? (r.choices[0].message!.content as string) : "";
+  const content = r?.choices?.[0]?.message?.content;
+  const text =
+    typeof r?.response === "string"
+      ? r.response
+      : typeof content === "string"
+        ? content
+        : // some models send the answer in parts: [{ type: "text", text }]
+          Array.isArray(content)
+          ? content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("")
+          : "";
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+/** What came back, without any of its text, for the error log when there's no answer */
+export function shapeOf(result: unknown): string {
+  const r = result as { response?: unknown; choices?: { finish_reason?: unknown; message?: Record<string, unknown> }[] } | null;
+  const choice = r?.choices?.[0];
+  return JSON.stringify({
+    keys: r && typeof r === "object" ? Object.keys(r) : typeof r,
+    finish: choice?.finish_reason ?? null,
+    message: choice?.message ? Object.keys(choice.message) : null,
+  });
 }
 
 export async function handleAssistant(request: Request, env: Env): Promise<Response> {
@@ -90,12 +111,16 @@ export async function handleAssistant(request: Request, env: Env): Promise<Respo
   try {
     const result = await env.AI.run(MODEL, {
       messages: [{ role: "system", content: `${SYSTEM}\n\nBusiness data:\n${context || "(none sent)"}` }, ...history, { role: "user", content: question }],
-      max_tokens: 700,
+      // Gemma 4 can think before answering, and the thinking used up the whole reply, leaving no answer.
+      // Short factual answers don't need it, so it's off, with room to spare in case the model thinks anyway.
+      chat_template_kwargs: { enable_thinking: false },
+      max_tokens: 1500,
       temperature: 0.2,
     });
     answer = answerOf(result);
+    if (!answer) await logServerError(env, "assistant/empty", new Error(shapeOf(result)));
   } catch (e) {
-    console.error("assistant", e);
+    await logServerError(env, "assistant", e);
     return json({ error: "The assistant couldn't answer just now. Try again in a minute.", remaining: limit - used, limit }, 502);
   }
   if (!answer) return json({ error: "The assistant couldn't answer that. Try asking another way.", remaining: limit - used, limit }, 502);

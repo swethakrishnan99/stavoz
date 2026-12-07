@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { answerOf, handleAssistant, LIMITS, MODEL } from "./assistant";
+import { answerOf, handleAssistant, LIMITS, MODEL, shapeOf } from "./assistant";
 import type { Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -48,6 +48,7 @@ describe("Ask Stavoz", () => {
     expect(await res.json()).toEqual({ answer: "- Order **soy wax**: 3 kg left.", remaining: LIMITS.free - 1, limit: LIMITS.free });
     const { model, input } = ran[0];
     expect(model).toBe(MODEL);
+    expect((input as unknown as Record<string, unknown>).chat_template_kwargs).toEqual({ enable_thinking: false });
     expect(input.messages[0].role).toBe("system");
     expect(input.messages[0].content).toContain("Business data:\nProducts: Soy wax | 3 kg");
     expect(input.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
@@ -100,5 +101,9 @@ describe("Ask Stavoz", () => {
     expect(answerOf({ response: "Hi" })).toBe("Hi");
     expect(answerOf({ choices: [{ message: { content: "<think>hmm</think>\nHello" } }] })).toBe("Hello");
     expect(answerOf(null)).toBe("");
+    expect(answerOf({ choices: [{ message: { content: [{ type: "text", text: "Order " }, { type: "text", text: "flour" }] } }] })).toBe("Order flour");
+    expect(shapeOf({ choices: [{ finish_reason: "length", message: { role: "assistant", content: null, reasoning_content: "secret" } }] })).toBe(
+      '{"keys":["choices"],"finish":"length","message":["role","content","reasoning_content"]}',
+    );
   });
 });
