@@ -1,7 +1,8 @@
 ---
-title: How to do a stock count in a small shop without closing for the day
-description: A practical way to count your stock with a phone, one area at a time, so your numbers stay right without a big yearly stocktake.
+title: How to do a stock count in a small shop (free count sheet)
+description: A practical way to count stock one area at a time, without closing for a big stocktake, plus a free printable stock count sheet in PDF and Excel.
 date: 2026-11-17
+updated: 2026-12-07
 tags: Stock counts, Small shops
 ---
 
@@ -10,6 +11,22 @@ The yearly stocktake is everyone's least favourite day: shop closed, clipboards 
 ## Why counts drift
 
 Even careful shops drift because of small things: a broken jar thrown away, a sample given to a customer, a delivery that was one box short, a sale rung up as the wrong size. None of it is a disaster, but after a few months your system says 12 and the shelf says 7. Then you either run out or over-order.
+
+## Two ways to count stock
+
+There are two common ways of counting stock, and most small shops end up with a mix:
+
+- **A full stocktake:** close (or come in early), and count everything at once. It's thorough, but tiring, and you only get a true picture once or twice a year.
+- **Cycle counting:** count a small part of the shop every day or week, on a rota, so everything gets counted regularly without closing. This is what the rest of this guide is about.
+
+Some businesses still need a full count once a year, for example at year-end for their accountant. Cycle counting makes that day easier, because the numbers are already close.
+
+## Free stock count sheet
+
+If you count on paper first, use a sheet with the right columns: what the system says, what you counted, the difference and a reason. Free, with no sign-up:
+
+- **[Stock count sheet (PDF)](/templates/stock-count-sheet.pdf)**: print it, one sheet per area.
+- **[Stock count sheet (Excel)](/templates/stock-count-sheet.xlsx)**: the difference, and what it's worth at cost, work themselves out.
 
 ## Count by area, not all at once
 

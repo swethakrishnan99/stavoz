@@ -47,7 +47,7 @@ If you track how late deliveries actually are, you can set this from real number
 
 ## How much to order
 
-The reorder point says **when**. For **how much**, a simple rule is to order enough to cover your lead time plus the time until your next regular order, rounded up to the supplier's pack size. If flour comes in packs of 12 bags and you need 14, order 24 (two packs) or ask about singles.
+The reorder point says **when**. For **how much**, a simple rule is to order enough to cover your lead time plus the time until your next regular order, rounded up to the supplier's pack size. If flour comes in packs of 12 bags and you need 14, order 24 (two packs) or ask about singles. More on that in [buy by the case, sell by the unit](/blog/buy-by-the-case-sell-by-the-unit/).
 
 ## Mistakes to avoid
 

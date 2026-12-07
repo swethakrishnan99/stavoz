@@ -331,13 +331,16 @@ export const HOME_IMAGES = [
   "/images/stavoz-og.jpg",
 ];
 
+/** The site's own pictures used in a post (![alt](/images/x.jpg)), for the sitemap */
+export const postImages = (md = "") => [...new Set([...md.matchAll(/!\[[^\]]*\]\((\/[^)\s]+\.(?:jpe?g|png|webp|gif))\)/gi)].map((m) => m[1]))];
+
 export function sitemap(all, tags, today) {
   const url = (loc, lastmod, images = []) =>
     `<url><loc>${SITE}${loc}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}${images.map((i) => `<image:image><image:loc>${SITE}${i}</image:loc></image:image>`).join("")}</url>`;
   const newest = all[0]?.updated ?? today;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
-${[...PUBLIC_PAGES.map((p) => url(p, undefined, p === "/" ? HOME_IMAGES : [])), url("/blog/", newest), ...all.map((p) => url(`/blog/${p.slug}/`, p.updated)), ...tags.map((t) => url(`/blog/topic/${slugify(t)}/`))].join("\n")}
+${[...PUBLIC_PAGES.map((p) => url(p, undefined, p === "/" ? HOME_IMAGES : [])), url("/blog/", newest), ...all.map((p) => url(`/blog/${p.slug}/`, p.updated, postImages(p.body))), ...tags.map((t) => url(`/blog/topic/${slugify(t)}/`))].join("\n")}
 </urlset>
 `;
 }
