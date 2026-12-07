@@ -35,14 +35,14 @@ interface Turn {
   text: string;
 }
 
-const hash = async (text: string) =>
+export const hash = async (text: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
     .slice(0, 12)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
 /** Takes one question from today's allowance for that key; false when it's used up */
-async function take(env: Env, key: string, limit: number): Promise<number | null> {
+export async function take(env: Env, key: string, limit: number): Promise<number | null> {
   const res = await db(env, "rpc/assistant_take", { method: "POST", body: JSON.stringify({ p_key: key, p_limit: limit }) });
   if (!res.ok) throw new Error(`assistant_take ${res.status}`);
   return (await res.json()) as number | null;

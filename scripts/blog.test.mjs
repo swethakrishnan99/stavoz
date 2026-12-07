@@ -2,7 +2,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, HOME_IMAGES, parsePost, postImages, postPage, readPosts, readingMinutes, relatedTo, renderPost, sitemap, slugify } from "./blog.mjs";
+import { askBox, build, HOME_IMAGES, parsePost, postImages, postPage, readPosts, readingMinutes, relatedTo, renderPost, sitemap, slugify } from "./blog.mjs";
 
 const post = (name, date, tags, extra = "") => `---
 title: ${name}
@@ -81,6 +81,14 @@ describe("blog", () => {
 });
 
 describe("images for Google", () => {
+  it("ends each post with a private question box", () => {
+    const html = askBox("how-to-po");
+    expect(html).toContain('data-post="how-to-po"');
+    expect(html).toContain('fetch("/api/blog/question"');
+    expect(html).toContain('name="website" tabindex="-1"'); // hidden from people, filled in by bots
+    expect(html).toContain('href="/privacy"');
+  });
+
   it("lists a post's own pictures in the sitemap", () => {
     const body = "Intro\n\n![A filled-in PO](/images/po.jpg)\n\n![again](/images/po.jpg) ![outside](https://x.com/a.png)";
     expect(postImages(body)).toEqual(["/images/po.jpg"]);

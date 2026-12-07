@@ -136,6 +136,15 @@ article code{background:${BRAND.cream};padding:1px 5px;border-radius:5px;font-si
 .box h2{font-size:16px;margin:0 0 10px}
 .toc ol{margin:0;padding-left:18px;font-size:15px}.toc li{margin:4px 0}.toc a{color:${BRAND.ink}}
 .try{background:${BRAND.navy};color:#fff;border:0}.try p{color:${BRAND.navyText};font-size:15px;margin:0 0 14px}
+.ask{margin:36px 0 8px;padding:22px;border:1px solid ${BRAND.line};border-radius:16px;background:${BRAND.cream}}
+.ask h2{margin:0 0 6px;font-size:22px}.ask p{margin:0 0 14px;color:${BRAND.muted};font-size:15px}
+.ask label{display:block;font-size:14px;font-weight:600;margin:0 0 4px}
+.ask textarea,.ask input{width:100%;font:inherit;font-size:16px;color:${BRAND.ink};background:#fff;border:1px solid #d9d2ca;border-radius:10px;padding:10px 12px;margin:0 0 12px}
+.ask textarea{min-height:110px;resize:vertical}
+.ask .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:560px){.ask .two{grid-template-columns:1fr}}
+.ask .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.ask button{border:0;cursor:pointer;font:inherit}.ask button[disabled]{opacity:.6;cursor:wait}
+.ask .note{font-size:13px;margin:10px 0 0}.ask .msg{font-weight:600;margin:12px 0 0}.ask .msg.err{color:${BRAND.accentDark}}
 .btn{display:inline-block;background:${BRAND.accent};color:#fff!important;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:10px}
 .btn:hover{background:${BRAND.accentDark}}
 .cta-end{margin:40px 0 0;padding:24px;border-radius:18px;background:${BRAND.cream};border:1px solid ${BRAND.line}}
@@ -221,6 +230,45 @@ const tagLinks = (tags) => `<div class="tags">${tags.map((t) => `<a class="tag" 
 
 // ── Pages ─────────────────────────────────────────────────────────────────────────────────────
 
+/** "Have a question about this?": sent to /api/blog/question (worker/questions.ts), private, answered by email */
+export function askBox(slug) {
+  return `<section class="ask" aria-labelledby="ask-h">
+<h2 id="ask-h">Have a question about this?</h2>
+<p>Ask us anything about this guide or your own stock. Questions are private; we answer by email, and the most useful ones get added to the guide.</p>
+<form id="ask-form" data-post="${escape(slug)}" novalidate>
+<label for="ask-q">Your question</label>
+<textarea id="ask-q" name="question" required minlength="10" maxlength="2000"></textarea>
+<div class="two">
+<div><label for="ask-name">Name <span style="font-weight:400">(optional)</span></label><input id="ask-name" name="name" maxlength="80" autocomplete="name"></div>
+<div><label for="ask-email">Email, for our answer <span style="font-weight:400">(optional)</span></label><input id="ask-email" name="email" type="email" maxlength="200" autocomplete="email"></div>
+</div>
+<div class="hp" aria-hidden="true"><label for="ask-web">Website</label><input id="ask-web" name="website" tabindex="-1" autocomplete="off"></div>
+<button class="btn" type="submit">Send question</button>
+<p class="note">We only use your email to answer this question. See our <a href="/privacy">privacy policy</a>.</p>
+<p class="msg" role="status" aria-live="polite" hidden></p>
+</form>
+</section>
+<script>
+(function () {
+  var f = document.getElementById("ask-form"); if (!f) return;
+  var opened = Date.now(), msg = f.querySelector(".msg"), btn = f.querySelector("button");
+  function say(text, err) { msg.hidden = false; msg.textContent = text; msg.className = "msg" + (err ? " err" : ""); }
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var el = f.elements, q = el.question.value.trim(), email = el.email.value.trim();
+    if (q.length < 10) { say("Please write a little more, so we can answer properly.", true); el.question.focus(); return; }
+    btn.disabled = true; btn.textContent = "Sending…";
+    fetch("/api/blog/question", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ post: f.dataset.post, question: q, name: el.namedItem("name").value, email: email, website: el.website.value, opened: opened }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ""); }); })
+      .then(function () { f.reset(); say(email ? "Thanks! Your question was sent. We'll reply by email." : "Thanks! Your question was sent."); })
+      .catch(function (err) { say((err && err.message) || "That didn't send. Please try again, or email hello@stavoz.app.", true); })
+      .finally(function () { btn.disabled = false; btn.textContent = "Send question"; });
+  });
+})();
+</script>`;
+}
+
 export function postPage(post, all) {
   const { html, toc } = renderPost(post.body);
   const related = relatedTo(post, all);
@@ -264,6 +312,7 @@ export function postPage(post, all) {
 <p class="lede">${escape(post.description)}</p>
 <div class="meta"><span>By the Stavoz team</span><time datetime="${post.date}">${longDate(post.date)}</time>${post.updated !== post.date ? `<span>Updated <time datetime="${post.updated}">${longDate(post.updated)}</time></span>` : ""}<span>${readingMinutes(post.body)} min read</span></div>
 ${html}
+${askBox(post.slug)}
 <section class="cta-end" aria-label="Try Stavoz">
 <h2>Try Stavoz free</h2>
 <p>Stavoz keeps track of your stock, recipes, supplier orders and customer orders, and works with Shopify and Square. Free for up to 500 items, with your whole team.</p>

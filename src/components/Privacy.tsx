@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import PublicPage from "./PublicPage";
 import { SUPPORT_EMAIL } from "../lib/site";
 
-const UPDATED = "November 29, 2026";
+const UPDATED = "December 7, 2026";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -65,6 +65,13 @@ export default function Privacy() {
             keep your questions or the answers; we only count how many questions each business asks a day (for visitors without an account, a
             scrambled form of the internet address, never the address itself), and delete those counts after a week. Cloudflare doesn't use
             them to train AI models. Don't use the assistant if you'd rather this data isn't sent.
+          </p>
+          <p>
+            <strong>Questions on the blog.</strong> If you ask a question at the end of a blog post, we keep the question, which post it was
+            on, and the name and email address you choose to give, and email them to ourselves so we can answer. We use your email only to
+            answer that question, never for marketing. We may add the question (never your name or email) and our answer to the post. To stop
+            spam, we count questions per visitor using a scrambled form of the internet address, never the address itself. Questions are
+            deleted after a year, or sooner if you ask.
           </p>
           <p>
             <strong>Problem reports.</strong> If the app or our server runs into an error, it sends us a short note: what went wrong, on which
