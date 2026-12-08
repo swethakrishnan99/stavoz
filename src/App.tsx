@@ -70,9 +70,10 @@ interface ProductsRouteProps {
   onNavigate: NavigateFn;
   onReceive: (productId: string) => void;
   onDelete: (productId: string) => void;
+  onDeleteMany: (productIds: string[]) => void;
 }
 
-function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDelete }: ProductsRouteProps) {
+function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, onDeleteMany }: ProductsRouteProps) {
   const [params] = useSearchParams();
   return (
     <Products
@@ -85,6 +86,7 @@ function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDe
       onNavigate={onNavigate}
       onReceive={onReceive}
       onDelete={onDelete}
+      onDeleteMany={onDeleteMany}
     />
   );
 }
@@ -186,6 +188,21 @@ export default function App() {
     if (product) setReordering(reorderItem(product));
   }
 
+  function handleDeleteMany(ids: string[]) {
+    const snapshots = ids.map((id) => rawProduct(id)).filter((p): p is NonNullable<typeof p> => !!p);
+    if (!snapshots.length) return;
+    for (const p of snapshots) deleteProduct(p.id);
+    const n = snapshots.length;
+    setToast({
+      message: `Deleted ${n} ${n === 1 ? "product" : "products"}.`,
+      action: "Undo",
+      onAction: () => {
+        for (const p of snapshots) restoreProduct(p);
+        setToast({ message: `${n} ${n === 1 ? "product is" : "products are"} back.` });
+      },
+    });
+  }
+
   function handleDelete(id: string) {
     const snapshot = rawProduct(id);
     if (!snapshot) return;
@@ -284,7 +301,7 @@ export default function App() {
         />
         <Route
           path="/products"
-          element={<ProductsRoute newProductId={newProductId} onAddProduct={() => setAdding(true)} onNavigate={navigate} onReceive={setReceiving} onDelete={handleDelete} />}
+          element={<ProductsRoute newProductId={newProductId} onAddProduct={() => setAdding(true)} onNavigate={navigate} onReceive={setReceiving} onDelete={handleDelete} onDeleteMany={handleDeleteMany} />}
         />
         <Route
           path="/products/:id"

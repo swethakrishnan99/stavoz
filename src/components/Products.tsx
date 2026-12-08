@@ -27,6 +27,8 @@ interface ProductsProps {
   onReceive: (productId: string) => void;
   /** Deletes a product (the app offers Undo straight after) */
   onDelete: (productId: string) => void;
+  /** Deletes the ticked products together (one Undo brings them all back) */
+  onDeleteMany?: (productIds: string[]) => void;
   initialQuery?: string;
   initialLocation?: string;
   initialStatus?: string;
@@ -34,7 +36,7 @@ interface ProductsProps {
 
 
 
-export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
+export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, onDeleteMany, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
   const { products, locations, locationNames, orders, business, can, rawProduct, updateProduct } = useInventory();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -79,6 +81,30 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
   );
   const { current, rows: pageRows } = pageOf(rows, page, pageSize);
   const filtered = rows.length !== total;
+
+  // Ticked products, for deleting several at once; only ones that still exist and match the filters count
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [confirmMany, setConfirmMany] = useState(false);
+  const selectable = canEdit && !!onDeleteMany;
+  const chosen = rows.filter((r) => ticked.has(r.id));
+  const pageAll = pageRows.length > 0 && pageRows.every((r) => ticked.has(r.id));
+  const pageSome = pageRows.some((r) => ticked.has(r.id));
+  const tick = (id: string) =>
+    setTicked((t) => {
+      const next = new Set(t);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const tickPage = () =>
+    setTicked((t) => {
+      const next = new Set(t);
+      for (const r of pageRows) {
+        if (pageAll) next.delete(r.id);
+        else next.add(r.id);
+      }
+      return next;
+    });
 
   const [confirmExport, setConfirmExport] = useState(false);
 
@@ -252,11 +278,45 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
         )}
       </div>
 
+      {selectable && chosen.length > 0 && (
+        <div role="region" aria-label="Ticked products" className="sticky top-2 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl bg-navy text-white text-sm">
+          <span className="font-semibold">{chosen.length} ticked</span>
+          {chosen.length < rows.length && (
+            <button type="button" onClick={() => setTicked(new Set(rows.map((r) => r.id)))} className="underline underline-offset-4 cursor-pointer">
+              Tick all {rows.length}
+              {filtered ? " that match" : ""}
+            </button>
+          )}
+          <button type="button" onClick={() => setTicked(new Set())} className="underline underline-offset-4 cursor-pointer">
+            Clear
+          </button>
+          <span className="flex-1" />
+          <Button className="px-4 text-sm bg-danger! text-white! border-danger! hover:brightness-110" onClick={() => setConfirmMany(true)}>
+            <Trash2 className="w-4 h-4" />
+            Delete {chosen.length}
+          </Button>
+        </div>
+      )}
+
       <div className="bg-white border border-line rounded-[14px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
               <tr className="bg-table-head text-left text-muted">
+                {selectable && (
+                  <th scope="col" className="py-3.5 pl-5 w-10">
+                    <input
+                      type="checkbox"
+                      aria-label={pageAll ? "Untick the products on this page" : "Tick the products on this page"}
+                      checked={pageAll}
+                      ref={(el) => {
+                        if (el) el.indeterminate = pageSome && !pageAll;
+                      }}
+                      onChange={tickPage}
+                      className="w-4 h-4 accent-[#0F1E3D] cursor-pointer align-middle"
+                    />
+                  </th>
+                )}
                 <th scope="col" className="py-3.5 px-5 font-semibold">Product</th>
                 <th scope="col" className="py-3.5 px-3 font-semibold">SKU</th>
                 <th scope="col" className="py-3.5 px-3 font-semibold">Category</th>
@@ -278,8 +338,13 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                   key={r.id}
                   // the whole row opens the product (the buttons in it do their own thing)
                   onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, select") && onNavigate("product", { id: r.id })}
-                  className={`group border-t border-line-soft hover:bg-cream/60 cursor-pointer transition-colors duration-700 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ""}`}
+                  className={`group border-t border-line-soft hover:bg-cream/60 cursor-pointer transition-colors duration-700 ${r.id === newProductId || r.id === saved ? "bg-success-100" : ticked.has(r.id) ? "bg-table-head" : ""}`}
                 >
+                  {selectable && (
+                    <td className="py-3 pl-5 w-10">
+                      <input type="checkbox" aria-label={`Tick ${r.name}`} checked={ticked.has(r.id)} onChange={() => tick(r.id)} className="w-4 h-4 accent-[#0F1E3D] cursor-pointer align-middle" />
+                    </td>
+                  )}
                   <td className="py-3 px-5">
                     <div className="flex items-center gap-3">
                       <ProductTile initial={r.initial} tint={r.tint} photo={r.photo} />
@@ -334,7 +399,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
               ))}
               {rows.length === 0 && (
                 <tr className="border-t border-line-soft">
-                  <td colSpan={canEdit ? 9 : 8} className="py-10 px-5 text-center text-muted">
+                  <td colSpan={(canEdit ? 9 : 8) + (selectable ? 1 : 0)} className="py-10 px-5 text-center text-muted">
                     No products match these filters.
                   </td>
                 </tr>
@@ -431,6 +496,33 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
             setSaved(id);
           }}
         />
+      )}
+      {confirmMany && chosen.length > 0 && (
+        <Modal title={`Delete ${chosen.length} ${chosen.length === 1 ? "product" : "products"}?`} subtitle="You can undo this straight after" onClose={() => setConfirmMany(false)} maxWidth="sm:max-w-md">
+          <div className="px-5 py-5 text-[15px] flex flex-col gap-3">
+            <p>
+              {chosen
+                .slice(0, 5)
+                .map((p) => p.name)
+                .join(", ")}
+              {chosen.length > 5 && ` and ${chosen.length - 5} more`}.
+            </p>
+            <p className="text-muted">They're removed from your products and lists. Their stock history stays, and you'll see an Undo button right after.</p>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft">
+            <Button onClick={() => setConfirmMany(false)}>Cancel</Button>
+            <Button
+              className="bg-danger! text-white! border-danger! hover:brightness-110"
+              onClick={() => {
+                setConfirmMany(false);
+                onDeleteMany!(chosen.map((p) => p.id));
+                setTicked(new Set());
+              }}
+            >
+              Delete {chosen.length} {chosen.length === 1 ? "product" : "products"}
+            </Button>
+          </div>
+        </Modal>
       )}
       {deletingProduct && (
         <Modal title={`Delete ${deletingProduct.name}?`} subtitle="You can undo this straight after" onClose={() => setDeletingId(null)} maxWidth="sm:max-w-md">
