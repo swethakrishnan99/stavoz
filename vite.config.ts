@@ -28,6 +28,9 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/dashboard',
         scope: '/',
+        // Clicking the app's icon again goes back to the Stavoz window that's already open, instead of
+        // opening another one (src/lib/launch.ts takes a shortcut's or link's address there)
+        launch_handler: { client_mode: ['focus-existing', 'auto'] },
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

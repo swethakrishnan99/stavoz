@@ -9,6 +9,7 @@ import AuthProvider from './state/AuthProvider'
 import { installErrorReporting } from './lib/errorReport'
 import { registerSW } from 'virtual:pwa-register'
 import { updateReady } from './lib/appUpdate'
+import { handleLaunches } from './lib/launch'
 
 // Plain addresses like https://stavoz.app/products/ING-0012. Cloudflare Pages serves index.html for any
 // path that isn't a file, so a refresh or a shared link opens the right page.
@@ -81,3 +82,6 @@ if (!serverAddress) createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>,
 )
+
+// Clicking the installed app's icon again: back to this window, and to a shortcut's page if one was chosen
+handleLaunches()
