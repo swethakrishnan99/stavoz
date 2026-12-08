@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ExternalLink, FileText, PackageCheck, Plus, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { Check, ExternalLink, FileText, MapPin, PackageCheck, Plus, Route, RotateCcw, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
@@ -9,6 +9,7 @@ import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
 import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
 import { downloadPackingSlip } from "../lib/packingSlip";
+import { pickOrder } from "../lib/pickOrder";
 import { useInventory } from "../state/inventoryContext";
 import type { SalesOrder, SalesStatus } from "../types";
 
@@ -27,7 +28,7 @@ const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, packSale, unpackSale, cancelSale, markDelivered } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, cancelSale, markDelivered } = useInventory();
   const [tab, setTab] = useState<Tab>("toPack");
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
@@ -96,6 +97,10 @@ export default function Sales() {
           {rows.map((o) => {
             const short = isOpen(o) ? shortItems(o, sales, products) : [];
             const back = o.lines.reduce((n, l) => n + (l.returned ?? 0), 0);
+            // To pack: each item shows where it's kept, in walking order (tank by tank, shelf by shelf)
+            const packing = o.status === "toPack";
+            const picks = packing ? pickOrder(o.lines, products, locationNames) : o.lines.map((line, index) => ({ line, index, location: undefined }));
+            const sorted = packing && new Set(picks.flatMap((p) => (p.location ? [p.location] : []))).size > 1; // worth saying when there's more than one place
             return (
               <section key={o.id} aria-label={`Order ${o.number}`} className="bg-card border border-line rounded-[18px] p-5 flex flex-col gap-4">
                 <div className="box-head mb-0! flex items-start gap-3">
@@ -111,13 +116,32 @@ export default function Sales() {
                   <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
                 </div>
 
+                {sorted && (
+                  <p className="-mb-2 flex items-center gap-1.5 text-[13px] text-muted">
+                    <Route className="w-4 h-4" aria-hidden="true" />
+                    Sorted by where to pick
+                  </p>
+                )}
                 <ul className="text-sm divide-y divide-line-soft">
-                  {o.lines.map((l, i) => (
-                    <li key={`${l.productId}-${i}`} className="flex justify-between gap-3 py-2">
-                      <span>
-                        <span className="font-semibold">{l.qty} ×</span> {l.name}
-                        {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
-                        {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
+                  {picks.map(({ line: l, index: i, location }) => (
+                    <li key={`${l.productId}-${i}`} className="flex justify-between items-center gap-3 py-2">
+                      <span className="min-w-0">
+                        <span>
+                          <span className="font-semibold">{l.qty} ×</span> {l.name}
+                          {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
+                          {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
+                        </span>
+                        {location && (
+                          <span className="mt-1.5 flex">
+                            <span className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-md border border-[#85B7EB] bg-[#E6F1FB] text-[#0C447C] text-xs font-semibold">
+                              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">
+                                <span className="sr-only">Pick from </span>
+                                {location}
+                              </span>
+                            </span>
+                          </span>
+                        )}
                       </span>
                       <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>
                     </li>
