@@ -165,6 +165,30 @@ describe("Products linked by importing from Shopify", () => {
     expect(plan).toMatchObject({ matched: 1, send: [{ inventoryItemId: "gid://shopify/InventoryItem/9", quantity: 12, changeFrom: null }] });
   });
 
+  it("takes each variant's own picture, or else its product's", () => {
+    const pic = (url: string) => ({ preview: { image: { url } } });
+    const v = (id: string, media?: string) => ({ legacyResourceId: id, title: id, price: "1.00", ...(media && { media: { nodes: [pic(media)] } }), inventoryItem: { id: `I${id}`, tracked: true, inventoryLevel: null } });
+    const items = flattenProducts([
+      { legacyResourceId: "1", title: "Heater", hasOnlyDefaultVariant: false, featuredMedia: pic("https://cdn.shopify.com/heater.jpg"), variants: { nodes: [v("50W", "https://cdn.shopify.com/50w.jpg"), v("100W")] } },
+      { legacyResourceId: "2", title: "Net", hasOnlyDefaultVariant: true, featuredMedia: null, variants: { nodes: [v("Default Title")] } },
+    ]);
+    expect(items.map((i) => i.image)).toEqual(["https://cdn.shopify.com/50w.jpg", "https://cdn.shopify.com/heater.jpg", undefined]);
+  });
+
+  it("passes on pictures from Shopify's image server only", async () => {
+    const env = { ASSETS: { fetch: async () => new Response() }, SHOPIFY_CLIENT_ID: "c", SHOPIFY_CLIENT_SECRET: "s" } as unknown as Env;
+    const get = (url: string) => handleShopify(new Request(`https://stavoz.app/api/shopify/image?url=${encodeURIComponent(url)}`), env);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })));
+    const ok = await get("https://cdn.shopify.com/s/files/1/a.jpg");
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/jpeg");
+    expect((await get("https://evil.example/a.jpg")).status).toBe(400);
+    expect((await get("http://cdn.shopify.com/a.jpg")).status).toBe(400);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { headers: { "content-type": "text/html" } })));
+    expect((await get("https://cdn.shopify.com/s/files/1/page")).status).toBe(404);
+    vi.unstubAllGlobals();
+  });
+
   it("flattens Shopify's products into one list of variants", () => {
     const level = (n: number) => ({ quantities: [{ quantity: n }] });
     const items = flattenProducts([

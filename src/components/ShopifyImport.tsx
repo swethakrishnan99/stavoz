@@ -5,6 +5,7 @@ import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { shopifyProducts } from "../lib/shopifyApi";
 import { planShopifyImport, type ShopifyImportPlan } from "../lib/shopifyImport";
+import { photosFor } from "../lib/photo";
 import { productLimitMessage } from "../lib/plans";
 import { usePlan } from "../state/planContext";
 
@@ -38,11 +39,22 @@ export default function ShopifyImport({ businessId }: { businessId: string }) {
 
   const full = plan ? productLimitMessage(billing.pro, billing.limits.products, products.length, plan.added.length) : null;
 
-  function confirm() {
+  const [adding, setAdding] = useState(false);
+  async function confirm() {
     if (!plan || full) return;
-    importProducts(plan.rows);
+    // Their Shopify pictures, for products without a photo; any that can't be had are skipped
+    const wanted = Object.keys(plan.pictures).length;
+    let photos: Record<string, string> = {};
+    if (wanted) {
+      setAdding(true);
+      photos = await photosFor(plan.pictures);
+      setAdding(false);
+    }
+    importProducts(plan.rows.map((r) => (photos[r.product.id] ? { ...r, product: { ...r.product, photo: photos[r.product.id] } } : r)));
     const parts = [plan.added.length && `added ${plural(plan.added.length, "product")}`, plan.linked.length && `linked ${plural(plan.linked.length, "product")} you already had`].filter(Boolean);
-    setDone(`Done: ${parts.join(" and ")}. Their stock and orders now follow Shopify.`);
+    const got = Object.keys(photos).length;
+    const pictures = wanted ? ` ${got === wanted ? `${plural(got, "picture")} came with them.` : `${got} of ${plural(wanted, "picture")} came with them.`}` : "";
+    setDone(`Done: ${parts.join(" and ")}. Their stock and orders now follow Shopify.${pictures}`);
     setPlan(null);
   }
 
@@ -100,10 +112,10 @@ export default function ShopifyImport({ businessId }: { businessId: string }) {
       <div className="flex flex-wrap gap-3">
         {plan && !nothing ? (
           <>
-            <Button variant="primary" className="px-4 text-sm" disabled={!!full} onClick={confirm}>
-              Import {plural(plan.rows.length, "product")}
+            <Button variant="primary" className="px-4 text-sm" disabled={!!full || adding} onClick={() => void confirm()}>
+              {adding ? "Adding pictures…" : `Import ${plural(plan.rows.length, "product")}`}
             </Button>
-            <Button className="px-4 text-sm" onClick={() => setPlan(null)}>
+            <Button className="px-4 text-sm" disabled={adding} onClick={() => setPlan(null)}>
               Cancel
             </Button>
           </>

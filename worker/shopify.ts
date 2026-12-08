@@ -584,15 +584,18 @@ export interface ShopifyItem {
   cost?: number;
   onHand: number; // at the store's location
   tracked: boolean;
+  image?: string; // the variant's picture, or else the product's (small, from Shopify's CDN)
 }
 
 const PRODUCTS = `query($after: String, $loc: ID!) {
   products(first: 50, after: $after, query: "status:active OR status:draft") {
     nodes {
       legacyResourceId title productType hasOnlyDefaultVariant
+      featuredMedia { preview { image { url(transform: {maxWidth: 256, maxHeight: 256, preferredContentType: JPG}) } } }
       variants(first: 100) {
         nodes {
           legacyResourceId title sku barcode price
+          media(first: 1) { nodes { preview { image { url(transform: {maxWidth: 256, maxHeight: 256, preferredContentType: JPG}) } } } }
           inventoryItem { id tracked unitCost { amount } inventoryLevel(locationId: $loc) { quantities(names: ["on_hand"]) { quantity } } }
         }
       }
@@ -606,10 +609,12 @@ export interface ShopifyProductNode {
   title: string;
   productType?: string | null;
   hasOnlyDefaultVariant: boolean;
+  featuredMedia?: { preview?: { image?: { url: string } | null } | null } | null;
   variants: {
     nodes: {
       legacyResourceId: string;
       title: string;
+      media?: { nodes: { preview?: { image?: { url: string } | null } | null }[] } | null;
       sku?: string | null;
       barcode?: string | null;
       price?: string | null;
@@ -619,6 +624,35 @@ export interface ShopifyProductNode {
 }
 
 /** Shopify's products as one flat list of variants */
+const withImage = (image?: string) => (image ? { image } : {});
+const imageOf = (m?: { preview?: { image?: { url: string } | null } | null } | null) => m?.preview?.image?.url || undefined;
+
+/** Only pictures on Shopify's own image server go through /api/shopify/image */
+export const isShopifyImage = (url: string) => {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "cdn.shopify.com";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * GET /api/shopify/image?url=…: a product picture from Shopify's image server, passed through so the app
+ * can shrink it into the product's photo (the browser can't read pictures from another site directly).
+ * Shopify's server only, pictures only, up to 2 MB.
+ */
+async function image(request: Request) {
+  const url = new URL(request.url).searchParams.get("url") ?? "";
+  if (!isShopifyImage(url)) return json({ error: "Only Shopify pictures" }, 400);
+  const res = await fetch(url, { headers: { Accept: "image/*" } });
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !type.startsWith("image/")) return json({ error: "Picture not found" }, 404);
+  const body = await res.arrayBuffer();
+  if (body.byteLength > 2_000_000) return json({ error: "Picture too big" }, 413);
+  return new Response(body, { headers: { "Content-Type": type, "Cache-Control": "private, max-age=3600" } });
+}
+
 export function flattenProducts(nodes: ShopifyProductNode[]): ShopifyItem[] {
   return nodes.flatMap((p) =>
     p.variants.nodes.map((v) => ({
@@ -634,6 +668,7 @@ export function flattenProducts(nodes: ShopifyProductNode[]): ShopifyItem[] {
       ...(v.inventoryItem.unitCost?.amount && { cost: Number(v.inventoryItem.unitCost.amount) }),
       onHand: Math.max(0, v.inventoryItem.inventoryLevel?.quantities[0]?.quantity ?? 0),
       tracked: v.inventoryItem.tracked,
+      ...withImage(imageOf(v.media?.nodes[0]) ?? imageOf(p.featuredMedia)),
     }))
   );
 }
@@ -812,6 +847,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/link" && request.method === "POST") return await link(env, request);
     if (path === "/api/shopify/installed" && request.method === "POST") return await installed(env, request, ctx);
     if (path === "/api/shopify/products" && request.method === "POST") return await listProducts(env, request);
+    if (path === "/api/shopify/image" && request.method === "GET") return await image(request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     ctx?.waitUntil(logServerError(env, path, e));
