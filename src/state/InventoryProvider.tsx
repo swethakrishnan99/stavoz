@@ -18,13 +18,14 @@ import { can as roleCan, type Permission } from "../lib/permissions";
 import { crossedReorder, TRANSFER } from "../lib/alerts";
 import { notifyDevice } from "../lib/deviceNotify";
 import { nextSku } from "../lib/productCsv";
+import { restored, stillKept } from "../lib/trash";
 import { templateFor } from "../lib/templates";
 import { upgradeBusiness, upgradeTeam } from "../lib/upgradeSaved";
 import { useAuth } from "./authContext";
 import useShopifyAutoSend from "./useShopifyAutoSend";
 import useCloudSync from "./useCloudSync";
 import type { SyncedState } from "../lib/cloud/records";
-import type {
+import type { DeletedProduct,
   Alerts,
   BackupData,
   Batch,
@@ -76,6 +77,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   // Anyone who already has saved data has been using the demo
   const [mode, setMode] = usePersistentState<Mode>("mode", () => (hasSavedData("products") ? "demo" : null));
   const [rawProducts, setProducts] = usePersistentState<Product[]>("products", () => getSample().products);
+  const [savedTrash, setTrash] = usePersistentState<DeletedProduct[]>("trash", []);
   const [movements, setMovements] = usePersistentState<Movement[]>("movements", () => getSample().movements);
   const [orders, setOrders] = usePersistentState<Record<string, PurchaseOrder>>("orders", () => (hasSavedData("products") ? {} : demoDeliveries().open)); // open purchase order lines by product id
   const [savedBusiness, setBusiness] = usePersistentState<Business>("business", DEFAULT_BUSINESS);
@@ -99,11 +101,11 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   // ── Cloud sync (only while signed in and connected to a cloud business) ──
   const auth = useAuth();
   const snapshot = useMemo(
-    (): SyncedState => ({ products: rawProducts, movements, orders, pastOrders, locations: locationInfo, suppliers, batches, sales, business, alerts, nextPo }),
-    [rawProducts, movements, orders, pastOrders, locationInfo, suppliers, batches, sales, business, alerts, nextPo]
+    (): SyncedState => ({ products: rawProducts, movements, orders, pastOrders, locations: locationInfo, suppliers, batches, sales, business, alerts, nextPo, trash: savedTrash }),
+    [rawProducts, movements, orders, pastOrders, locationInfo, suppliers, batches, sales, business, alerts, nextPo, savedTrash]
   );
   const emptyBusiness = useMemo(
-    (): SyncedState => ({ products: [], movements: [], orders: {}, pastOrders: [], locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO }),
+    (): SyncedState => ({ products: [], movements: [], orders: {}, pastOrders: [], locations: [], suppliers: [], batches: [], sales: [], business: { ...DEFAULT_BUSINESS, categories: [], customFields: [] }, alerts: DEFAULT_ALERTS, nextPo: OWN_FIRST_PO, trash: [] }),
     []
   );
   const applySynced = useCallback(
@@ -119,8 +121,9 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setBusiness(s.business);
       setAlerts(s.alerts);
       setNextPo(s.nextPo);
+      setTrash(s.trash ?? []);
     },
-    [setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo]
+    [setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setSuppliers, setBatches, setSales, setBusiness, setAlerts, setNextPo, setTrash]
   );
   const shopifyAutoSend = useShopifyAutoSend(auth.accessToken);
   const cloud = useCloudSync({
@@ -610,20 +613,51 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [sales, moveForLines, stepSale]
   );
 
-  /** Removes a product. Its past movements stay in Stock movements; an open order for it is cancelled. */
+  /**
+   * Removes a product to Recently deleted, where it stays 30 days. Its past movements stay in Stock
+   * movements; an open order for it is cancelled.
+   */
   const deleteProduct = useCallback(
     (productId: string) => {
+      const product = rawProducts.find((p) => p.id === productId);
+      const by = currentUser?.name;
       setProducts((list) => list.filter((p) => p.id !== productId));
       removeOrder(productId);
+      if (product) setTrash((t) => [{ product, deletedAt: new Date().toISOString(), ...(by && { by }) }, ...t.filter((d) => d.product.id !== productId)]);
     },
-    [setProducts, removeOrder]
+    [rawProducts, setProducts, removeOrder, setTrash, currentUser?.name]
   );
 
-  /** Puts a deleted product back (used by Undo). */
+  /** Puts a deleted product back as it was (used by Undo). */
   const restoreProduct = useCallback(
-    (product: Product) => setProducts((list) => (list.some((p) => p.id === product.id) ? list : [product, ...list])),
-    [setProducts]
+    (product: Product) => {
+      setProducts((list) => (list.some((p) => p.id === product.id) ? list : [product, ...list]));
+      setTrash((t) => t.filter((d) => d.product.id !== product.id));
+    },
+    [setProducts, setTrash]
   );
+
+  // Recently deleted: what's still within 30 days (older ones go when the app is next open)
+  const trash = useMemo(() => stillKept(savedTrash), [savedTrash]);
+  useEffect(() => {
+    if (trash.length !== savedTrash.length) setTrash(trash);
+  }, [trash, savedTrash.length, setTrash]);
+
+  /** Puts a product back from Recently deleted; says the new SKU if its old one was taken meanwhile */
+  const restoreDeleted = useCallback(
+    (productId: string): { name: string; newSku?: string } | null => {
+      const d = savedTrash.find((x) => x.product.id === productId);
+      if (!d) return null;
+      const { product, newSku } = restored(d, rawProducts);
+      setProducts((list) => [product, ...list]);
+      setTrash((t) => t.filter((x) => x.product.id !== productId));
+      return { name: product.name, ...(newSku && { newSku }) };
+    },
+    [savedTrash, rawProducts, setProducts, setTrash]
+  );
+
+  /** Removes products from Recently deleted for good */
+  const deleteForever = useCallback((productIds: string[]) => setTrash((t) => t.filter((d) => !productIds.includes(d.product.id))), [setTrash]);
 
   const saveSupplier = useCallback(
     (supplier: Supplier, previousName?: string) => {
@@ -655,9 +689,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       setAlerts(d.alerts);
       setNextPo(d.nextPo);
       setSales(d.sales ?? []);
+      setTrash([]);
       setMe(user);
     },
-    [setMode, setBusiness, setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setSales, setMe]
+    [setMode, setBusiness, setProducts, setMovements, setOrders, setPastOrders, setLocationInfo, setTeam, setSuppliers, setBatches, setAlerts, setNextPo, setSales, setMe, setTrash]
   );
 
   const { disconnect } = cloud;
@@ -800,6 +835,9 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       importProducts,
       deleteProduct,
       restoreProduct,
+      trash,
+      restoreDeleted,
+      deleteForever,
       rawProduct: (id: string) => rawProducts.find((p) => p.id === id),
       placeOrder,
       placeOrders,
@@ -828,7 +866,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return (
