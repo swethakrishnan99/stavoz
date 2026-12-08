@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { CheckCircle2, Link2, RefreshCw, Settings2, Unlink } from "lucide-react";
+import { CheckCircle2, Link2, Loader2, RefreshCw, Settings2, Unlink } from "lucide-react";
 import Button from "./Button";
 import { useConnectResult } from "../lib/connectResult";
 import { useInventory } from "../state/inventoryContext";
@@ -70,6 +70,14 @@ export default function QuickBooksCard() {
     };
   }, [businessId, auth]);
 
+  // On the way to QuickBooks' page: the button keeps saying so until the browser gets there
+  const [leaving, setLeaving] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
+  // Back from QuickBooks: bring the card, and what happened, into view
+  useEffect(() => {
+    if (result && state) cardRef.current?.scrollIntoView?.({ block: "center" });
+  }, [result, state]);
+
   async function act(fn: (businessId: string, token: string) => Promise<void>) {
     setBusy(true);
     setError("");
@@ -85,7 +93,12 @@ export default function QuickBooksCard() {
     }
   }
 
-  const connect = () => act(async (b, t) => window.location.assign(await quickbooksConnectUrl(b, t)));
+  const connect = () =>
+    act(async (b, t) => {
+      const url = await quickbooksConnectUrl(b, t);
+      setLeaving(true);
+      window.location.assign(url);
+    });
   const sync = () =>
     act(async (b, t) => {
       const r = await quickbooksSync(b, t);
@@ -119,7 +132,7 @@ export default function QuickBooksCard() {
   const costs = options?.accounts.filter((a) => ["Other Current Asset", "Cost of Goods Sold", "Expense", "Other Expense"].includes(a.type)) ?? [];
 
   return (
-    <section aria-labelledby="quickbooks-h" className="bg-card border border-line rounded-[14px] p-5">
+    <section ref={cardRef} aria-labelledby="quickbooks-h" className="bg-card border border-line rounded-[14px] p-5">
       <div className="box-head">
         <h2 id="quickbooks-h" className="text-lg font-bold">
           QuickBooks
@@ -316,9 +329,9 @@ export default function QuickBooksCard() {
           </ul>
           {manage ? (
             <div>
-              <Button variant="primary" className="px-[18px]" disabled={busy || !pro} onClick={connect}>
-                <Link2 className="w-[18px] h-[18px]" />
-                {busy ? "Opening QuickBooks…" : "Connect QuickBooks"}
+              <Button variant="primary" className="px-[18px]" disabled={busy || leaving || !pro} onClick={connect}>
+                {busy || leaving ? <Loader2 className="w-[18px] h-[18px] animate-spin" aria-hidden="true" /> : <Link2 className="w-[18px] h-[18px]" />}
+                {busy || leaving ? "Opening QuickBooks…" : "Connect QuickBooks"}
               </Button>
             </div>
           ) : (

@@ -47,6 +47,8 @@ export interface CloudSync {
 }
 
 const DEBOUNCE_MS = 1_500;
+/** Longest wait on the loading screen for the first sync after opening; then what's on the device shows */
+export const OPENING_MS = 4000;
 
 interface Options {
   auth: Auth;
@@ -76,6 +78,14 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
 
   const ready = authStatus === "signedIn" && !!backend && !!user;
   const active = ready && !!link && link.userId === user!.id;
+  // Just opened: the first round with the cloud is still going. The app waits on the loading screen
+  // (for up to OPENING_MS) rather than showing what's on this device and then jumping to the latest.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!active || opened) return;
+    const t = setTimeout(() => setOpened(true), OPENING_MS);
+    return () => clearTimeout(t);
+  }, [active, opened]);
 
   // The latest values, for the sync loop (which outlives renders)
   const snap = useRef(snapshot);
@@ -128,6 +138,7 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
       setError(offline ? "" : err instanceof Error ? err.message : "Sync failed.");
     } finally {
       running.current = false;
+      setOpened(true);
       if (again.current) {
         again.current = false;
         setTimeout(() => syncAgain.current(), 0);
@@ -243,7 +254,8 @@ export default function useCloudSync({ auth, snapshot, empty, apply, businessNam
   // loading screen instead of the demo or what was on the device before
   const joining = active && !!link?.replaceLocal;
   const waitingForList = ready && !link && fresh && businesses === null && !error;
-  const loading = joining || waitingForList || !!onlyBusiness;
+  const opening = active && !opened && !link?.replaceLocal && typeof navigator !== "undefined" && navigator.onLine !== false;
+  const loading = joining || waitingForList || !!onlyBusiness || opening;
   const loadingId = link?.businessId ?? onlyBusiness;
   const loadingName = (loading && businesses?.find((b) => b.id === loadingId)?.name) || null;
 
