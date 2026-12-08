@@ -48,12 +48,13 @@ body {
   color: var(--color-ink);
 }
 
-/* In the app on a computer: no bounce past the top or bottom of the page. With a trackpad, the page
-   used to stretch past its ends and the sidebar (which stays put) showed a white gap above or below it.
-   Phones keep the bounce and pull-to-refresh (the sidebar is hidden there, below 768px). */
+/* On a computer, no bounce past the top or bottom of any page. With a trackpad the page used to stretch
+   past its ends, showing white above the header or below the footer, and gaps beside the app's sidebar
+   (which stays put). Phones keep the bounce and pull-to-refresh (below 768px). The blog's pages,
+   built by scripts/blog.mjs, have the same rule. */
 @media (min-width: 768px) {
-  html:has(#app-sidebar),
-  html:has(#app-sidebar) body {
+  html,
+  body {
     overscroll-behavior-y: none;
   }
 }

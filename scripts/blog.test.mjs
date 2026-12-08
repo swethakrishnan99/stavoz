@@ -81,6 +81,12 @@ describe("blog", () => {
 });
 
 describe("images for Google", () => {
+  it("doesn't bounce past the header and footer on a computer (phones keep pull-to-refresh)", () => {
+    const post = { slug: "p", title: "T", description: "D", date: "2026-12-01", tags: [], body: "Hi", html: "<p>Hi</p>", headings: [], minutes: 1 };
+    const html = postPage(post, [post]);
+    expect(html).toContain("@media(min-width:768px){html,body{overscroll-behavior-y:none}}");
+  });
+
   it("ends each post with a private question box", () => {
     const html = askBox("how-to-po");
     expect(html).toContain('data-post="how-to-po"');
