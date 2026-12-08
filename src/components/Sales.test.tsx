@@ -27,6 +27,14 @@ describe("orders", () => {
     expect(within(card("#1043")).getByRole("link", { name: /Track parcel/ })).toHaveAttribute("href", expect.stringContaining("canadapost"));
   });
 
+  it("shows where to pick each item of an order to pack, in walking order", () => {
+    renderApp(<App />, { route: "/orders" });
+    const order = card("#1043");
+    const tags = within(order).getAllByText(/^Pick from/, { exact: false });
+    expect(tags.length).toBeGreaterThan(0);
+    for (const tag of tags) expect(tag.parentElement!.textContent).toBe("Pick from Front counter");
+  });
+
   it("takes a new order and holds its stock", async () => {
     renderApp(<App />, { route: "/orders" });
     await userEvent.click(screen.getByRole("button", { name: "New order" }));
