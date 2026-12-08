@@ -359,6 +359,23 @@ create index if not exists app_errors_at on public.app_errors (at desc);
 alter table public.app_errors enable row level security;
 revoke all on public.app_errors from anon, authenticated, public;
 
+-- ── Blog questions ─────────────────────────────────────────────────────────────────────────
+
+-- "Have a question about this?" at the end of each blog post. Only the server writes it
+-- (worker/questions.ts); read them here, answer by email. Deleted after a year.
+create table if not exists public.blog_questions (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  post text not null,
+  question text not null,
+  name text,
+  email text,
+  answered boolean not null default false
+);
+create index if not exists blog_questions_at on public.blog_questions (at desc);
+alter table public.blog_questions enable row level security;
+revoke all on public.blog_questions from anon, authenticated, public;
+
 -- ── Plans ──────────────────────────────────────────────────────────────────────────────────
 
 -- Pro, for a business: paid through Shopify (inside the Shopify admin) or Stripe, or set by hand.

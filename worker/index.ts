@@ -8,6 +8,7 @@ import { handleBilling } from "./billing";
 import { handleAccount } from "./account";
 import { handleAssistant } from "./assistant";
 import { checkErrors, health } from "./alerts";
+import { handleQuestion, pruneQuestions } from "./questions";
 import type { Env } from "./shared";
 
 interface Ctx {
@@ -20,6 +21,7 @@ export default {
     try {
       if (pathname === "/api/errors") return await handleErrors(request, env);
       if (pathname === "/api/health") return await health(env);
+      if (pathname === "/api/blog/question") return await handleQuestion(request, env);
       if (pathname.startsWith("/api/account/")) return await handleAccount(request, env);
       if (pathname.startsWith("/api/assistant/")) return await handleAssistant(request, env);
       if (pathname === "/shopify" || pathname.startsWith("/shopify/")) return await shopifyPage(request, env);
@@ -40,6 +42,6 @@ export default {
   async scheduled(event: { scheduledTime?: number }, env: Env, ctx: Ctx) {
     ctx.waitUntil(pushAll(env));
     const now = new Date(event.scheduledTime ?? Date.now());
-    if (now.getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env), checkErrors(env, now)]));
+    if (now.getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env), pruneQuestions(env), checkErrors(env, now)]));
   },
 };
