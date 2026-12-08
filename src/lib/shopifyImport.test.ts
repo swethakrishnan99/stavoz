@@ -1,4 +1,4 @@
-import { planShopifyImport, SHOPIFY_CATEGORY, type ShopifyItem } from "./shopifyImport";
+import { planShopifyImport, productsAmong, SHOPIFY_CATEGORY, type ShopifyItem } from "./shopifyImport";
 import type { Product } from "../types";
 
 const product = (p: Partial<Product> & Pick<Product, "id" | "name">): Product => ({ initial: p.name[0], tint: "#eee", cat: "Baked goods", loc: "Front counter", qty: 5, unit: "pcs", reorder: 4, unitCost: 1, ...p });
@@ -42,6 +42,19 @@ describe("importing products from Shopify", () => {
       ["Front counter"]
     );
     expect(plan.pictures).toEqual({ "BKD-0006": pic("roll"), "TEA-1": pic("towel") });
+  });
+
+  it("gives products linked before (without a photo) their Shopify picture, and changes nothing else", () => {
+    const linked = product({ id: "AQ-1", name: "Air pump", qty: 7, shopify: { variant: "5", item: "I5" } });
+    const plan = planShopifyImport([item({ variant: "5", product: "Air pump", image: "https://cdn.shopify.com/a.jpg" }), item({ variant: "77", product: "Sourdough", image: "https://cdn.shopify.com/s.jpg" })], [linked, { ...products[2], photo: "data:mine" }], categories, ["Front counter"]);
+    expect(plan.pictureOnly.map((p) => p.id)).toEqual(["AQ-1"]);
+    expect(plan.pictures).toEqual({ "AQ-1": "https://cdn.shopify.com/a.jpg" });
+    expect(plan.rows).toEqual([]);
+    expect(plan.already).toBe(2);
+  });
+
+  it("counts sizes of one product once", () => {
+    expect(productsAmong([product({ id: "A", name: "A", groupId: "G" }), product({ id: "B", name: "B", groupId: "G" }), product({ id: "C", name: "C" })])).toBe(2);
   });
 
   it("adds the rest with Shopify's stock, price and cost, and keeps free SKUs", () => {

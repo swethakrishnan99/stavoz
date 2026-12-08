@@ -692,6 +692,46 @@ async function listProducts(env: Env, request: Request) {
   return json({ items: flattenProducts(nodes) });
 }
 
+/** The store's active locations, and which one Stavoz keeps stock at */
+export const LOCATIONS = `{ locations(first: 50) { nodes { id name fulfillsOnlineOrders } } }`; // active ones only (Shopify leaves out inactive by default)
+export interface ShopifyLocation {
+  id: string;
+  name: string;
+  fulfillsOnlineOrders: boolean;
+}
+
+/** POST /api/shopify/locations { businessId } → { current, locations }: where Stavoz sends stock, and the choices */
+async function locations(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId } = (await request.json()) as { businessId: string };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const data = await gql<{ locations: { nodes: ShopifyLocation[] } }>(conn.shop, await freshToken(env, conn), LOCATIONS);
+  return json({ current: conn.location_id, locations: data.locations.nodes });
+}
+
+/**
+ * POST /api/shopify/location { businessId, locationId }: keep stock at another of the store's locations.
+ * Stavoz's stock is sent there straight away; the location it used before keeps whatever it had.
+ */
+async function setLocation(env: Env, request: Request) {
+  if (!shopifyConfigured(env)) return json({ error: "Shopify isn't set up on this server yet" }, 503);
+  const { businessId, locationId } = (await request.json()) as { businessId: string; locationId: string };
+  if (!MANAGE.includes((await roleOf(env, request, businessId)) ?? "")) return json({ error: "Only owners and managers can change this" }, 403);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const data = await gql<{ locations: { nodes: ShopifyLocation[] } }>(conn.shop, await freshToken(env, conn), LOCATIONS);
+  if (!data.locations.nodes.some((l) => l.id === locationId)) return json({ error: "That location isn't active in your store" }, 400);
+  if (locationId === conn.location_id) return json({ ok: true, sent: 0 });
+  // What was sent before was for the old location: start afresh so every product is sent to the new one
+  const pushed = { webhooks: conn.pushed?.webhooks ?? WEBHOOKS_VERSION };
+  const saved = await db(env, `shopify_connections?business_id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify({ location_id: locationId, pushed }) });
+  if (!saved.ok) throw new Error(`database ${saved.status}`);
+  const result = await pushStock(env, { ...conn, location_id: locationId, pushed });
+  return json({ ok: true, ...result });
+}
+
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
 async function disconnect(env: Env, request: Request) {
   const { businessId } = (await request.json()) as { businessId: string };
@@ -848,6 +888,8 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/installed" && request.method === "POST") return await installed(env, request, ctx);
     if (path === "/api/shopify/products" && request.method === "POST") return await listProducts(env, request);
     if (path === "/api/shopify/image" && request.method === "GET") return await image(request);
+    if (path === "/api/shopify/locations" && request.method === "POST") return await locations(env, request);
+    if (path === "/api/shopify/location" && request.method === "POST") return await setLocation(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     ctx?.waitUntil(logServerError(env, path, e));

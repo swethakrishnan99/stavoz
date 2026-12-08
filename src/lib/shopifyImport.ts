@@ -31,6 +31,7 @@ export interface ShopifyImportPlan {
   already: number; // already linked to Stavoz products
   untracked: string[]; // Shopify doesn't count stock for these, so they're left out
   pictures: Record<string, string>; // Stavoz product id → its Shopify picture, for products without a photo
+  pictureOnly: Product[]; // already linked, but without a photo: they get their Shopify picture
 }
 
 export const SHOPIFY_CATEGORY = "Shopify products";
@@ -38,7 +39,7 @@ const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
 const nameOf = (i: ShopifyItem) => (i.option ? `${i.product}, ${i.option}` : i.product);
 
 export function planShopifyImport(items: ShopifyItem[], products: Product[], categories: string[], locationNames: string[]): ShopifyImportPlan {
-  const plan: ShopifyImportPlan = { rows: [], added: [], linked: [], already: 0, untracked: [], pictures: {} };
+  const plan: ShopifyImportPlan = { rows: [], added: [], linked: [], already: 0, untracked: [], pictures: {}, pictureOnly: [] };
   const linkedVariants = new Set(products.flatMap((p) => (p.shopify ? [p.shopify.variant] : [])));
   const claimed = new Set<string>(); // Stavoz products linked in this import
   const working: Pick<Product, "id">[] = [...products];
@@ -52,6 +53,11 @@ export function planShopifyImport(items: ShopifyItem[], products: Product[], cat
   for (const i of items) {
     if (linkedVariants.has(i.variant)) {
       plan.already++;
+      const mine = products.find((p) => p.shopify?.variant === i.variant);
+      if (mine && !mine.photo && i.image && !plan.pictures[mine.id]) {
+        plan.pictures[mine.id] = i.image;
+        plan.pictureOnly.push(mine);
+      }
       continue;
     }
     if (!i.tracked) {
@@ -109,3 +115,6 @@ export function planShopifyImport(items: ShopifyItem[], products: Product[], cat
   }
   return plan;
 }
+
+/** How many products the new items make: sizes of one product count once ("24 new products (30 with their sizes)") */
+export const productsAmong = (items: Product[]) => new Set(items.map((p) => p.groupId ?? p.id)).size;

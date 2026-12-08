@@ -424,3 +424,52 @@ describe("Sending stock to Shopify", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("which Shopify location Stavoz keeps stock at", () => {
+  const env: Env = { ASSETS: { fetch: async () => new Response() }, SUPABASE_URL: "https://db.test", SUPABASE_PUBLISHABLE_KEY: "pub", SUPABASE_SERVICE_KEY: "service", SHOPIFY_CLIENT_ID: "client", SHOPIFY_CLIENT_SECRET: SECRET };
+  const BIZ = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+  const later = new Date(Date.UTC(2027, 5, 1)).toISOString();
+  const conn = { business_id: BIZ, shop: "stavoz-test.myshopify.com", shop_name: "Test", time_zone: "America/Toronto", access_token: "tok", refresh_token: "r", expires_at: later, location_id: "gid://shopify/Location/2", unmatched: [], pushed: { webhooks: 3, "gid://shopify/InventoryItem/9": 4 }, matched: 1, last_order_at: null, last_push_at: null, connected_at: later };
+  const places = [
+    { id: "gid://shopify/Location/1", name: "Shop location", fulfillsOnlineOrders: true },
+    { id: "gid://shopify/Location/2", name: "My Custom Location", fulfillsOnlineOrders: true },
+  ];
+  const call = (path: string, body: Record<string, string>, role = "Owner", calls: { url: string; method: string; body?: unknown }[] = []) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+        if (url.includes("/rest/v1/rpc/my_role")) return new Response(JSON.stringify(role));
+        if (url.includes("/graphql.json")) return new Response(JSON.stringify({ data: { locations: { nodes: places } } }));
+        if (url.includes("shopify_connections")) return new Response(method === "GET" ? JSON.stringify([conn]) : null, { status: 200 });
+        if (url.includes("subscriptions")) return new Response("[]"); // Free after the beta: nothing is sent
+        return new Response("unexpected " + url, { status: 500 });
+      })
+    );
+    return handleShopify(new Request(`https://stavoz.app/api/shopify/${path}`, { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, ...body }) }), env);
+  };
+  beforeEach(() => vi.useFakeTimers({ now: new Date(Date.UTC(2027, 4, 1)), toFake: ["Date"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("lists the store's locations and the one in use", async () => {
+    expect(await (await call("locations", {})).json()).toEqual({ current: "gid://shopify/Location/2", locations: places });
+  });
+
+  it("moves to another location and starts sending afresh", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const res = await call("location", { locationId: "gid://shopify/Location/1" }, "Owner", calls);
+    expect(res.status).toBe(200);
+    const saved = calls.find((c) => c.url.includes("shopify_connections") && c.method === "PATCH")!;
+    expect(saved.body).toEqual({ location_id: "gid://shopify/Location/1", pushed: { webhooks: 3 } });
+  });
+
+  it("only owners and managers choose, and only an active location", async () => {
+    expect((await call("location", { locationId: "gid://shopify/Location/1" }, "Staff")).status).toBe(403);
+    expect((await call("location", { locationId: "gid://shopify/Location/99" })).status).toBe(400);
+  });
+});

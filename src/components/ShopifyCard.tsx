@@ -5,6 +5,7 @@ import Button from "./Button";
 import { isEmbedded } from "../lib/embedded";
 import { useConnectResult } from "../lib/connectResult";
 import ShopifyImport from "./ShopifyImport";
+import ShopifyLocation from "./ShopifyLocation";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { embeddedLinkCode, shopifyLink, SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
@@ -189,6 +190,7 @@ export default function ShopifyCard() {
               <p className="mt-2 text-muted">Give the item in Shopify the same SKU as the product in Stavoz (like BKD-0009), or use Import products below, and its stock and orders will follow.</p>
             </div>
           )}
+          {businessId && <ShopifyLocation businessId={businessId} manage={manage} onChanged={setSent} />}
           {manage && businessId && <ShopifyImport businessId={businessId} />}
           {sent && (
             <p role="status" className="text-sm font-semibold text-success">

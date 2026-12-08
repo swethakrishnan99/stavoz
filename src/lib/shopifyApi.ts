@@ -14,7 +14,7 @@ export interface ShopifyStatus {
   unmatched?: { name: string; sku?: string; at: string }[];
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location", body: Record<string, string>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -34,6 +34,15 @@ async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "i
 export const shopifyStatus = (businessId: string, token: string) => call<ShopifyStatus>("status", { businessId }, token);
 export const shopifyConnectUrl = (businessId: string, shop: string, token: string) => call<{ url: string }>("connect", { businessId, shop }, token).then((r) => r.url);
 export const shopifyDisconnect = (businessId: string, token: string) => call<{ ok: true }>("disconnect", { businessId }, token);
+export interface ShopifyLocation {
+  id: string;
+  name: string;
+  fulfillsOnlineOrders: boolean;
+}
+/** The store's active locations, and which one Stavoz keeps stock at */
+export const shopifyLocations = (businessId: string, token: string) => call<{ current: string; locations: ShopifyLocation[] }>("locations", { businessId }, token);
+/** Keep stock at another location; Stavoz's stock is sent there straight away */
+export const setShopifyLocation = (businessId: string, locationId: string, token: string) => call<{ ok: true; sent?: number }>("location", { businessId, locationId }, token);
 export const shopifyProducts = (businessId: string, token: string) => call<{ items: ShopifyItem[] }>("products", { businessId }, token).then((r) => r.items);
 /** Moves a store installed from the App Store (with its own business) to this business, with the code shown in Shopify */
 export const shopifyLink = (businessId: string, code: string, token: string) => call<{ ok: true; shop: string }>("link", { businessId, code }, token);
