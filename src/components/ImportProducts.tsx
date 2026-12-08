@@ -6,7 +6,7 @@ import { downloadCsv, parseCsv } from "../lib/csv";
 import { readSpreadsheet } from "../lib/exporters";
 import { productHeader, readProductRows } from "../lib/productCsv";
 import { planImport } from "../lib/importChanges";
-import { fromOtherApps, SOURCE_NAMES, type FileSource } from "../lib/otherApps";
+import { fromOtherApps, SHOPIFY_FILE, SOURCE_NAMES, type FileSource } from "../lib/otherApps";
 import { useInventory } from "../state/inventoryContext";
 import type { ImportError, ImportRow } from "../types";
 import { productLimitMessage } from "../lib/plans";
@@ -39,12 +39,12 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
       else if (/\.xls$/i.test(file.name)) {
         throw new Error("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx, or as CSV.");
       } else throw new Error("Choose an Excel (.xlsx) or CSV file.");
-      // A file exported from Shopify or QuickBooks is read as it is
-      const converted = fromOtherApps(table, locationNames[0] ?? "Main");
+      // A file exported from QuickBooks is read as it is
+      const converted = fromOtherApps(table, locationNames[0] ?? "Main", new Set(products.map((p) => p.id)));
       setResult({ ...readProductRows(converted.table, products, locationNames, business.categories, business.customFields), source: converted.source, skipped: converted.skipped });
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
-      setResult({ rows: [], errors: [{ line: 0, message: message.startsWith("This is") || message.startsWith("Choose") ? message : "That file couldn't be read. Check it's a valid Excel (.xlsx) or CSV file." }] });
+      setResult({ rows: [], errors: [{ line: 0, message: message.startsWith("This is") || message.startsWith("Choose") || message === SHOPIFY_FILE ? message : "That file couldn't be read. Check it's a valid Excel (.xlsx) or CSV file." }] });
     }
   }
 
@@ -87,8 +87,9 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
           (for example SKU and Unit cost) works too. Everything else stays as it is, and empty cells are left alone.
         </p>
         <p className="text-muted leading-relaxed">
-          <strong className="text-ink">Moving from Shopify or QuickBooks?</strong> Upload the products file you exported from it as it is.
-          New products go to {locationNames[0] ?? "your first location"}, counted in pcs, and you can change either afterwards.
+          <strong className="text-ink">Moving from QuickBooks?</strong> Upload the products file you exported from it as it is.
+          New products go to {locationNames[0] ?? "your first location"}, counted in pcs, and you can change either afterwards.{" "}
+          <strong className="text-ink">Selling on Shopify?</strong> Connect your store in Settings → Shopify and choose Import products there instead: it brings in your stock too.
         </p>
         <button
           type="button"
