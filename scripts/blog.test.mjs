@@ -2,7 +2,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, HOME_IMAGES, parsePost, postPage, readPosts, readingMinutes, relatedTo, renderPost, sitemap, slugify } from "./blog.mjs";
+import { build, HOME_IMAGES, parsePost, postImages, postPage, readPosts, readingMinutes, relatedTo, renderPost, sitemap, slugify } from "./blog.mjs";
 
 const post = (name, date, tags, extra = "") => `---
 title: ${name}
@@ -81,6 +81,13 @@ describe("blog", () => {
 });
 
 describe("images for Google", () => {
+  it("lists a post's own pictures in the sitemap", () => {
+    const body = "Intro\n\n![A filled-in PO](/images/po.jpg)\n\n![again](/images/po.jpg) ![outside](https://x.com/a.png)";
+    expect(postImages(body)).toEqual(["/images/po.jpg"]);
+    const xml = sitemap([{ slug: "p", updated: "2026-12-07", body }], [], "2026-12-07");
+    expect(xml).toContain("<loc>https://stavoz.app/blog/p/</loc><lastmod>2026-12-07</lastmod><image:image><image:loc>https://stavoz.app/images/po.jpg</image:loc></image:image>");
+  });
+
   it("lists the home page screenshots in the sitemap", () => {
     const xml = sitemap([], [], "2026-11-30");
     expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');

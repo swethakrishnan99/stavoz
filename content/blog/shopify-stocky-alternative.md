@@ -43,7 +43,7 @@ If a tool does those five well, it can replace Stocky for a small business. Ever
 ## A simple move plan for a weekend
 
 1. **Friday:** export everything from Stocky (see the list above).
-2. **Saturday morning:** bring your products into the new tool. The best tools import them straight from Shopify and link each one to its Shopify item; otherwise, import a spreadsheet with SKUs that match Shopify exactly, since matching SKUs is what lets stock flow between the two.
+2. **Saturday morning:** bring your products into the new tool. The best tools import them straight from Shopify and link each one to its Shopify item; otherwise, import a spreadsheet with SKUs that match Shopify exactly, since matching SKUs is what lets stock flow between the two. (Our [Shopify CSV import guide](/blog/import-products-into-shopify-csv/) covers the columns and the common errors.)
 3. **Saturday afternoon:** do a full count. It's your clean starting point. Our [stock count guide](/blog/how-to-do-a-stock-count/) shows how to do it without closing the shop.
 4. **Sunday:** add your suppliers and their lead times, set reorder points for your top 20 products, and place one test purchase order.
 5. **Monday:** connect the new tool to your store and watch a few real orders go through.
