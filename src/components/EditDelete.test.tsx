@@ -31,6 +31,38 @@ describe("editing and deleting products from the list", () => {
   });
 });
 
+describe("deleting several products at once", () => {
+  it("ticks products, deletes them together after asking, and one Undo brings them all back", async () => {
+    renderApp(<App />, { route: "/products" });
+    const rows = screen.getAllByRole("row").slice(1, 4);
+    const names = rows.map((r) => within(r).getAllByRole("button")[0].textContent!);
+    for (const name of names) await userEvent.click(screen.getByRole("checkbox", { name: `Tick ${name}` }));
+    const bar = screen.getByRole("region", { name: "Ticked products" });
+    expect(bar).toHaveTextContent("3 ticked");
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete 3" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete 3 products?" });
+    expect(dialog).toHaveTextContent(names[0]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete 3 products" }));
+    for (const name of names) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ticked products" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    for (const name of names) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+
+  it("ticks the whole page, then every product that matches", async () => {
+    renderApp(<App />, { route: "/products" });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Tick the products on this page" }));
+    const bar = screen.getByRole("region", { name: "Ticked products" });
+    expect(bar).toHaveTextContent("10 ticked");
+    const all = within(bar).getByRole("button", { name: /^Tick all \d+/ });
+    const total = Number(all.textContent!.match(/\d+/)![0]);
+    await userEvent.click(all);
+    expect(bar).toHaveTextContent(`${total} ticked`);
+    await userEvent.click(within(bar).getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("region", { name: "Ticked products" })).not.toBeInTheDocument();
+  });
+});
+
 describe("editing and deleting locations", () => {
   it("renames a location, and its products move with it", async () => {
     renderApp(<App />, { route: "/locations" });
