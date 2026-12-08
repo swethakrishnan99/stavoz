@@ -217,8 +217,9 @@ export default function App() {
   // Signed up from "Set up my business" (maybe confirming the email in another tab): carry on to setup
   if (auth.status === "signedIn" && mode === null && setupNextPending() && !cloud.loading && location.pathname !== "/start" && !isAuthPath(location.pathname))
     return <Navigate to="/start" replace />;
-  // Signed in and the business is on its way: the logo, not the demo or old data
-  if (cloud.loading && !isAuthPath(location.pathname) && location.pathname !== "/start")
+  // Signed in and the business is on its way: the logo, not the demo or old data. The same while the saved
+  // sign-in is being checked on a device with a business of its own, so the home page doesn't flash first.
+  if ((cloud.loading || (auth.status === "loading" && mode === "own")) && !isAuthPath(location.pathname) && location.pathname !== "/start")
     return (
       <>
         <LoadingScreen />

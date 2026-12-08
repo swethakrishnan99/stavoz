@@ -26,9 +26,9 @@ async function signedInWithBusiness() {
   return { backend, auth };
 }
 
-function renderApp(auth: Auth) {
-  render(
-    <MemoryRouter initialEntries={["/dashboard"]}>
+function renderApp(auth: Auth, route = "/dashboard") {
+  return render(
+    <MemoryRouter initialEntries={[route]}>
       <AuthContext.Provider value={auth}>
         <InventoryProvider>
           <App />
@@ -58,6 +58,36 @@ describe("opening a business from the cloud", () => {
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getAllByText("Green Water").length).toBeGreaterThan(0);
     expect(screen.queryByText("Maple Street Bakery")).not.toBeInTheDocument();
+  });
+
+  it("reopened later: waits on the loading screen for the latest, instead of showing old numbers and jumping", async () => {
+    const { backend, auth } = await signedInWithBusiness();
+    const first = renderApp(auth);
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    first.unmount();
+
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const pull = backend.pull.bind(backend);
+    vi.spyOn(backend, "pull").mockImplementation(async (...args) => {
+      await gate;
+      return pull(...args);
+    });
+    renderApp(auth);
+    expect(await screen.findByText("Getting your stock ready…")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dashboard" })).not.toBeInTheDocument();
+    await act(async () => release());
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+  });
+
+  it("checking a saved sign-in on a device with a business: the loading screen, not the home page", async () => {
+    const { auth } = await signedInWithBusiness();
+    const first = renderApp(auth);
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    first.unmount();
+    renderApp({ ...auth, status: "loading", user: null } as unknown as Auth, "/");
+    expect(screen.getByRole("status")).toHaveTextContent("Stavoz");
+    expect(screen.queryByRole("link", { name: /pricing/i })).not.toBeInTheDocument();
   });
 
   it("doesn't keep calling the server while nothing changes", async () => {

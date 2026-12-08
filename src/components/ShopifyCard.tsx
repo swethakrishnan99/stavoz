@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { CheckCircle2, Link2, RefreshCw, Unlink } from "lucide-react";
+import { CheckCircle2, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
 import { isEmbedded } from "../lib/embedded";
 import { useConnectResult } from "../lib/connectResult";
@@ -74,6 +74,14 @@ export default function ShopifyCard() {
     };
   }, [businessId, auth, launch, manage]);
 
+  // On the way to Shopify's page: the button keeps saying so until the browser gets there
+  const [leaving, setLeaving] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
+  // Back from Shopify: bring the card, and what happened, into view
+  useEffect(() => {
+    if (result && state) cardRef.current?.scrollIntoView?.({ block: "center" });
+  }, [result, state]);
+
   async function act(fn: (businessId: string, token: string) => Promise<void>) {
     setBusy(true);
     setError("");
@@ -92,7 +100,11 @@ export default function ShopifyCard() {
   const connect = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!shop.trim()) return setError("Type your store's address, like maple-bakery.myshopify.com.");
-    act(async (b, t) => window.location.assign(await shopifyConnectUrl(b, shop, t)));
+    act(async (b, t) => {
+      const url = await shopifyConnectUrl(b, shop, t);
+      setLeaving(true);
+      window.location.assign(url);
+    });
   };
   const push = () =>
     act(async (b, t) => {
@@ -123,7 +135,7 @@ export default function ShopifyCard() {
     });
 
   return (
-    <section aria-labelledby="shopify-h" className="bg-card border border-line rounded-[14px] p-5">
+    <section ref={cardRef} aria-labelledby="shopify-h" className="bg-card border border-line rounded-[14px] p-5">
       <div className="box-head">
         <h2 id="shopify-h" className="text-lg font-bold">
           Shopify
@@ -256,9 +268,9 @@ export default function ShopifyCard() {
                   className="h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink placeholder:text-muted outline-none focus:border-ink"
                 />
               </label>
-              <Button type="submit" variant="primary" className="px-[18px]" disabled={busy || !pro}>
-                <Link2 className="w-[18px] h-[18px]" />
-                {busy ? "Opening Shopify…" : "Connect Shopify"}
+              <Button type="submit" variant="primary" className="px-[18px]" disabled={busy || leaving || !pro}>
+                {busy || leaving ? <Loader2 className="w-[18px] h-[18px] animate-spin" aria-hidden="true" /> : <Link2 className="w-[18px] h-[18px]" />}
+                {busy || leaving ? "Opening Shopify…" : "Connect Shopify"}
               </Button>
             </form>
           ) : (
