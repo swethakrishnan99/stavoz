@@ -1,7 +1,8 @@
 // Importing a Shopify store's products into Stavoz in one go (Settings → Shopify → Import products).
 // Products Stavoz already has (same SKU or barcode) are only linked, keeping Stavoz's stock;
 // the rest are added with Shopify's stock. Either way each one remembers its Shopify variant,
-// so orders and stock follow it even if a SKU changes later.
+// so orders and stock follow it even if a SKU changes later. Products without a photo get the Shopify
+// product's picture (see pictures, fetched on import).
 import { nextSku } from "./productCsv";
 import { tintFor } from "./templates";
 import type { ImportRow, Product } from "../types";
@@ -20,6 +21,7 @@ export interface ShopifyItem {
   cost?: number;
   onHand: number;
   tracked: boolean;
+  image?: string; // a small picture on Shopify's image server
 }
 
 export interface ShopifyImportPlan {
@@ -28,6 +30,7 @@ export interface ShopifyImportPlan {
   linked: { product: Product; by: "SKU" | "barcode" }[];
   already: number; // already linked to Stavoz products
   untracked: string[]; // Shopify doesn't count stock for these, so they're left out
+  pictures: Record<string, string>; // Stavoz product id → its Shopify picture, for products without a photo
 }
 
 export const SHOPIFY_CATEGORY = "Shopify products";
@@ -35,7 +38,7 @@ const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
 const nameOf = (i: ShopifyItem) => (i.option ? `${i.product}, ${i.option}` : i.product);
 
 export function planShopifyImport(items: ShopifyItem[], products: Product[], categories: string[], locationNames: string[]): ShopifyImportPlan {
-  const plan: ShopifyImportPlan = { rows: [], added: [], linked: [], already: 0, untracked: [] };
+  const plan: ShopifyImportPlan = { rows: [], added: [], linked: [], already: 0, untracked: [], pictures: {} };
   const linkedVariants = new Set(products.flatMap((p) => (p.shopify ? [p.shopify.variant] : [])));
   const claimed = new Set<string>(); // Stavoz products linked in this import
   const working: Pick<Product, "id">[] = [...products];
@@ -63,6 +66,7 @@ export function planShopifyImport(items: ShopifyItem[], products: Product[], cat
       claimed.add(match.id);
       const product = { ...match, shopify: { variant: i.variant, item: i.item } };
       plan.linked.push({ product, by: bySku ? "SKU" : "barcode" });
+      if (i.image && !match.photo) plan.pictures[match.id] = i.image;
       plan.rows.push({ line: plan.rows.length + 1, product, isNew: false, newLocation: false });
       continue;
     }
@@ -98,6 +102,7 @@ export function planShopifyImport(items: ShopifyItem[], products: Product[], cat
       product.groupId = groups.get(i.productId);
       product.option = i.option;
     }
+    if (i.image) plan.pictures[id] = i.image;
     working.push(product);
     plan.added.push(product);
     plan.rows.push({ line: plan.rows.length + 1, product, isNew: true, newLocation: !locationNames.length });

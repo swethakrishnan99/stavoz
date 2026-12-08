@@ -1,5 +1,5 @@
 /** Shrinks a photo to a small square-ish JPEG data URL (about 10–25 KB) so it fits in saved data. */
-export function shrinkPhoto(file: File, size = 192): Promise<string> {
+export function shrinkPhoto(file: Blob, size = 192): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -20,4 +20,30 @@ export function shrinkPhoto(file: File, size = 192): Promise<string> {
     };
     img.src = url;
   });
+}
+
+/** A Shopify product's picture as a photo, through /api/shopify/image; null if it can't be had */
+export async function shopifyPhoto(url: string, size = 192): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/shopify/image?url=${encodeURIComponent(url)}`);
+    if (!res.ok) return null;
+    return await shrinkPhoto(await res.blob(), size);
+  } catch {
+    return null;
+  }
+}
+
+/** Pictures for several products, a few at a time; products whose picture can't be had are left out */
+export async function photosFor(pictures: Record<string, string>, load = shopifyPhoto, together = 4): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const queue = Object.entries(pictures);
+  await Promise.all(
+    Array.from({ length: Math.min(together, queue.length) }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const photo = await load(next[1]);
+        if (photo) out[next[0]] = photo;
+      }
+    })
+  );
+  return out;
 }

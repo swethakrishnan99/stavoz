@@ -28,6 +28,22 @@ describe("importing products from Shopify", () => {
     expect(plan.rows.every((r) => !r.isNew)).toBe(true);
   });
 
+  it("brings Shopify's pictures for products without a photo, never over one they already have", () => {
+    const pic = (n: string) => `https://cdn.shopify.com/s/files/${n}.jpg`;
+    const plan = planShopifyImport(
+      [
+        item({ variant: "1", product: "Croissant", sku: "BKD-0009", image: pic("croissant") }),
+        item({ variant: "2", product: "Roll", barcode: "062000412375", image: pic("roll") }),
+        item({ variant: "3", product: "Tea towel", sku: "TEA-1", image: pic("towel") }),
+        item({ variant: "4", product: "Sticker", sku: "STK-1" }),
+      ],
+      [{ ...products[0], photo: "data:image/jpeg;base64,mine" }, products[1]],
+      categories,
+      ["Front counter"]
+    );
+    expect(plan.pictures).toEqual({ "BKD-0006": pic("roll"), "TEA-1": pic("towel") });
+  });
+
   it("adds the rest with Shopify's stock, price and cost, and keeps free SKUs", () => {
     const plan = planShopifyImport(
       [
