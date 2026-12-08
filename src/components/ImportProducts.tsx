@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { FileSpreadsheet, AlertTriangle } from "lucide-react";
 import Modal from "./Modal";
 import Button from "./Button";
 import { downloadCsv, parseCsv } from "../lib/csv";
 import { readSpreadsheet } from "../lib/exporters";
 import { productHeader, readProductRows } from "../lib/productCsv";
+import { planImport } from "../lib/importChanges";
 import { fromOtherApps, SOURCE_NAMES, type FileSource } from "../lib/otherApps";
 import { useInventory } from "../state/inventoryContext";
 import type { ImportError, ImportRow } from "../types";
@@ -21,14 +22,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** Upload a spreadsheet of products, check it, then add or update them in one go. */
 export default function ImportProducts({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
   const { products, locationNames, importProducts, business } = useInventory();
-  const plan = usePlan();
+  const planInfo = usePlan();
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<{ rows: ImportRow[]; errors: ImportError[]; source?: FileSource; skipped?: number } | null>(null);
+  const [keep, setKeep] = useState<Set<string>>(new Set()); // SKUs unticked: left as they are
 
   async function chooseFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
+    setKeep(new Set());
     try {
       let table: string[][];
       if (/\.csv$/i.test(file.name)) table = parseCsv(await file.text());
@@ -45,12 +48,21 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
     }
   }
 
-  const rows = result?.rows ?? [];
-  const added = rows.filter((r) => r.isNew).length;
+  const all = result?.rows;
+  const preview = useMemo(() => planImport(all ?? [], products, business.customFields), [all, products, business.customFields]);
+  const rows = [...preview.added, ...preview.changed.filter((c) => !keep.has(c.row.product.id)).map((c) => c.row)];
+  const added = preview.added.length;
   const updated = rows.length - added;
   const newLocations = [...new Set(rows.filter((r) => r.newLocation).map((r) => r.product.loc))];
+  const toggle = (sku: string) =>
+    setKeep((k) => {
+      const next = new Set(k);
+      if (next.has(sku)) next.delete(sku);
+      else next.add(sku);
+      return next;
+    });
 
-  const full = productLimitMessage(plan.pro, plan.limits.products, products.length, added);
+  const full = productLimitMessage(planInfo.pro, planInfo.limits.products, products.length, added);
 
   function confirm() {
     if (full) return;
@@ -68,7 +80,7 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
           Use an Excel (.xlsx) or CSV file with the columns <strong className="text-ink">Name, Category, Location, On hand</strong> and{" "}
           <strong className="text-ink">Unit</strong>. SKU, Reorder at, Unit cost, Price, Supplier and Barcode are optional
           {business.customFields.length > 0 && <>, and so are columns for your custom fields ({business.customFields.map((f) => f.name).join(", ")})</>}. A row with an
-          existing SKU updates that product; other rows add new products. Products → Export gives you a file in this format.
+          existing SKU updates that product, and you'll see every change before anything is saved; other rows add new products. Products → Export gives you a file in this format.
         </p>
         <p className="text-muted leading-relaxed">
           <strong className="text-ink">Changing just a few details?</strong> A file with only <strong className="text-ink">SKU</strong> and the columns to change
@@ -95,12 +107,15 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
 
         {result && (
           <div aria-live="polite" className="flex flex-col gap-3">
-            {rows.length > 0 && (
+            {(rows.length > 0 || preview.changed.length > 0 || preview.same > 0) && (
               <div className="p-3.5 rounded-xl bg-success-100 text-success font-semibold">
                 {result.source && result.source !== "stavoz" && <span className="block font-normal mb-1">Read as a {SOURCE_NAMES[result.source]} export.</span>}
-                Ready: {added > 0 && `${plural(added, "new product")}`}
+                {rows.length ? "Ready: " : "Nothing to import. "}
+                {added > 0 && `${plural(added, "new product")}`}
                 {added > 0 && updated > 0 && " and "}
                 {updated > 0 && `${updated} to update`}
+                {preview.same > 0 && <span className="block font-normal mt-1">{plural(preview.same, "product")} already up to date, left as {preview.same === 1 ? "it is" : "they are"}.</span>}
+                {keep.size > 0 && <span className="block font-normal mt-1">{plural(keep.size, "product")} unticked, left as {keep.size === 1 ? "it is" : "they are"}.</span>}
                 {newLocations.length > 0 && (
                   <span className="block font-normal mt-1">
                     New {newLocations.length === 1 ? "location" : "locations"} will be added: {newLocations.join(", ")}
@@ -111,11 +126,53 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
                 )}
               </div>
             )}
+            {preview.changed.length > 0 && (
+              <section aria-labelledby="changes-h" className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 id="changes-h" className="font-semibold text-ink text-[15px]">
+                    Check the changes
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setKeep(keep.size ? new Set() : new Set(preview.changed.map((c) => c.row.product.id)))}
+                    className="text-sm font-semibold text-accent hover:text-accent-800 cursor-pointer min-h-11"
+                  >
+                    {keep.size ? "Tick all" : "Untick all"}
+                  </button>
+                </div>
+                <p className="text-muted">Untick any product you don't want changed. Changes to on hand are saved in each product's history as a count correction.</p>
+                <ul className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1" aria-label="Products the file changes">
+                  {preview.changed.map(({ row, before, changes }) => {
+                    const sku = row.product.id;
+                    const on = !keep.has(sku);
+                    return (
+                      <li key={sku} className={`rounded-xl border p-3 ${on ? "border-line bg-white" : "border-line-soft bg-table-head opacity-70"}`}>
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input type="checkbox" checked={on} onChange={() => toggle(sku)} className="mt-1 w-4 h-4 accent-accent shrink-0" aria-label={`Update ${before.name}`} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-semibold text-ink">
+                              {before.name} <span className="font-normal text-muted">· {sku}</span>
+                            </span>
+                            <span className="mt-1 flex flex-col gap-0.5">
+                              {changes.map((c) => (
+                                <span key={c.label} className="text-[13px] text-ink/85 break-words">
+                                  <span className="text-muted">{c.label}:</span> <span className={on ? "line-through text-muted" : ""}>{c.from}</span> → <strong className={on ? "" : "font-normal"}>{c.to}</strong>
+                                </span>
+                              ))}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             {result.errors.length > 0 && (
               <div className="p-3.5 rounded-xl bg-warning-100 text-warning">
                 <div className="flex items-center gap-2 font-semibold">
                   <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                  {rows.length ? `${plural(result.errors.length, "row")} will be skipped` : "Nothing can be imported"}
+                  {rows.length || preview.changed.length || preview.same ? `${plural(result.errors.length, "row")} will be skipped` : "Nothing can be imported"}
                 </div>
                 <ul className="mt-2 flex flex-col gap-1 list-disc pl-5">
                   {result.errors.slice(0, 8).map((er) => (
