@@ -1,6 +1,6 @@
 // How the app's data maps onto cloud records, and what changed since the last sync.
 // Pure functions, so they can be tested without a server.
-import type { Alerts, Batch, Business, LocationInfo, Movement, Product, PurchaseOrder, SalesOrder, Supplier } from "../../types";
+import type { Alerts, Batch, Business, DeletedProduct, LocationInfo, Movement, Product, PurchaseOrder, SalesOrder, Supplier } from "../../types";
 
 export type Collection = "products" | "movements" | "orders" | "locations" | "suppliers" | "batches" | "sales" | "settings";
 export const COLLECTIONS: Collection[] = ["products", "movements", "orders", "locations", "suppliers", "batches", "sales", "settings"];
@@ -18,7 +18,12 @@ export interface SyncedState {
   business: Business;
   alerts: Alerts;
   nextPo: number;
+  /** Recently deleted products; in the cloud they're settings records named trash:<product id> */
+  trash?: DeletedProduct[];
 }
+
+/** Recently deleted products travel as settings records, so the cloud needs no new kind of record */
+export const TRASH = "trash:";
 
 /** One item as it travels to and from the cloud; data null means it was deleted */
 export interface CloudRecord {
@@ -45,6 +50,7 @@ export function itemsOf(s: SyncedState): Record<Collection, Items> {
       ["business", s.business],
       ["alerts", s.alerts],
       ["nextPo", { value: s.nextPo }],
+      ...(s.trash ?? []).map((d) => [`${TRASH}${d.product.id}`, d] as [string, unknown]),
     ]),
   };
 }
@@ -204,6 +210,7 @@ export function applyRemote(s: SyncedState, remote: CloudRecord[], synced: Synce
     business: (settings.get("business") as Business) ?? s.business,
     alerts: (settings.get("alerts") as Alerts) ?? s.alerts,
     nextPo: (settings.get("nextPo") as { value: number } | undefined)?.value ?? s.nextPo,
+    trash: ([...settings].filter(([id]) => id.startsWith(TRASH)).map(([, d]) => d) as DeletedProduct[]).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1)),
   };
   return { state, synced: markSynced(synced, accepted) };
 }

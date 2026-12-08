@@ -3,7 +3,7 @@ import type { Permission } from "../lib/permissions";
 import type { Forecast } from "../lib/forecast";
 import type { NewBusiness } from "./InventoryProvider";
 import type { CloudSync } from "./useCloudSync";
-import type {
+import type { DeletedProduct,
   ActivityRow,
   Alerts,
   BackupData,
@@ -74,6 +74,12 @@ export interface Inventory {
   importProducts: (rows: ImportRow[]) => void;
   deleteProduct: (productId: string) => void;
   restoreProduct: (product: Product) => void;
+  /** Products → Recently deleted: kept 30 days, newest first */
+  trash: DeletedProduct[];
+  /** Puts a product back from Recently deleted (newSku: its SKU was taken meanwhile, so it got a new one) */
+  restoreDeleted: (productId: string) => { name: string; newSku?: string } | null;
+  /** Removes products from Recently deleted for good */
+  deleteForever: (productIds: string[]) => void;
   rawProduct: (productId: string) => Product | undefined;
   placeOrder: (order: PurchaseOrder) => void;
   placeOrders: (lines: PurchaseOrder[]) => void;

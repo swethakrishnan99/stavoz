@@ -63,6 +63,34 @@ describe("deleting several products at once", () => {
   });
 });
 
+describe("recently deleted", () => {
+  it("keeps a deleted product to put back later, or delete for good", async () => {
+    renderApp(<App />, { route: "/products" });
+    const rows = screen.getAllByRole("row").slice(1, 3);
+    const [first, second] = rows.map((r) => within(r).getAllByRole("button")[0].textContent!);
+    for (const name of [first, second]) {
+      await userEvent.click(screen.getByRole("button", { name: `Delete ${name}` }));
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete product" }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Recently deleted (2)" }));
+    const dialog = screen.getByRole("dialog", { name: "Recently deleted" });
+    expect(within(dialog).getByText(first)).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/30 days left|29 days left/).length).toBe(2);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: `Restore ${first}` }));
+    expect(within(dialog).getByRole("status")).toHaveTextContent(`${first} is back in your products.`);
+    await userEvent.click(within(dialog).getByRole("button", { name: `Delete ${second} for good` }));
+    await userEvent.click(within(dialog).getByRole("button", { name: `Yes, delete ${second} for good` }));
+    expect(within(dialog).getByText("Nothing deleted in the last 30 days.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: first })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: second })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Recently deleted/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("editing and deleting locations", () => {
   it("renames a location, and its products move with it", async () => {
     renderApp(<App />, { route: "/locations" });

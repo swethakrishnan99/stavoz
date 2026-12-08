@@ -301,3 +301,10 @@ export interface BackupData {
   nextPo: number;
   sales?: SalesOrder[]; // customer orders (missing in backups made before orders existed)
 }
+
+/** A deleted product, kept for 30 days in Products → Recently deleted so it can be put back */
+export interface DeletedProduct {
+  product: Product;
+  deletedAt: string; // ISO time
+  by?: string; // who deleted it
+}
