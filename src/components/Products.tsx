@@ -13,8 +13,6 @@ import { matchesProduct } from "../lib/inventory";
 import ImportProducts from "./ImportProducts";
 import Modal from "./Modal";
 import { exportTable, EXPORT_FORMATS , type ExportFormat } from "../lib/exporters";
-import { downloadCsv } from "../lib/csv";
-import { SHOPIFY_HEADER, shopifyRows } from "../lib/shopifyCsv";
 import { productHeader, productToRow } from "../lib/productCsv";
 import { EMPTY_FILTER, fieldsMatch, matchesFieldFilter } from "../lib/customFields";
 import { useInventory } from "../state/inventoryContext";
@@ -35,8 +33,6 @@ interface ProductsProps {
 }
 
 
-// Products → Export → For Shopify: a file for Shopify's own Products → Import (see lib/shopifyCsv)
-const SHOPIFY_FORMAT = { key: "shopify" as const, label: "For Shopify", ext: ".csv", hint: "Ready for Shopify's Products → Import, with prices and stock. Arrives as drafts to check first." };
 
 export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
   const { products, locations, locationNames, orders, business, can, rawProduct, updateProduct } = useInventory();
@@ -98,7 +94,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
     ],
   ].filter((f): f is [string, string] => Array.isArray(f));
 
-  const [format, setFormat] = useState<ExportFormat | "shopify">("xlsx");
+  const [format, setFormat] = useState<ExportFormat>("xlsx");
   const [scope, setScope] = useState("filtered"); // "filtered" | "all", only asked when a filter is on
   const [exporting, setExporting] = useState(false);
 
@@ -108,11 +104,6 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
     const filterText = activeFilters.map(([label, value]) => `${label}: ${value}`).join(" · ");
     setExporting(true);
     try {
-      if (format === "shopify") {
-        downloadCsv(all ? "stavoz-for-shopify.csv" : "stavoz-for-shopify-filtered.csv", SHOPIFY_HEADER, shopifyRows(list, business.name));
-        setConfirmExport(false);
-        return;
-      }
       await exportTable(format, all ? "stavoz-products" : "stavoz-products-filtered", {
         title: "Products",
         subtitle: `${business.name} · ${list.length} ${list.length === 1 ? "product" : "products"}${all ? "" : ` · ${filterText}`} · exported ${new Date().toLocaleDateString("en-CA", { dateStyle: "medium" })}`,
@@ -378,7 +369,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
           <div className="overflow-y-auto px-5 py-5 flex flex-col gap-5 text-[15px]">
             <fieldset className="flex flex-col gap-2">
               <legend className="text-sm font-semibold mb-2">Format</legend>
-              {[...EXPORT_FORMATS, SHOPIFY_FORMAT].map((f) => (
+              {EXPORT_FORMATS.map((f) => (
                 <label key={f.key} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer ${format === f.key ? "border-ink bg-table-head" : "border-input"}`}>
                   <input type="radio" name="format" value={f.key} checked={format === f.key} onChange={() => setFormat(f.key)} className="mt-1 accent-[#0F1E3D]" />
                   <span>

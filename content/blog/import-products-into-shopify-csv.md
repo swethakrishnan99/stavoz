@@ -2,6 +2,7 @@
 title: How to import products into Shopify with a CSV file (and fix the errors)
 description: Import products into Shopify from a spreadsheet: the columns that matter, how variants work, and how to fix the most common CSV import errors.
 date: 2026-12-07
+updated: 2026-12-08
 tags: Shopify, Small shops
 ---
 
@@ -67,6 +68,8 @@ If you import a file with handles that **already exist** in your store, Shopify 
 
 A CSV file is also how products move between apps, and every app names its columns differently: Shopify says *Variant Price*, QuickBooks says *Sales Price / Rate*. That's usually why a file exported from one app fails to import into another.
 
-[Stavoz](/) reads both as they are. Upload a products file exported from **Shopify** or **QuickBooks** to *Products → Import* and Stavoz recognises it, matching up names, SKUs, prices, costs and stock (QuickBooks services are left out, since they have no stock to count). Going the other way, *Products → Export → For Shopify* gives you a file in Shopify's format, with variants grouped under one handle, that arrives in Shopify as drafts to check first.
+There's a catch with stock, too: Shopify only reads the inventory quantity column for stores with a single location, and in practice many store owners find it comes in as 0 anyway. Stock is set separately, with the inventory CSV (*Products → Inventory → Export*, fill in **On hand (new)**, then *Import*).
+
+That's why, for an inventory app, a **direct connection** beats files. In [Stavoz](/), connect your store in *Settings → Shopify* and click **Import products**: your Shopify products come in with their stock, prices, costs, SKUs and barcodes, and you see the list before anything is added. After that, Shopify orders take stock off by themselves and stock changes in Stavoz go back to Shopify, so there's nothing to export or import again. Moving from **QuickBooks** instead? Upload its products export to *Products → Import* as it is.
 
 Once your products are in, the next jobs are keeping the numbers right: see our guides to [selling online and in person from one stock count](/blog/sell-online-and-in-person-one-stock-count/) and [replacing Shopify Stocky](/blog/shopify-stocky-alternative/).

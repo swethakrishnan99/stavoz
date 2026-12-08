@@ -1,6 +1,7 @@
-// Product files exported from Shopify or QuickBooks Online, read as Stavoz's own product spreadsheet.
-// People bring whatever their old tool exported, so Products → Import turns those files into
-// Stavoz's columns first (see productCsv.ts), then checks them like any other file.
+// Product files exported from QuickBooks Online, read as Stavoz's own product spreadsheet: Products → Import
+// turns them into Stavoz's columns first (see productCsv.ts), then checks them like any other file.
+// Shopify files are recognised only to point people to the Shopify connection (Settings → Shopify →
+// Import products), which brings in stock as well; Shopify's own product files often leave it out.
 
 export type FileSource = "stavoz" | "shopify" | "quickbooks";
 
@@ -35,16 +36,22 @@ const wholeOrBlank = (s: string) => {
   return s.trim() === "" || !Number.isFinite(n) ? "" : String(Math.max(0, Math.round(n)));
 };
 
+/** What a Shopify product file gets instead of an import */
+export const SHOPIFY_FILE =
+  "This is a Shopify export. Connect your store in Settings → Shopify and choose Import products there: it brings in stock too, which Shopify's files often leave out.";
+
 /**
- * Turns a Shopify or QuickBooks product export into Stavoz's product spreadsheet.
- * New products get `location` and "pcs" (neither app has them), and "Uncategorized" when the file has no category.
- * A Stavoz file comes back unchanged.
+ * Turns a QuickBooks product export into Stavoz's product spreadsheet.
+ * New products get `location` and "pcs" (QuickBooks has neither), and "Uncategorized" when the file has no category.
+ * For a product already in Stavoz (its SKU is in `known`), a blank quantity leaves its stock as it is.
+ * A Stavoz file comes back unchanged; a Shopify file throws SHOPIFY_FILE.
  */
-export function fromOtherApps(table: string[][], location: string): Converted {
+export function fromOtherApps(table: string[][], location: string, known: ReadonlySet<string> = new Set()): Converted {
   if (table.length === 0) return { table, source: "stavoz", skipped: 0 };
   const header = table[0];
   const source = sourceOf(header);
   if (source === "stavoz") return { table, source, skipped: 0 };
+  if (source === "shopify") throw new Error(SHOPIFY_FILE);
 
   const at = (...names: string[]) => {
     for (const n of names) {
@@ -58,48 +65,7 @@ export function fromOtherApps(table: string[][], location: string): Converted {
   let skipped = 0;
   const blank = (): Out => ({ SKU: "", Name: "", Category: "", Location: location, "On hand": "0", Unit: "pcs", "Reorder at": "", "Unit cost": "", Price: "", Supplier: "", Barcode: "" });
 
-  if (source === "shopify") {
-    // Shopify writes one row per variant; only a product's first row has its title. Old exports
-    // also add rows with only an image on them, which aren't products.
-    const c = {
-      handle: at("URL handle", "Handle"),
-      title: at("Title"),
-      type: at("Type"),
-      category: at("Product category"),
-      vendor: at("Vendor"),
-      sku: at("SKU", "Variant SKU"),
-      barcode: at("Barcodes", "Barcode", "Variant Barcode"),
-      qty: at("Inventory quantity", "Variant Inventory Qty"),
-      price: at("Price", "Variant Price"),
-      cost: at("Cost per item"),
-      options: [at("Option1 value"), at("Option2 value"), at("Option3 value")],
-    };
-    const parents = new Map<string, { title: string; type: string; vendor: string }>();
-    for (const cells of table.slice(1)) {
-      if (cells.every((v) => !String(v ?? "").trim())) continue;
-      const handle = cell(cells, c.handle);
-      const title = cell(cells, c.title);
-      if (title) parents.set(handle, { title, type: cell(cells, c.type) || lastPart(cell(cells, c.category).replace(/>/g, ":")), vendor: cell(cells, c.vendor) });
-      const parent = parents.get(handle);
-      const options = c.options.map((i) => cell(cells, i)).filter((o) => o && o !== "Default Title");
-      const isVariant = cell(cells, c.sku) || cell(cells, c.price) || cell(cells, c.qty) || options.length;
-      if (!parent || !isVariant) {
-        skipped += parent ? 0 : 1; // image rows are quietly left out; a row with no product at all is counted
-        continue;
-      }
-      rows.push({
-        ...blank(),
-        SKU: cell(cells, c.sku),
-        Name: options.length ? `${parent.title}, ${options.join(" / ")}` : parent.title,
-        Category: parent.type || "Uncategorized",
-        "On hand": wholeOrBlank(cell(cells, c.qty)) || "0",
-        "Unit cost": money(cell(cells, c.cost)),
-        Price: money(cell(cells, c.price)),
-        Supplier: parent.vendor,
-        Barcode: cell(cells, c.barcode).replace(/^'/, ""),
-      });
-    }
-  } else {
+  {
     // QuickBooks Online: Sales → Products and services → Export. Services have no stock, so they're left out.
     const c = {
       name: at("Product/Service Name", "Product/Service", "Name"),
@@ -125,7 +91,7 @@ export function fromOtherApps(table: string[][], location: string): Converted {
         SKU: cell(cells, c.sku),
         Name: name,
         Category: lastPart(cell(cells, c.category)) || "Uncategorized",
-        "On hand": wholeOrBlank(cell(cells, c.qty)) || "0",
+        "On hand": wholeOrBlank(cell(cells, c.qty)) || (known.has(cell(cells, c.sku).toUpperCase()) ? "" : "0"),
         "Reorder at": wholeOrBlank(cell(cells, c.reorder)),
         "Unit cost": money(cell(cells, c.cost)),
         Price: money(cell(cells, c.price)),

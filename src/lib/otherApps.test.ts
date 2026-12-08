@@ -1,6 +1,5 @@
-import { fromOtherApps, sourceOf } from "./otherApps";
+import { fromOtherApps, SHOPIFY_FILE, sourceOf } from "./otherApps";
 import { readProductRows } from "./productCsv";
-import { shopifyRows, SHOPIFY_HEADER } from "./shopifyCsv";
 import type { Product } from "../types";
 
 const CATS = ["Guppies", "Shrimps", "Food"];
@@ -39,25 +38,6 @@ describe("files from other apps", () => {
     expect(sourceOf(["SKU", "Name", "Category", "Location", "On hand", "Unit"])).toBe("stavoz");
   });
 
-  it("reads a Shopify export: one product per variant, prices, stock and barcodes, no image rows", () => {
-    const { table, source } = fromOtherApps(SHOPIFY, "Back room");
-    expect(source).toBe("shopify");
-    const { rows, errors } = readProductRows(table, [], ["Back room"], CATS);
-    expect(errors).toEqual([]);
-    expect(rows.map((r) => [r.product.id, r.product.name, r.product.cat, r.product.loc, r.product.qty, r.product.unit, r.product.unitCost, r.product.price, r.product.supplier, r.product.barcode])).toEqual([
-      ["MAT-0001", "Red Cherry Shrimp", "Shrimps", "Back room", 20, "pcs", 1, 3.5, "Green Water Aquatic", ""],
-      ["TEE-S", "Classic tee, Small", "Apparel", "Back room", 4, "pcs", 9, 25, "Maple", "0123456789"],
-      ["TEE-L", "Classic tee, Large", "Apparel", "Back room", 0, "pcs", 9, 25, "Maple", ""],
-      [expect.stringMatching(/^GIF-0001$/), "Gift card", "Gift Cards", "Back room", 0, "pcs", 0, 50, "Maple", ""],
-    ]);
-  });
-
-  it("reads an older Shopify export with Handle and Variant columns", () => {
-    const { rows, errors } = readProductRows(fromOtherApps(SHOPIFY_OLD, "Main").table, [], ["Main"], CATS);
-    expect(errors).toEqual([]);
-    expect(rows.map((r) => r.product)).toMatchObject([{ id: "FIN-0001", name: "Fish Food", cat: "Food", qty: 3, price: 4.99, barcode: "8906074442598", supplier: "Tetra" }]);
-  });
-
   it("reads a QuickBooks export: sub-categories and sub-items keep their own name, services are left out", () => {
     const { table, source, skipped } = fromOtherApps(QUICKBOOKS, "Aquarium 1");
     expect([source, skipped]).toEqual(["quickbooks", 1]);
@@ -76,25 +56,22 @@ describe("files from other apps", () => {
     expect(rows[0]).toMatchObject({ isNew: false, product: { id: "GUP-0001", qty: 5, price: 8 } });
   });
 
+  it("keeps the stock of a product already in Stavoz when QuickBooks has no quantity for it", () => {
+    const guppy: Product = { id: "GUP-0001", name: "Guppy Male", initial: "G", tint: "", cat: "Guppies", loc: "Aquarium 3", qty: 9, unit: "pcs", reorder: 0, unitCost: 4, supplier: "", barcode: "" };
+    const file = QUICKBOOKS.map((r, i) => (i === 1 ? r.map((c, j) => (j === 10 ? "" : c)) : r));
+    const { rows } = readProductRows(fromOtherApps(file, "Aquarium 1", new Set(["GUP-0001"])).table, [guppy], ["Aquarium 3", "Aquarium 1"], CATS);
+    expect(rows[0]).toMatchObject({ isNew: false, product: { id: "GUP-0001", qty: 9 } });
+    expect(rows[1]).toMatchObject({ isNew: true, product: { name: "Shrimp food", qty: 1 } });
+  });
+
+  it("sends Shopify files to the Shopify connection instead", () => {
+    expect(() => fromOtherApps(SHOPIFY, "Main")).toThrow(SHOPIFY_FILE);
+    expect(() => fromOtherApps(SHOPIFY_OLD, "Main")).toThrow(SHOPIFY_FILE);
+  });
+
   it("leaves a Stavoz file as it is", () => {
     const table = [["SKU", "Name"], ["A", "B"]];
     expect(fromOtherApps(table, "Main")).toEqual({ table, source: "stavoz", skipped: 0 });
   });
 
-  it("a For Shopify export, imported back from Shopify, gives the same products", () => {
-    const tee = { initial: "C", tint: "", cat: "Apparel", loc: "Main", unit: "pcs", reorder: 0, unitCost: 9, supplier: "", barcode: "", groupId: "TEE-S", price: 25 };
-    const products: Product[] = [
-      { ...tee, id: "TEE-S", name: "Classic tee, Small", option: "Small", qty: 4 },
-      { id: "MAT-0001", name: "Red Cherry Shrimp", initial: "R", tint: "", cat: "Shrimps", loc: "Main", qty: 20, unit: "pcs", reorder: 0, unitCost: 1, price: 3.5, supplier: "", barcode: "" },
-      { ...tee, id: "TEE-L", name: "Classic tee, Large", option: "Large", qty: 2 },
-    ];
-    const file = [SHOPIFY_HEADER, ...shopifyRows(products, "Maple")];
-    const { rows, errors } = readProductRows(fromOtherApps(file, "Main").table, [], ["Main"], CATS);
-    expect(errors).toEqual([]);
-    expect(rows.map((r) => [r.product.id, r.product.name, r.product.qty, r.product.price])).toEqual([
-      ["TEE-S", "Classic tee, Small", 4, 25],
-      ["TEE-L", "Classic tee, Large", 2, 25],
-      ["MAT-0001", "Red Cherry Shrimp", 20, 3.5],
-    ]);
-  });
 });
