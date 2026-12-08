@@ -101,6 +101,7 @@ const LOGO = `<svg width="30" height="30" viewBox="0 0 120 120" aria-hidden="tru
 const CSS = `
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:${BRAND.ink};background:#fff;line-height:1.65;font-size:17px}
+@media(min-width:768px){html,body{overscroll-behavior-y:none}}
 a{color:${BRAND.accent}}a:hover{color:${BRAND.accentDark}}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
 header.site{background:${BRAND.navy};color:#fff}
