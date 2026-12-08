@@ -48,6 +48,16 @@ body {
   color: var(--color-ink);
 }
 
+/* In the app on a computer: no bounce past the top or bottom of the page. With a trackpad, the page
+   used to stretch past its ends and the sidebar (which stays put) showed a white gap above or below it.
+   Phones keep the bounce and pull-to-refresh (the sidebar is hidden there, below 768px). */
+@media (min-width: 768px) {
+  html:has(#app-sidebar),
+  html:has(#app-sidebar) body {
+    overscroll-behavior-y: none;
+  }
+}
+
 /* Printing labels: only the label sheet is printed, everything else on the page is hidden */
 @media print {
   body * {
