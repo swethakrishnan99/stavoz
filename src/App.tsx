@@ -37,6 +37,7 @@ import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
 import { isAuthPath } from "./lib/authPaths";
+import { HOME_TITLE, windowTitle } from "./lib/windowTitle";
 import { forgetSetupNext, setupNextPending } from "./lib/setupNext";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
@@ -134,6 +135,13 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  // The tab and the installed app's title bar name the screen; outside the app, the home page's title
+  const inApp = mode !== null && location.pathname !== "/" && location.pathname !== "/start" && !isAuthPath(location.pathname);
+  const productName = screen === "product" ? products.find((p) => p.id === decodeURIComponent(location.pathname.slice("/products/".length)))?.name : undefined;
+  useEffect(() => {
+    document.title = inApp ? windowTitle(screen, productName) : HOME_TITLE;
+  }, [inApp, screen, productName]);
 
   /** Screens call onNavigate("products", { status: "low" }) etc.; this turns it into an address. */
   const navigate: NavigateFn = (next: Screen, filter: NavFilter = {}) => {
