@@ -163,7 +163,7 @@ export function NewSale({ onDone, onClose }: { onDone: (message: string) => void
   );
 }
 
-type Shipped = { carrier: string; tracking: string; notify?: boolean };
+type Shipped = { carrier: string; tracking: string; url?: string; notify?: boolean; testLabel?: boolean };
 
 /** Shipping takes the order's items out of stock as "Sold": with a label bought here (EasyPost connected), or one from elsewhere */
 export function ShipSale({ order, onDone, onClose, onShipped }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void; onShipped?: (shipped: Shipped) => void }) {

@@ -62,7 +62,7 @@ export default function Sales() {
   const held = [...reserved.values()].filter((q) => q > 0).length;
 
   /** Done in Stavoz: Shopify follows (packed for pickup and shipped also email the customer) */
-  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string; notify?: boolean }) {
+  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string; url?: string; notify?: boolean; testLabel?: boolean }) {
     setNotice(message);
     setProblem("");
     if (!fromShopify(o) || (step === "ready" && !shopifyPickup(o)) || !cloud.businessId) return;
@@ -71,6 +71,7 @@ export default function Sales() {
       if (!token) return;
       const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token, shipped);
       if (r.done) setNotice(`${message} ${SHOPIFY_SAYS[step]}`);
+      else if (r.skipped) setNotice(`${message} Shopify wasn't told: a test label's tracking only goes to Shopify test orders.`);
     } catch (e) {
       setProblem(`Order ${o.number}: Shopify wasn't updated. ${(e as Error).message}`);
     }
@@ -264,6 +265,7 @@ export default function Sales() {
                 {o.label && (
                   <p className="text-[13px] text-muted">
                     Label · {o.label.carrier} {o.label.service} · {money(o.label.cost)}
+                    {o.shipping?.charged ? ` · customer paid ${money(o.shipping.charged)} for shipping` : ""}
                     {o.label.test && " · test"}
                     {o.label.voided && <span className="font-semibold text-warning"> · voided</span>}
                   </p>

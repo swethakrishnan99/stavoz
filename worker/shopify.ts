@@ -68,7 +68,8 @@ export interface ShopifyOrder {
   customer?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
   shipping_address?: { name?: string | null; company?: string | null; phone?: string | null; country_code?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
   line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
-  shipping_lines?: { title?: string | null; code?: string | null }[];
+  shipping_lines?: { title?: string | null; code?: string | null; price?: string | null }[];
+  test?: boolean; // placed with a test payment (the store in test mode)
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
 }
 
@@ -96,14 +97,17 @@ export function paymentMethod(gateways?: string[] | null): string | undefined {
 export const isPaid = (status?: string | null) => status === "paid" || status === "partially_refunded" || status === "refunded";
 
 /** How the order reaches the customer: picked up (and where), or shipped (and how) */
-export function shippingOf(order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">): { kind: "pickup" | "ship"; name: string; place?: string } | undefined {
+export function shippingOf(order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">): { kind: "pickup" | "ship"; name: string; place?: string; charged?: number } | undefined {
   const line = order.shipping_lines?.[0];
+  // What the customer paid for shipping, to set against what the label costs
+  const charged = order.shipping_lines?.reduce((n, l) => n + (Number(l.price) || 0), 0) ?? 0;
+  const paid = charged > 0 ? { charged: Math.round(charged * 100) / 100 } : {};
   if (isPickup(order)) {
     const place = [line?.title, line?.code].find((x) => x && !/pick\s*-?\s*up/i.test(x));
     return { kind: "pickup", name: "Store pickup", ...(place && { place }) };
   }
-  if (line?.title) return { kind: "ship", name: line.title };
-  return order.shipping_address ? { kind: "ship", name: "Shipping" } : undefined;
+  if (line?.title) return { kind: "ship", name: line.title, ...paid };
+  return order.shipping_address ? { kind: "ship", name: "Shipping", ...paid } : undefined;
 }
 
 /** Whether the customer collects the order in store (Shopify's local pickup), so fulfilled means picked up */
@@ -158,6 +162,7 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
     lines,
     status: "toPack",
     externalId: String(order.id),
+    ...(order.test && { test: true }),
     events: [{ at: localStamp(order.created_at, timeZone), what: "Ordered on Shopify" }],
   };
   return { sale, unmatched };
@@ -824,7 +829,7 @@ async function setLocation(env: Env, request: Request) {
   return json({ ok: true, ...result });
 }
 
-const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
+const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { test fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
 const READY_FOR_PICKUP = `mutation($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { message } } }`;
 const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { userErrors { message } } }`;
 const MARK_PAID = `mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { userErrors { message } } }`;
@@ -840,10 +845,21 @@ const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings
  * ready: a pickup order is packed (Shopify marks it Ready for pickup and emails the customer).
  * pickedUp: the customer has it (Shopify marks it fulfilled, without another email).
  * shipped: it left with a carrier (Shopify marks it fulfilled and emails the customer, with tracking if given).
+ *   A free sample label from an EasyPost test key (testLabel) only goes to Shopify test orders: a real
+ *   customer never gets its made-up tracking.
  * paid: the money came in, like cash on delivery (Shopify marks it paid).
  */
 async function fulfil(env: Env, request: Request) {
-  const { businessId, orderId, step, carrier = "", tracking = "", notify } = (await request.json()) as { businessId: string; orderId: string; step: FulfilStep; carrier?: string; tracking?: string; notify?: string };
+  const { businessId, orderId, step, carrier = "", tracking = "", url = "", notify, testLabel } = (await request.json()) as {
+    businessId: string;
+    orderId: string;
+    step: FulfilStep;
+    carrier?: string;
+    tracking?: string;
+    url?: string;
+    notify?: string;
+    testLabel?: string;
+  };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
   if (!/^\d+$/.test(String(orderId)) || !["ready", "pickedUp", "shipped", "paid"].includes(step)) return json({ error: "Not a Shopify order" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
@@ -856,9 +872,10 @@ async function fulfil(env: Env, request: Request) {
       if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
       return json({ ok: true, done: 1 });
     }
-    const data = await gql<{ order: { fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } } | null }>(conn.shop, token, FULFILLMENT_ORDERS, {
+    const data = await gql<{ order: { test?: boolean; fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } } | null }>(conn.shop, token, FULFILLMENT_ORDERS, {
       id: `gid://shopify/Order/${orderId}`,
     });
+    if (step === "shipped" && testLabel === "yes" && !data.order?.test) return json({ ok: true, done: 0, skipped: "real order" });
     const open = (data.order?.fulfillmentOrders.nodes ?? []).filter((f) => f.status === "OPEN" || f.status === "IN_PROGRESS");
     const targets = step === "ready" ? open.filter((f) => f.deliveryMethod?.methodType === "PICK_UP") : open;
     if (!targets.length) return json({ ok: true, done: 0 }); // already done in Shopify
@@ -870,7 +887,9 @@ async function fulfil(env: Env, request: Request) {
             await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, {
               fulfillment: {
                 lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
-                ...(step === "shipped" && carrier && !/own delivery/i.test(carrier) && { trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }) } }),
+                ...(step === "shipped" && carrier && !/own delivery/i.test(carrier) && {
+                    trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }), ...(/^https:\/\//.test(url) && { url }) },
+                  }),
                 notifyCustomer: step === "shipped" && notify !== "no",
               },
             })
