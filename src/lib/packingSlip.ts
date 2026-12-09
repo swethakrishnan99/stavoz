@@ -53,6 +53,18 @@ export async function downloadPackingSlip(order: SalesOrder, business: Business,
   pdf.save(`packing-slip-${order.number.replace(/[^\w-]+/g, "")}.pdf`);
 }
 
+/** Saves the packing slips of several orders as one PDF, one order per page, to print in one go */
+export async function downloadPackingSlips(orders: SalesOrder[], business: Business, products: Product[]) {
+  if (orders.length === 1) return downloadPackingSlip(orders[0], business, products);
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const pdf = new jsPDF({ unit: "pt", format: "letter" });
+  orders.forEach((o, i) => {
+    if (i > 0) pdf.addPage("letter", "portrait");
+    drawSlip(pdf, autoTable, o, business, products);
+  });
+  pdf.save(`packing-slips-${orders.length}-orders.pdf`);
+}
+
 /** The shipping label (a 4×6 picture), on 4×6 label paper or on letter paper, with the packing slip after it if asked */
 export async function labelPdf(picture: string, paper: "4x6" | "letter", slip?: { order: SalesOrder; business: Business; products: Product[] }) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);

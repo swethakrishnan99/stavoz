@@ -117,3 +117,70 @@ describe("sales reports", () => {
     expect(screen.getByRole("region", { name: "Not moving" })).toBeInTheDocument();
   });
 });
+
+describe("orders on a bigger screen", () => {
+  const wide = (on: boolean) =>
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: on && q.includes("min-width: 768px"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.removeItem("stavoz.view.orders");
+  });
+
+  it("opens in List with every order together, and a row opens the full card", async () => {
+    wide(true);
+    renderApp(<App />, { route: "/orders" });
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Order #1043" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Order #1038" })).toBeInTheDocument(); // delivered ones too
+    expect(screen.queryByRole("region", { name: "Order #1043" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Order #1043" }));
+    expect(within(card("#1043")).getByText("Show history")).toBeInTheDocument();
+  });
+
+  it("finds orders by customer or product, and by date", async () => {
+    wide(true);
+    renderApp(<App />, { route: "/orders" });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "okafor");
+    expect(screen.getByRole("button", { name: "Order #1044" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Order #1043" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveTextContent("1");
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Dates" }), "today");
+    expect(screen.queryByRole("button", { name: "Order #1038" })).not.toBeInTheDocument(); // yesterday's
+    expect(screen.getByRole("button", { name: "Order #1043" })).toBeInTheDocument();
+  });
+
+  it("marks ticked orders packed together", async () => {
+    wide(true);
+    renderApp(<App />, { route: "/orders" });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Tick order #1043" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Tick order #1044" }));
+    const bar = screen.getByRole("region", { name: "Ticked orders" });
+    expect(within(bar).getByText("2 ticked")).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: /Print 2 packing slips/ })).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Mark 2 packed" }));
+    expect(screen.getByRole("status")).toHaveTextContent("2 orders are packed.");
+    expect(screen.queryByRole("region", { name: "Ticked orders" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /To pack/ })).toHaveTextContent("0");
+  });
+
+  it("keeps Cards on a phone, with no switch", () => {
+    wide(false);
+    renderApp(<App />, { route: "/orders" });
+    expect(card("#1043")).toBeInTheDocument();
+  });
+});
+
+describe("filters", () => {
+  it("works out date ranges", async () => {
+    const { rangeDays, inRange, matches } = await import("../lib/listView");
+    expect(rangeDays("7", "2026-12-09")).toEqual({ from: "2026-12-03", to: "2026-12-09" });
+    expect(rangeDays("lastMonth", "2026-01-15")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+    expect(rangeDays("month", "2026-12-09")).toEqual({ from: "2026-12-01", to: "2026-12-09" });
+    expect(inRange("2026-12-02T10:00", rangeDays("7", "2026-12-09"))).toBe(false);
+    expect(inRange(undefined, rangeDays("any"))).toBe(true);
+    expect(matches("priya crois", "#1043", "Priya Raman", "Croissant")).toBe(true);
+    expect(matches("priya bagel", "#1043", "Priya Raman", "Croissant")).toBe(false);
+  });
+});

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { AlertTriangle, Ban, Printer, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
@@ -8,7 +8,11 @@ import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
 import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
-import { downloadPackingSlip } from "../lib/packingSlip";
+import { downloadPackingSlip, downloadPackingSlips } from "../lib/packingSlip";
+import { inRange, matches, rangeDays, useView, type DateRange } from "../lib/listView";
+import { PAGE_SIZES, pageOf } from "../lib/paging";
+import ListTools, { StepDots } from "./ListTools";
+import TablePager from "./TablePager";
 import { pickOrder } from "../lib/pickOrder";
 import { shopifyFulfil } from "../lib/shopifyApi";
 import { voidLabel } from "../lib/shippingApi";
@@ -17,10 +21,11 @@ import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import type { SalesOrder, SalesStatus } from "../types";
 
-type Tab = SalesStatus | "delivered";
-const TABS: Tab[] = ["toPack", "packed", "shipped", "delivered", "cancelled"];
-const TAB_LABELS: Record<Tab, string> = { ...STATUS_LABELS, shipped: "On the way", delivered: "Delivered" };
+type Tab = "all" | SalesStatus | "delivered";
+const TABS: Tab[] = ["all", "toPack", "packed", "shipped", "delivered", "cancelled"];
+const TAB_LABELS: Record<Tab, string> = { ...STATUS_LABELS, all: "All", shipped: "On the way", delivered: "Delivered" };
 const EMPTY: Record<Tab, string> = {
+  all: "No orders yet. New orders show up here.",
   toPack: "Nothing to pack. New orders show up here.",
   packed: "Nothing packed and waiting to ship.",
   shipped: "Nothing on the way to customers.",
@@ -47,16 +52,42 @@ export default function Sales() {
   const [labelBusy, setLabelBusy] = useState("");
   const auth = useAuth();
   const [problem, setProblem] = useState("");
-  const [tab, setTab] = useState<Tab>("toPack");
+  const [tab, setTab] = useState<Tab>("all");
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DateRange>("any");
+  const [custom, setCustom] = useState<{ from?: string; to?: string }>({});
+  const [view, setView] = useView("orders");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[1]);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
   const [returning, setReturning] = useState<SalesOrder | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
-  const count = (t: Tab) => sales.filter((o) => tabOf(o) === t).length;
-  const rows = sales.filter((o) => tabOf(o) === tab);
   const today = todayISO();
+  // Search and dates narrow every tab; the counts on the tabs follow them
+  const days = rangeDays(range, today, custom);
+  const filtering = !!query.trim() || range !== "any";
+  const found = sales.filter((o) => inRange(o.at, days) && matches(query, o.number, o.customer, o.channel, o.tracking, o.carrier, o.email, o.phone, o.address, ...o.lines.map((l) => l.name)));
+  const count = (t: Tab) => (t === "all" ? found.length : found.filter((o) => tabOf(o) === t).length);
+  const rows = tab === "all" ? found : found.filter((o) => tabOf(o) === tab);
+  const { current: shownPage, rows: paged } = pageOf(rows, page, pageSize);
+  const tickedOrders = sales.filter((o) => ticked.has(o.id));
+  const toPackTicked = tickedOrders.filter((o) => o.status === "toPack");
+  const slipsTicked = tickedOrders.filter((o) => o.status !== "cancelled");
+  const allOnPage = paged.length > 0 && paged.every((o) => ticked.has(o.id));
+  const tick = (id: string, on: boolean) =>
+    setTicked((t) => {
+      const next = new Set(t);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  /** Filters changed: back to the first page */
+  const refilter = <T,>(set: (v: T) => void) => (v: T) => (set(v), setPage(1));
   const shippedToday = sales.filter((o) => o.status === "shipped" && o.shippedAt?.startsWith(today)).length;
   const openValue = sales.filter(isOpen).reduce((n, o) => n + orderTotal(o), 0);
   const held = [...reserved.values()].filter((q) => q > 0).length;
@@ -108,6 +139,310 @@ export default function Sales() {
     }
   }
 
+  /** The full order card: items, steps, history and every action (Cards view, and a List row opened up) */
+  function card(o: SalesOrder, framed = true) {
+    const short = isOpen(o) ? shortItems(o, sales, products) : [];
+    const back = o.lines.reduce((n, l) => n + (l.returned ?? 0), 0);
+    // To pack: each item shows where it's kept, in walking order (tank by tank, shelf by shelf)
+    const packing = o.status === "toPack";
+    const picks = packing ? pickOrder(o.lines, products, locationNames) : o.lines.map((line, index) => ({ line, index, location: undefined }));
+    const sorted = packing && new Set(picks.flatMap((p) => (p.location ? [p.location] : []))).size > 1; // worth saying when there's more than one place
+    return (
+      <section key={o.id} aria-label={`Order ${o.number}`} className={`flex flex-col gap-4 ${framed ? "bg-card border border-line rounded-[18px] p-5" : ""}`}>
+        <div className="box-head mb-0! flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-bold">
+              Order {o.number} <span className="font-normal text-muted">· {o.customer}</span>
+            </h2>
+            <p className="text-[13px] text-muted">
+              {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
+              {o.address && o.shipping?.kind !== "pickup" ? ` · ${o.address}` : o.shipping ? "" : " · Pickup"}
+            </p>
+            {(o.shipping || o.payment) && (
+              <p className="mt-2 flex flex-wrap gap-2">
+                {o.shipping && (
+                  <span className={chip}>
+                    {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
+                    {o.shipping.name}
+                    {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
+                  </span>
+                )}
+                {o.payment && (o.payment.method || o.payment.paid) && (
+                  <span className={chip}>
+                    {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
+                    {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
+                    {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+          <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
+        </div>
+
+        {sorted && (
+          <p className="-mb-2 flex items-center gap-1.5 text-[13px] text-muted">
+            <Route className="w-4 h-4" aria-hidden="true" />
+            Sorted by where to pick
+          </p>
+        )}
+        <ul className="text-sm divide-y divide-line-soft">
+          {picks.map(({ line: l, index: i, location }) => (
+            <li key={`${l.productId}-${i}`} className="flex justify-between items-center gap-3 py-2">
+              <span className="min-w-0">
+                <span>
+                  <span className="font-semibold">{l.qty} ×</span> {l.name}
+                  {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
+                  {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
+                </span>
+                {location && (
+                  <span className="mt-1.5 flex">
+                    <span className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-md border border-[#85B7EB] bg-[#E6F1FB] text-[#0C447C] text-xs font-semibold">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        <span className="sr-only">Pick from </span>
+                        {location}
+                      </span>
+                    </span>
+                  </span>
+                )}
+              </span>
+              <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>
+            </li>
+          ))}
+          <li className="flex justify-between gap-3 pt-2 font-semibold">
+            <span>Total</span>
+            <span>{money(orderTotal(o))}</span>
+          </li>
+        </ul>
+
+        {o.note && <p className="text-sm px-3 py-2 rounded-lg bg-table-head">{o.note}</p>}
+        {short.length > 0 && (
+          <p className="text-[13px] font-semibold text-warning">Not enough on hand yet: {short.join(", ")}</p>
+        )}
+        {o.status !== "cancelled" && <Steps steps={saleSteps(o)} />}
+        {o.status === "toPack" && shopifyPickup(o) && <p className="-mt-2 text-[13px] text-muted">Mark packed also sets it Ready for pickup in Shopify, and Shopify lets the customer know.</p>}
+        {o.status === "shipped" && (o.carrier || o.tracking) && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <Truck className="w-4 h-4 text-muted" aria-hidden="true" />
+            <span>
+              {o.carrier ?? "Tracking"}
+              {o.tracking && <span className="text-muted"> · {o.tracking}</span>}
+            </span>
+            {saleTrackingUrl(o) && (
+              <a href={saleTrackingUrl(o)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+                Track parcel <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens the carrier's page)</span>
+              </a>
+            )}
+          </p>
+        )}
+        {o.label && (
+          <p className="text-[13px] text-muted">
+            Label · {o.label.carrier} {o.label.service} · {money(o.label.cost)}
+            {o.shipping?.charged ? ` · customer paid ${money(o.shipping.charged)} for shipping` : ""}
+            {o.label.test && " · test"}
+            {o.label.voided && <span className="font-semibold text-warning"> · voided</span>}
+          </p>
+        )}
+        {voiding === o.id && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
+            <span className="text-sm font-semibold flex-1 min-w-[160px]">Void this label? Only if it wasn't used: the order stays shipped.</span>
+            <Button className="text-sm px-3.5" onClick={() => setVoiding(null)}>
+              Keep it
+            </Button>
+            <Button className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100" disabled={labelBusy === o.id} onClick={() => voidIt(o)}>
+              Void label
+            </Button>
+          </div>
+        )}
+        {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
+        <History events={saleTimeline(o)} />
+
+        {cancelling === o.id ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
+            <span className="text-sm font-semibold flex-1 min-w-[160px]">Cancel this order? Its stock is freed up.</span>
+            <Button className="text-sm px-3.5" onClick={() => setCancelling(null)}>
+              Keep it
+            </Button>
+            <Button
+              className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100"
+              onClick={() => {
+                cancelSale(o.id);
+                setCancelling(null);
+                setNotice(`Cancelled order ${o.number}.`);
+              }}
+            >
+              Cancel order
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-auto flex flex-wrap items-center gap-2">
+            {o.status !== "cancelled" && (
+              <Button className="text-sm px-3.5" onClick={() => downloadPackingSlip(o, business, products)}>
+                <FileText className="w-4 h-4" /> Packing slip
+              </Button>
+            )}
+            {o.status === "toPack" && (
+              <Button variant="primary" className="text-sm px-3.5" onClick={() => (packSale(o.id), tellShopify(o, "ready", `Order ${o.number} is packed.`))}>
+                <PackageCheck className="w-4 h-4" /> Mark packed
+              </Button>
+            )}
+            {o.status === "packed" && (
+              <>
+                {o.shipping?.kind === "pickup" ? (
+                  <Button variant="primary" className="text-sm px-3.5" onClick={() => (shipSale(o.id, { pickedUp: true }), tellShopify(o, "pickedUp", `Order ${o.number} is picked up.`))}>
+                    <PackageCheck className="w-4 h-4" /> Picked up
+                  </Button>
+                ) : (
+                  <Button variant="primary" className="text-sm px-3.5" onClick={() => setShipping(o)}>
+                    <Truck className="w-4 h-4" /> Ship
+                  </Button>
+                )}
+                <Button className="text-sm px-3.5" onClick={() => unpackSale(o.id)}>
+                  <Undo2 className="w-4 h-4" /> Not packed
+                </Button>
+              </>
+            )}
+            {o.payment && !o.payment.paid && o.status !== "cancelled" && (
+              <Button className="text-sm px-3.5" onClick={() => (markPaid(o.id), tellShopify(o, "paid", `Order ${o.number} is marked paid.`))}>
+                <CircleDollarSign className="w-4 h-4" /> Mark paid
+              </Button>
+            )}
+            {o.status === "shipped" && !o.deliveredAt && (
+              <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
+                <PackageCheck className="w-4 h-4" /> Mark delivered
+              </Button>
+            )}
+            {o.label && !o.label.voided && (
+              <Button className="text-sm px-3.5" disabled={labelBusy === o.id} onClick={() => reprint(o)}>
+                <Printer className="w-4 h-4" /> Print label
+              </Button>
+            )}
+            {o.label && !o.label.voided && !o.deliveredAt && voiding !== o.id && (
+              <Button className="text-sm px-3.5" onClick={() => setVoiding(o.id)}>
+                <Ban className="w-4 h-4" /> Void label
+              </Button>
+            )}
+            {o.status === "shipped" && returnable(o).length > 0 && (
+              <Button className="text-sm px-3.5" onClick={() => setReturning(o)}>
+                <RotateCcw className="w-4 h-4" /> Return items
+              </Button>
+            )}
+            {isOpen(o) && (
+              <button type="button" onClick={() => setCancelling(o.id)} className="ml-auto min-h-11 px-1 text-sm font-semibold text-danger hover:underline cursor-pointer">
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  /** Mark several orders packed at once (Shopify pickups are set Ready for pickup too) */
+  function packTicked(list: SalesOrder[]) {
+    const message = list.length === 1 ? `Order ${list[0].number} is packed.` : `${list.length} orders are packed.`;
+    list.forEach((o) => packSale(o.id));
+    setTicked(new Set());
+    setNotice(message);
+    setProblem("");
+    list.filter(shopifyPickup).forEach((o) => void tellShopify(o, "ready", message));
+  }
+
+  /** The one button a list row shows: the order's next step */
+  function nextStep(o: SalesOrder) {
+    const small = "text-sm px-3 min-h-10 whitespace-nowrap";
+    if (o.status === "toPack")
+      return (
+        <Button variant="primary" className={small} onClick={() => (packSale(o.id), tellShopify(o, "ready", `Order ${o.number} is packed.`))}>
+          Mark packed
+        </Button>
+      );
+    if (o.status === "packed")
+      return o.shipping?.kind === "pickup" ? (
+        <Button variant="primary" className={small} onClick={() => (shipSale(o.id, { pickedUp: true }), tellShopify(o, "pickedUp", `Order ${o.number} is picked up.`))}>
+          Picked up
+        </Button>
+      ) : (
+        <Button variant="primary" className={small} onClick={() => setShipping(o)}>
+          Ship
+        </Button>
+      );
+    if (o.status === "shipped" && !o.deliveredAt)
+      return (
+        <Button className={small} onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
+          Mark delivered
+        </Button>
+      );
+    return null;
+  }
+
+  /** One line per order; click it to open the full card underneath */
+  function orderRow(o: SalesOrder) {
+    const open = opened === o.id;
+    const toggle = () => setOpened(open ? null : o.id);
+    const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+    return (
+      <Fragment key={o.id}>
+        <tr onClick={toggle} className={`border-t border-line-soft cursor-pointer align-middle ${open ? "bg-table-head/60" : "hover:bg-table-head/40"}`}>
+          <td className="pl-4 py-3" onClick={stop}>
+            <input
+              type="checkbox"
+              aria-label={`Tick order ${o.number}`}
+              checked={ticked.has(o.id)}
+              onChange={(e) => tick(o.id, e.target.checked)}
+              className="w-[18px] h-[18px] accent-navy cursor-pointer align-middle"
+            />
+          </td>
+          <td className="px-3 py-3 whitespace-nowrap">
+            <button type="button" aria-expanded={open} onClick={(e) => (stop(e), toggle())} className="font-bold text-left cursor-pointer hover:underline">
+              Order {o.number}
+            </button>
+            <span className="block text-[13px] text-muted">
+              {dayLabel(o.at.slice(0, 10))}
+              <span className="hidden lg:inline">, {clockTime(o.at)}</span>
+            </span>
+          </td>
+          <td className="px-3 py-3">
+            <span className="flex flex-wrap items-center gap-2">
+              {o.customer}
+              <span className="hidden lg:inline text-[12px] font-semibold px-2 py-0.5 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
+            </span>
+          </td>
+          <td className="hidden xl:table-cell px-3 py-3">
+            <span className="flex gap-1.5 whitespace-nowrap">
+              {o.shipping && (
+                <span className={chip}>
+                  {o.shipping.name}
+                </span>
+              )}
+              {o.payment && (o.payment.method || o.payment.paid) && (
+                <span className={chip}>
+                  {o.payment.paid && <CircleCheck className="w-3.5 h-3.5 text-success" aria-hidden="true" />}
+                  {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
+                  {!o.payment.paid && <span className="font-normal text-warning">· not paid</span>}
+                </span>
+              )}
+            </span>
+          </td>
+          <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">{money(orderTotal(o))}</td>
+          <td className="hidden lg:table-cell px-3 py-3">{o.status === "cancelled" ? <span className="text-[13px] font-semibold text-muted">Cancelled</span> : <StepDots steps={saleSteps(o)} />}</td>
+          <td className="px-3 py-2 pr-4 text-right" onClick={stop}>
+            {nextStep(o)}
+          </td>
+        </tr>
+        {open && (
+          <tr className="bg-table-head/60">
+            <td colSpan={7} className="px-4 pb-4">
+              <div className="bg-card border border-line rounded-[14px] p-5">{card(o, false)}</div>
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  }
+
   const done = (message: string) => {
     setNotice(message);
     setAdding(false);
@@ -151,7 +486,7 @@ export default function Sales() {
             type="button"
             role="tab"
             aria-selected={tab === s}
-            onClick={() => setTab(s)}
+            onClick={() => (setTab(s), setPage(1))}
             className={`h-11 px-4 rounded-full border text-sm font-semibold cursor-pointer transition-colors ${
               tab === s ? "bg-navy border-navy text-white" : "bg-cream border-line text-ink hover:bg-line-soft"
             }`}
@@ -161,209 +496,83 @@ export default function Sales() {
         ))}
       </div>
 
+      <ListTools
+        query={query}
+        onQuery={refilter(setQuery)}
+        placeholder="Search orders, customers, tracking"
+        range={range}
+        onRange={refilter(setRange)}
+        custom={custom}
+        onCustom={refilter(setCustom)}
+        view={view}
+        onView={setView}
+      />
+
+      {view === "list" && ticked.size > 0 && (
+        <div role="region" aria-label="Ticked orders" className="flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-table-head">
+          <span className="text-sm font-semibold flex-1 min-w-[120px]">{ticked.size} ticked</span>
+          {slipsTicked.length > 0 && (
+            <Button className="text-sm px-3.5" onClick={() => downloadPackingSlips(slipsTicked, business, products)}>
+              <FileText className="w-4 h-4" /> Print {slipsTicked.length === 1 ? "packing slip" : `${slipsTicked.length} packing slips`}
+            </Button>
+          )}
+          {toPackTicked.length > 0 && (
+            <Button variant="primary" className="text-sm px-3.5" onClick={() => packTicked(toPackTicked)}>
+              <PackageCheck className="w-4 h-4" /> Mark {toPackTicked.length} packed
+            </Button>
+          )}
+          <button type="button" onClick={() => setTicked(new Set())} className="min-h-11 px-2 text-sm font-semibold text-danger hover:underline cursor-pointer">
+            Clear
+          </button>
+        </div>
+      )}
+
       {rows.length === 0 ? (
-        <p className="bg-card border border-line rounded-[18px] p-8 text-center text-muted">{EMPTY[tab]}</p>
+        <p className="bg-card border border-line rounded-[18px] p-8 text-center text-muted">{filtering ? "No orders match your search or dates." : EMPTY[tab]}</p>
       ) : (
-        <div className="anim-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] gap-4">
-          {rows.map((o) => {
-            const short = isOpen(o) ? shortItems(o, sales, products) : [];
-            const back = o.lines.reduce((n, l) => n + (l.returned ?? 0), 0);
-            // To pack: each item shows where it's kept, in walking order (tank by tank, shelf by shelf)
-            const packing = o.status === "toPack";
-            const picks = packing ? pickOrder(o.lines, products, locationNames) : o.lines.map((line, index) => ({ line, index, location: undefined }));
-            const sorted = packing && new Set(picks.flatMap((p) => (p.location ? [p.location] : []))).size > 1; // worth saying when there's more than one place
-            return (
-              <section key={o.id} aria-label={`Order ${o.number}`} className="bg-card border border-line rounded-[18px] p-5 flex flex-col gap-4">
-                <div className="box-head mb-0! flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <h2 className="text-lg font-bold">
-                      Order {o.number} <span className="font-normal text-muted">· {o.customer}</span>
-                    </h2>
-                    <p className="text-[13px] text-muted">
-                      {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
-                      {o.address && o.shipping?.kind !== "pickup" ? ` · ${o.address}` : o.shipping ? "" : " · Pickup"}
-                    </p>
-                    {(o.shipping || o.payment) && (
-                      <p className="mt-2 flex flex-wrap gap-2">
-                        {o.shipping && (
-                          <span className={chip}>
-                            {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
-                            {o.shipping.name}
-                            {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
-                          </span>
-                        )}
-                        {o.payment && (o.payment.method || o.payment.paid) && (
-                          <span className={chip}>
-                            {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
-                            {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
-                            {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
-                          </span>
-                        )}
-                      </p>
-                    )}
-                  </div>
-                  <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
-                </div>
-
-                {sorted && (
-                  <p className="-mb-2 flex items-center gap-1.5 text-[13px] text-muted">
-                    <Route className="w-4 h-4" aria-hidden="true" />
-                    Sorted by where to pick
-                  </p>
-                )}
-                <ul className="text-sm divide-y divide-line-soft">
-                  {picks.map(({ line: l, index: i, location }) => (
-                    <li key={`${l.productId}-${i}`} className="flex justify-between items-center gap-3 py-2">
-                      <span className="min-w-0">
-                        <span>
-                          <span className="font-semibold">{l.qty} ×</span> {l.name}
-                          {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
-                          {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
-                        </span>
-                        {location && (
-                          <span className="mt-1.5 flex">
-                            <span className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-md border border-[#85B7EB] bg-[#E6F1FB] text-[#0C447C] text-xs font-semibold">
-                              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span className="truncate">
-                                <span className="sr-only">Pick from </span>
-                                {location}
-                              </span>
-                            </span>
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>
-                    </li>
-                  ))}
-                  <li className="flex justify-between gap-3 pt-2 font-semibold">
-                    <span>Total</span>
-                    <span>{money(orderTotal(o))}</span>
-                  </li>
-                </ul>
-
-                {o.note && <p className="text-sm px-3 py-2 rounded-lg bg-table-head">{o.note}</p>}
-                {short.length > 0 && (
-                  <p className="text-[13px] font-semibold text-warning">Not enough on hand yet: {short.join(", ")}</p>
-                )}
-                {o.status !== "cancelled" && <Steps steps={saleSteps(o)} />}
-                {o.status === "toPack" && shopifyPickup(o) && <p className="-mt-2 text-[13px] text-muted">Mark packed also sets it Ready for pickup in Shopify, and Shopify lets the customer know.</p>}
-                {o.status === "shipped" && (o.carrier || o.tracking) && (
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                    <Truck className="w-4 h-4 text-muted" aria-hidden="true" />
-                    <span>
-                      {o.carrier ?? "Tracking"}
-                      {o.tracking && <span className="text-muted"> · {o.tracking}</span>}
-                    </span>
-                    {saleTrackingUrl(o) && (
-                      <a href={saleTrackingUrl(o)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
-                        Track parcel <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span className="sr-only">(opens the carrier's page)</span>
-                      </a>
-                    )}
-                  </p>
-                )}
-                {o.label && (
-                  <p className="text-[13px] text-muted">
-                    Label · {o.label.carrier} {o.label.service} · {money(o.label.cost)}
-                    {o.shipping?.charged ? ` · customer paid ${money(o.shipping.charged)} for shipping` : ""}
-                    {o.label.test && " · test"}
-                    {o.label.voided && <span className="font-semibold text-warning"> · voided</span>}
-                  </p>
-                )}
-                {voiding === o.id && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
-                    <span className="text-sm font-semibold flex-1 min-w-[160px]">Void this label? Only if it wasn't used: the order stays shipped.</span>
-                    <Button className="text-sm px-3.5" onClick={() => setVoiding(null)}>
-                      Keep it
-                    </Button>
-                    <Button className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100" disabled={labelBusy === o.id} onClick={() => voidIt(o)}>
-                      Void label
-                    </Button>
-                  </div>
-                )}
-                {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
-                <History events={saleTimeline(o)} />
-
-                {cancelling === o.id ? (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
-                    <span className="text-sm font-semibold flex-1 min-w-[160px]">Cancel this order? Its stock is freed up.</span>
-                    <Button className="text-sm px-3.5" onClick={() => setCancelling(null)}>
-                      Keep it
-                    </Button>
-                    <Button
-                      className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100"
-                      onClick={() => {
-                        cancelSale(o.id);
-                        setCancelling(null);
-                        setNotice(`Cancelled order ${o.number}.`);
-                      }}
-                    >
-                      Cancel order
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="mt-auto flex flex-wrap items-center gap-2">
-                    {o.status !== "cancelled" && (
-                      <Button className="text-sm px-3.5" onClick={() => downloadPackingSlip(o, business, products)}>
-                        <FileText className="w-4 h-4" /> Packing slip
-                      </Button>
-                    )}
-                    {o.status === "toPack" && (
-                      <Button variant="primary" className="text-sm px-3.5" onClick={() => (packSale(o.id), tellShopify(o, "ready", `Order ${o.number} is packed.`))}>
-                        <PackageCheck className="w-4 h-4" /> Mark packed
-                      </Button>
-                    )}
-                    {o.status === "packed" && (
-                      <>
-                        {o.shipping?.kind === "pickup" ? (
-                          <Button variant="primary" className="text-sm px-3.5" onClick={() => (shipSale(o.id, { pickedUp: true }), tellShopify(o, "pickedUp", `Order ${o.number} is picked up.`))}>
-                            <PackageCheck className="w-4 h-4" /> Picked up
-                          </Button>
-                        ) : (
-                          <Button variant="primary" className="text-sm px-3.5" onClick={() => setShipping(o)}>
-                            <Truck className="w-4 h-4" /> Ship
-                          </Button>
-                        )}
-                        <Button className="text-sm px-3.5" onClick={() => unpackSale(o.id)}>
-                          <Undo2 className="w-4 h-4" /> Not packed
-                        </Button>
-                      </>
-                    )}
-                    {o.payment && !o.payment.paid && o.status !== "cancelled" && (
-                      <Button className="text-sm px-3.5" onClick={() => (markPaid(o.id), tellShopify(o, "paid", `Order ${o.number} is marked paid.`))}>
-                        <CircleDollarSign className="w-4 h-4" /> Mark paid
-                      </Button>
-                    )}
-                    {o.status === "shipped" && !o.deliveredAt && (
-                      <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
-                        <PackageCheck className="w-4 h-4" /> Mark delivered
-                      </Button>
-                    )}
-                    {o.label && !o.label.voided && (
-                      <Button className="text-sm px-3.5" disabled={labelBusy === o.id} onClick={() => reprint(o)}>
-                        <Printer className="w-4 h-4" /> Print label
-                      </Button>
-                    )}
-                    {o.label && !o.label.voided && !o.deliveredAt && voiding !== o.id && (
-                      <Button className="text-sm px-3.5" onClick={() => setVoiding(o.id)}>
-                        <Ban className="w-4 h-4" /> Void label
-                      </Button>
-                    )}
-                    {o.status === "shipped" && returnable(o).length > 0 && (
-                      <Button className="text-sm px-3.5" onClick={() => setReturning(o)}>
-                        <RotateCcw className="w-4 h-4" /> Return items
-                      </Button>
-                    )}
-                    {isOpen(o) && (
-                      <button type="button" onClick={() => setCancelling(o.id)} className="ml-auto min-h-11 px-1 text-sm font-semibold text-danger hover:underline cursor-pointer">
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+        <div className={view === "list" ? "bg-card border border-line rounded-[18px] overflow-hidden" : "flex flex-col gap-4"}>
+          {view === "list" ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-table-head text-left text-[13px] text-muted">
+                    <th scope="col" className="w-11 pl-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Tick every order on this page"
+                        checked={allOnPage}
+                        onChange={(e) => paged.forEach((o) => tick(o.id, e.target.checked))}
+                        className="w-[18px] h-[18px] accent-navy cursor-pointer align-middle"
+                      />
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Order</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Customer</th>
+                    <th scope="col" className="hidden xl:table-cell px-3 py-3 font-semibold">Delivery · payment</th>
+                    <th scope="col" className="px-3 py-3 font-semibold text-right">Total</th>
+                    <th scope="col" className="hidden lg:table-cell px-3 py-3 font-semibold">Progress</th>
+                    <th scope="col" className="px-3 py-3"><span className="sr-only">Next step</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paged.map((o) => orderRow(o))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="anim-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] gap-4">{paged.map((o) => card(o))}</div>
+          )}
+          {rows.length > PAGE_SIZES[0] && (
+            <div className={view === "list" ? "" : "bg-card border border-line rounded-[18px] overflow-hidden"}>
+              <TablePager
+                total={rows.length}
+                page={shownPage}
+                pageSize={pageSize}
+                onPage={(n) => (setPage(n), setOpened(null))}
+                onPageSize={(n) => (setPageSize(n), setPage(1))}
+                note={filtering || tab !== "all" ? ` (${sales.length} orders in total)` : ""}
+              />
+            </div>
+          )}
         </div>
       )}
 
