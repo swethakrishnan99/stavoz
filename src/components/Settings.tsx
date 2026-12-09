@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { Check, Download, Pencil, Plus, Smartphone, Trash2, Upload, UserPlus, X } from "lucide-react";
 import Button from "./Button";
@@ -13,11 +13,9 @@ import { askForDeviceNotifications, deviceNotificationsAllowed, deviceNotificati
 import { ROLE_HINTS } from "../lib/permissions";
 import { INSTALL_STEPS, useInstallPrompt } from "../lib/useInstallPrompt";
 import { useInventory } from "../state/inventoryContext";
-import SquareCard from "./SquareCard";
-import ShopifyCard from "./ShopifyCard";
+import ConnectedApps from "./ConnectedApps";
+import PlanCompare from "./PlanCompare";
 import { isEmbedded } from "../lib/embedded";
-import QuickBooksCard from "./QuickBooksCard";
-import ShippingLabelsCard from "./ShippingLabelsCard";
 import PlanCard from "./PlanCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
@@ -630,26 +628,48 @@ function DataCard() {
   );
 }
 
-const TABS = [
-  { key: "business", label: "Business", path: "/settings", subtitle: "How your business runs: details, fields, alerts and suppliers" },
+export type SettingsTab = "business" | "suppliers" | "apps" | "plan" | "account";
+
+const TABS: { key: SettingsTab; label: string; path: string; subtitle: string }[] = [
+  { key: "business", label: "Business", path: "/settings", subtitle: "Your business details, fields and alerts" },
+  { key: "suppliers", label: "Suppliers", path: "/settings/suppliers", subtitle: "Who you order from, and how long they usually take" },
+  { key: "apps", label: "Connected apps", path: "/settings/apps", subtitle: "The apps Stavoz works with: your store, shipping, payments and books" },
+  { key: "plan", label: "Plan", path: "/settings/plan", subtitle: "Your plan, what you're using, and billing" },
   { key: "account", label: "Account", path: "/settings/account", subtitle: "Sign-in, your team and your data" },
   // (inside the Shopify admin the Account tab is "Team and data": there's no Stavoz sign-in there)
-] as const;
+];
 
-export default function Settings({ tab: asked = "business" }: { tab?: "business" | "account" }) {
+// Addresses from before the tabs were split (permission pages, payment pages, old links): where they live now
+function movedTo(tab: SettingsTab, search: URLSearchParams, hash: string): SettingsTab | null {
+  if (tab === "business" && ["shopify", "square", "quickbooks", "open"].some((k) => search.has(k))) return "apps";
+  if (tab === "account" && (search.has("billing") || hash === "#plan")) return "plan";
+  return null;
+}
+
+export default function Settings({ tab: asked = "business" }: { tab?: SettingsTab }) {
   const { can, mode } = useInventory();
   const navigate = useNavigate();
-  // Staff can't change business settings, so they only have the Account tab
-  const tabs = TABS.filter((t) => t.key !== "business" || can("manageBusiness") || can("order"));
+  const location = useLocation();
+  const moved = movedTo(asked, new URLSearchParams(location.search), location.hash);
+  const allowed: Record<SettingsTab, boolean> = {
+    business: can("manageBusiness"),
+    suppliers: can("order"),
+    apps: can("manageBusiness"),
+    plan: mode !== null && can("manageTeam"), // the owner's choice
+    account: true,
+  };
+  const tabs = TABS.filter((t) => allowed[t.key]);
   const tab = tabs.some((t) => t.key === asked) ? asked : tabs[0].key;
   const current = TABS.find((t) => t.key === tab)!;
+
+  if (moved && allowed[moved]) return <Navigate to={`${TABS.find((t) => t.key === moved)!.path}${location.search}`} replace />;
 
   return (
     <main className="page-anim flex-1 min-w-0 flex flex-col gap-5 px-5 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
       <PageHeader title="Settings" subtitle={current.subtitle} />
 
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Settings" className="max-w-[820px] flex gap-2 border-b border-line -mt-1">
+        <div role="tablist" aria-label="Settings" className="max-w-[820px] flex gap-1 border-b border-line -mt-1 overflow-x-auto no-scrollbar">
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -659,7 +679,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
               aria-selected={t.key === tab}
               aria-controls="settings-panel"
               onClick={() => navigate(t.path)}
-              className={`h-11 px-4 -mb-px border-b-[3px] text-[15px] font-semibold cursor-pointer transition-colors ${
+              className={`h-11 px-3.5 -mb-px shrink-0 whitespace-nowrap border-b-[3px] text-[15px] font-semibold cursor-pointer transition-colors ${
                 t.key === tab ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
             >
@@ -676,25 +696,28 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
         aria-labelledby={tabs.length > 1 ? `tab-${tab}` : undefined}
         className="anim-stagger max-w-[820px] flex flex-col gap-4"
       >
-        {tab === "business" ? (
+        {tab === "business" && (
           <>
-            {can("manageBusiness") && <BusinessCard />}
-            {can("manageBusiness") && <CustomFieldsCard />}
-            {can("manageBusiness") && <AlertsCard />}
-            {can("order") && <SuppliersCard />}
-            {can("manageBusiness") && <ShopifyCard />}
-            {can("manageBusiness") && <ShippingLabelsCard />}
-            {can("manageBusiness") && <SquareCard />}
-            {can("manageBusiness") && <QuickBooksCard />}
+            <BusinessCard />
+            <CustomFieldsCard />
+            <AlertsCard />
           </>
-        ) : (
+        )}
+        {tab === "suppliers" && <SuppliersCard />}
+        {tab === "apps" && <ConnectedApps />}
+        {tab === "plan" && (
+          <>
+            <PlanCard />
+            <PlanCompare />
+          </>
+        )}
+        {tab === "account" && (
           <>
             {/* Inside the Shopify admin, signing in is Shopify's job */}
             {!isEmbedded() && <AccountCard />}
             {!isEmbedded() && <YouCard />}
             {can("manageTeam") && <TeamCard />}
             {can("manageData") && <DataCard />}
-            {mode !== null && can("manageBusiness") && <PlanCard />}
           </>
         )}
       </div>

@@ -193,14 +193,36 @@ describe("phone More tab", () => {
 });
 
 describe("settings tabs", () => {
-  it("splits Settings into Business and Account", async () => {
+  it("splits Settings into tabs, each with its own address", async () => {
     renderApp(<App />, { route: "/settings" });
     expect(screen.getByRole("tab", { name: "Business" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Business" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Suppliers" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Suppliers" }));
     expect(screen.getByRole("region", { name: "Suppliers" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Team" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Connected apps" }));
+    expect(screen.getByRole("region", { name: "Shopify" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "QuickBooks" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Account" }));
-    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Team" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Suppliers" })).not.toBeInTheDocument();
+  });
+
+  it("opens one connected app at a time", async () => {
+    renderApp(<App />, { route: "/settings/apps" });
+    const shopify = screen.getByRole("button", { name: /^Shopify/ });
+    const square = screen.getByRole("button", { name: /^Square/ });
+    expect(shopify).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(shopify);
+    expect(shopify).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(square);
+    expect(square).toHaveAttribute("aria-expanded", "true");
+    expect(shopify).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("sends old links to where things moved", () => {
+    renderApp(<App />, { route: "/settings/account#plan" });
+    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Free and Pro" })).toBeInTheDocument();
   });
 });

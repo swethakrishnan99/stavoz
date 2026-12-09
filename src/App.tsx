@@ -252,7 +252,7 @@ export default function App() {
     );
   const signedIn = auth.status === "signedIn";
   // Opened from Shopify while signed out: sign in first, then Settings finishes connecting the store
-  if (location.pathname === "/settings" && auth.status === "signedOut" && hasShopifyLaunch()) return <Navigate to="/login" replace />;
+  if (location.pathname.startsWith("/settings") && auth.status === "signedOut" && hasShopifyLaunch()) return <Navigate to="/login" replace />;
   // Setting up a business (from the home page or the demo)
   if (location.pathname === "/start" && mode !== "own")
     return (
@@ -314,6 +314,9 @@ export default function App() {
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />
         <Route path="/reports" element={can("viewReports") ? <Reports onOrderBySupplier={() => setOrderingBySupplier(true)} /> : <NotAllowed what="Reports" />} />
         <Route path="/settings" element={<Settings tab="business" />} />
+        <Route path="/settings/suppliers" element={<Settings tab="suppliers" />} />
+        <Route path="/settings/apps" element={<Settings tab="apps" />} />
+        <Route path="/settings/plan" element={<Settings tab="plan" />} />
         <Route path="/settings/account" element={<Settings tab="account" />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

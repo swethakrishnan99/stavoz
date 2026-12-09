@@ -230,7 +230,7 @@ function ShipByHand({ order, onDone, onClose, onShipped, labelsOff }: { order: S
               <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. 7023 4410 8892" className={input} autoComplete="off" />
             </label>
           )}
-          {labelsOff && <p className="text-[13px] text-muted">Want to compare carriers and print the label here? Connect EasyPost in Settings → Business → Shipping labels.</p>}
+          {labelsOff && <p className="text-[13px] text-muted">Want to compare carriers and print the label here? Connect EasyPost in Settings → Connected apps → Shipping labels.</p>}
           <div>
             <p className="text-sm font-semibold mb-2">Comes out of stock as Sold</p>
             <ul className="rounded-xl bg-table-head text-sm divide-y divide-line-soft">

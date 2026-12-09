@@ -192,8 +192,8 @@ export default function BuyLabel({
         {fromGaps.length > 0 && (
           <p className="rounded-xl bg-warning-100 border border-warning-border px-4 py-3 text-sm font-semibold text-warning">
             Your ship-from address needs a {fromGaps.join(", ")}.{" "}
-            <Link to="/settings" className="underline underline-offset-2">
-              Add it in Settings → Shipping labels
+            <Link to="/settings/apps?open=shipping" className="underline underline-offset-2">
+              Add it in Settings → Connected apps → Shipping labels
             </Link>
             .
           </p>

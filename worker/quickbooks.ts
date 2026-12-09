@@ -238,12 +238,12 @@ export async function sendDoc(api: Api, c: Connection, d: AccountingDoc): Promis
     // A shipping label's cost goes to the shipping account, when one is chosen
     const label = d.key.startsWith("label:");
     const account = label ? (s.shippingAccount ?? s.billAccount) : s.billAccount;
-    if (!account) throw new QuickBooksError(label ? "Choose an account for shipping labels in Settings → QuickBooks." : "Choose an account for supplier bills in Settings → QuickBooks.");
+    if (!account) throw new QuickBooksError(label ? "Choose an account for shipping labels in Settings → Connected apps → QuickBooks." : "Choose an account for supplier bills in Settings → Connected apps → QuickBooks.");
     const r = (await api("POST", "bill", billBody(d, await vendorId(api, c, d.contact), { ...s, billAccount: account }), params)) as { Bill: { Id: string } };
     return r.Bill.Id;
   }
-  if (!s.incomeAccount) throw new QuickBooksError("Choose an account for sales in Settings → QuickBooks.");
-  if (d.kind === "refund" && !s.refundAccount) throw new QuickBooksError("Choose the bank account refunds are paid from in Settings → QuickBooks.");
+  if (!s.incomeAccount) throw new QuickBooksError("Choose an account for sales in Settings → Connected apps → QuickBooks.");
+  if (d.kind === "refund" && !s.refundAccount) throw new QuickBooksError("Choose the bank account refunds are paid from in Settings → Connected apps → QuickBooks.");
   const ids: Record<string, string> = {};
   for (const l of d.lines) ids[l.productId] = await itemId(api, c, l.productId, l.name, s.incomeAccount);
   if (d.kind === "refund") {
@@ -406,7 +406,7 @@ async function connect(env: Env, request: Request) {
 /** GET /api/quickbooks/callback?code&realmId&state: Intuit sends the owner back here */
 async function callback(env: Env, request: Request) {
   const url = new URL(request.url);
-  const back = (result: string) => Response.redirect(`${url.origin}/settings?quickbooks=${result}`, 302);
+  const back = (result: string) => Response.redirect(`${url.origin}/settings/apps?quickbooks=${result}`, 302);
   if (!quickbooksConfigured(env)) return back("failed");
   if (url.searchParams.get("error") === "access_denied") return back("cancelled");
   const code = url.searchParams.get("code");

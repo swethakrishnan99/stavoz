@@ -38,7 +38,7 @@ export const billingPortal = (businessId: string, token: string) => call<{ url: 
 /** Inside Shopify: back to Free */
 export const cancelShopifyPlan = (businessId: string, token: string) => call<{ ok: true }>("shopify/cancel", { businessId }, token);
 
-/** What came back from the payment page (?billing=… on Settings → Account) */
+/** What came back from the payment page (?billing=… on Settings → Plan) */
 export const BILLING_RESULTS: Record<string, { ok: boolean; text: string }> = {
   success: { ok: true, text: "Thanks! Pro is on. It can take a few seconds to show here." },
   done: { ok: true, text: "Your plan is updated." },

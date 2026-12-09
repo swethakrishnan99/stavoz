@@ -57,6 +57,6 @@ If you already sell on Shopify and your stock there is right, importing brings i
 
 ## Doing it in Stavoz
 
-In [Stavoz](/), go to **Settings → Shopify** and click **Connect Shopify**. The card shows **"Stock goes to"** the Shopify location it updates; with more than one location, you can pick it there. Then click **Import products**: your Shopify products come in with their stock, prices, costs and pictures, and you see the list before anything changes. After that, Shopify orders show up in **Orders** to pack, and Shopify shows what's available in Stavoz a few seconds after any change.
+In [Stavoz](/), go to **Settings → Connected apps → Shopify** and click **Connect Shopify**. The card shows **"Stock goes to"** the Shopify location it updates; with more than one location, you can pick it there. Then click **Import products**: your Shopify products come in with their stock, prices, costs and pictures, and you see the list before anything changes. After that, Shopify orders show up in **Orders** to pack, and Shopify shows what's available in Stavoz a few seconds after any change.
 
 More on running one stock count across channels: [selling online and in person from one stock count](/blog/sell-online-and-in-person-one-stock-count/), and [what to use now that Shopify Stocky is gone](/blog/shopify-stocky-alternative/).

@@ -187,7 +187,7 @@ describe("sending to QuickBooks", () => {
     it("asks for a refund account before refunding", async () => {
       const c = conn({ settings: { ...settings, refundAccount: undefined }, sent: { "sale:s1": "9", "sale:s2": "10", "bill:1046": "8" }, sold: { "sale:s1": { P1: 2 }, "sale:s2": { P2: 1 } } });
       expect(await syncConnection(env, c, fakeApi().api)).toEqual({ sent: 0, failed: 1, waiting: 0 });
-      expect(Object.values(c.failed)).toEqual(["Refund on order #1001 for Ana: Choose the bank account refunds are paid from in Settings → QuickBooks."]);
+      expect(Object.values(c.failed)).toEqual(["Refund on order #1001 for Ana: Choose the bank account refunds are paid from in Settings → Connected apps → QuickBooks."]);
     });
 
     it("stops at the first sign the connection is gone", async () => {

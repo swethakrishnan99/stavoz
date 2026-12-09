@@ -6,6 +6,7 @@ import ProNotice from "./ProNotice";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { usePlan } from "../state/planContext";
+import { cardFrame, useAppRow } from "../lib/appRow";
 import { addressGaps, connectEasyPost, disconnectEasyPost, shippingStatus, STARTER_BOXES, type ShippingStatus } from "../lib/shippingApi";
 import { money } from "../lib/sampleData";
 import { todayISO } from "../lib/dates";
@@ -13,7 +14,7 @@ import type { Address, Box } from "../types";
 
 const input = "h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink outline-none focus:border-ink";
 
-/** Settings → Business: connect EasyPost, and say where parcels leave from and in which boxes */
+/** Settings → Connected apps: connect EasyPost, and say where parcels leave from and in which boxes */
 export default function ShippingLabelsCard() {
   const { pro } = usePlan();
   const { cloud, can, business, setBusiness, sales } = useInventory();
@@ -84,14 +85,24 @@ export default function ShippingLabelsCard() {
     setNewBox({ name: "", length: 0, width: 0, height: 0 });
   }
 
+  const inRow = useAppRow(!businessId || state?.unavailable
+      ? { label: "Not connected", tone: "off" }
+      : !state
+        ? null
+        : state.connected
+          ? { label: state.mode === "test" ? "Test key" : "Connected", tone: state.mode === "test" ? "warn" : "on", summary: `EasyPost${state.mode === "test" ? " · test key, sample labels only" : ""}${business.shipFrom?.city ? ` · ships from ${business.shipFrom.city}` : ""}` }
+          : { label: "Not connected", tone: "off" });
+
   return (
-    <section aria-labelledby="labels-h" className="bg-card border border-line rounded-[14px] p-5">
-      <div className="box-head">
-        <h2 id="labels-h" className="text-lg font-bold">
-          Shipping labels
-        </h2>
-        <p className="text-[13px] text-muted mt-0.5">Compare carriers and print labels right from the order, through your EasyPost account.</p>
-      </div>
+    <section aria-labelledby={inRow ? undefined : "labels-h"} className={cardFrame(inRow)}>
+      {!inRow && (
+        <div className="box-head">
+          <h2 id="labels-h" className="text-lg font-bold">
+            Shipping labels
+          </h2>
+          <p className="text-[13px] text-muted mt-0.5">Compare carriers and print labels right from the order, through your EasyPost account.</p>
+        </div>
+      )}
       <ProNotice className="mb-4" what="Buying shipping labels from your orders." />
 
       {!businessId ? (

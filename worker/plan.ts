@@ -53,4 +53,4 @@ export async function saveSubscription(env: Env, s: Partial<Subscription> & { bu
 }
 
 /** Said when something needs Pro */
-export const NEEDS_PRO = "This needs Stavoz Pro. Start a 14-day free trial in Settings → Account → Plan.";
+export const NEEDS_PRO = "This needs Stavoz Pro. Start a 14-day free trial in Settings → Plan.";

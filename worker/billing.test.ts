@@ -106,7 +106,7 @@ describe("paying by card", () => {
     expect(session.has("automatic_tax[enabled]")).toBe(false);
     expect(session.get("subscription_data[trial_period_days]")).toBe("14");
     expect(session.get("subscription_data[metadata][business_id]")).toBe(BIZ);
-    expect(session.get("success_url")).toBe("https://stavoz.app/settings/account?billing=success");
+    expect(session.get("success_url")).toBe("https://stavoz.app/settings/plan?billing=success");
   });
 
   it("adds sales tax once Stripe Tax is on, and asks for the address it needs", async () => {

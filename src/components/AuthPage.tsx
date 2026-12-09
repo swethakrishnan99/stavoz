@@ -29,7 +29,7 @@ export default function AuthPage() {
     : STEP_TITLES[step].subtitle;
 
   // No cloud in this build, or already signed in: nothing to do here
-  if (!auth.enabled || auth.status === "signedIn") return <Navigate to={auth.status === "signedIn" && hasShopifyLaunch() ? "/settings" : "/dashboard"} replace />;
+  if (!auth.enabled || auth.status === "signedIn") return <Navigate to={auth.status === "signedIn" && hasShopifyLaunch() ? "/settings/apps" : "/dashboard"} replace />;
 
   const tryDemo = () => {
     if (openDemoSite()) return;
@@ -65,7 +65,7 @@ export default function AuthPage() {
               {auth.status === "loading" ? (
                 <p className="text-sm text-muted">Checking your account…</p>
               ) : (
-                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(hasShopifyLaunch() ? "/settings" : setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
+                <AccountForm step={step} onStep={(next) => navigate(AUTH_PATHS[next], { replace: true })} onDone={() => navigate(hasShopifyLaunch() ? "/settings/apps" : setupNextPending() ? "/start" : "/dashboard", { replace: true })} onTryDemo={tryDemo} />
               )}
             </div>
           </section>

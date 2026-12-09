@@ -111,7 +111,7 @@ describe("buying labels through EasyPost", () => {
   it("says what an address is missing before asking EasyPost", async () => {
     const calls = servers();
     const res = await post("rates", { from: { ...from, street1: "" }, to, parcel: { length: 20, width: 15, height: 10, weight: 0.6 } });
-    expect(((await res.json()) as { error: string }).error).toBe("Your ship-from address needs a street. Add it in Settings → Shipping labels.");
+    expect(((await res.json()) as { error: string }).error).toBe("Your ship-from address needs a street. Add it in Settings → Connected apps → Shipping labels.");
     expect(calls.some((c) => c.url.includes("api.easypost.com"))).toBe(false);
   });
 

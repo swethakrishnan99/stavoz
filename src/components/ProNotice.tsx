@@ -14,7 +14,7 @@ export default function ProNotice({ what, className = "" }: { what: string; clas
       <span className="flex-1 min-w-[200px]">
         <strong>Pro:</strong> {what}
       </span>
-      <button type="button" onClick={() => navigate("/settings/account#plan")} className="font-semibold text-accent hover:underline cursor-pointer">
+      <button type="button" onClick={() => navigate("/settings/plan")} className="font-semibold text-accent hover:underline cursor-pointer">
         {trial ? "Try Pro free for 14 days" : "See Pro"}
       </button>
     </div>

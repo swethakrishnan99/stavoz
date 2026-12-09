@@ -39,7 +39,7 @@ if (!serverAddress) {
     } catch {
       // no storage: the owner can still use Connect Shopify
     }
-    window.history.replaceState(null, '', '/settings')
+    window.history.replaceState(null, '', '/settings/apps')
   }
 }
 

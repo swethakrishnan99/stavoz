@@ -7,10 +7,11 @@ import { useAuth } from "../state/authContext";
 import { SQUARE_RESULTS, squareConnectUrl, squareDisconnect, squareStatus, type SquareStatus } from "../lib/squareApi";
 import ProNotice from "./ProNotice";
 import { usePlan } from "../state/planContext";
+import { cardFrame, useAppRow } from "../lib/appRow";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Settings → Business: connect the business's Square account so sales take stock out by themselves */
+/** Settings → Connected apps: connect the business's Square account so sales take stock out by themselves */
 export default function SquareCard() {
   const { pro } = usePlan();
   const { cloud, can } = useInventory();
@@ -64,14 +65,18 @@ export default function SquareCard() {
       setConfirming(false);
     });
 
+  const inRow = useAppRow(!businessId ? { label: "Not connected", tone: "off", attention: !!result } : !state ? null : state.connected ? { label: "Connected", tone: "on", summary: `${state.merchantName || "Square"} · till sales take stock out`, attention: !!result } : { label: "Not connected", tone: "off", attention: !!result });
+
   return (
-    <section aria-labelledby="square-h" className="bg-card border border-line rounded-[14px] p-5">
-      <div className="box-head">
-        <h2 id="square-h" className="text-lg font-bold">
-          Square
-        </h2>
-        <p className="text-[13px] text-muted mt-0.5">Sales on your Square till take stock out automatically.</p>
-      </div>
+    <section aria-labelledby={inRow ? undefined : "square-h"} className={cardFrame(inRow)}>
+      {!inRow && (
+        <div className="box-head">
+          <h2 id="square-h" className="text-lg font-bold">
+            Square
+          </h2>
+          <p className="text-[13px] text-muted mt-0.5">Sales on your Square till take stock out automatically.</p>
+        </div>
+      )}
       <ProNotice className="mb-4" what="Square till sales take stock out by themselves." />
 
       {result && (

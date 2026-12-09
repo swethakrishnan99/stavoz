@@ -13,7 +13,24 @@ import { BILLING_RESULTS, billingPortal, cancelShopifyPlan, startPro } from "../
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" });
 
-/** Settings → Account: the plan, what's used, and starting, changing or ending Pro */
+function Usage({ label, have, limit, pro }: { label: string; have: number; limit: number; pro: boolean }) {
+  const share = Math.min(1, have / limit);
+  return (
+    <div className="flex-1 min-w-[200px]">
+      <div className="flex justify-between gap-3 text-sm">
+        <span className="font-semibold">{label}</span>
+        <span className="text-muted">
+          {have} · {pro ? "unlimited on Pro" : `Free covers ${limit}`}
+        </span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-table-head overflow-hidden" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={have}>
+        <div className={`h-full rounded-full ${share >= 0.9 && !pro ? "bg-accent" : "bg-navy"}`} style={{ width: `${Math.max(share * 100, have ? 3 : 0)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Plan: the plan, what's used, and starting, changing or ending Pro */
 export default function PlanCard() {
   const { products, team, cloud, mode } = useInventory();
   const auth = useAuth();
@@ -64,7 +81,11 @@ export default function PlanCard() {
         <h2 id="plan-h" className="text-lg font-bold">
           Plan
         </h2>
-        <p className="text-[13px] text-muted mt-0.5">{used}</p>
+        <p className="sr-only">{used}</p>
+      </div>
+      <div className="flex flex-wrap gap-x-8 gap-y-4 mb-5">
+        <Usage label="Products" have={products.length} limit={plan.limits.products} pro={plan.pro} />
+        <Usage label="People on the team" have={team.length} limit={plan.limits.team} pro={plan.pro} />
       </div>
 
       {result && (

@@ -96,11 +96,11 @@ describe("the plan", () => {
   });
 
   it("says when Free's limits are reached", () => {
-    expect(productLimitMessage(false, 500, 498, 5)).toBe("Free covers 500 products, so there's room for 2 more. Start Pro in Settings → Account → Plan for more.");
+    expect(productLimitMessage(false, 500, 498, 5)).toBe("Free covers 500 products, so there's room for 2 more. Start Pro in Settings → Plan for more.");
     expect(productLimitMessage(false, 500, 500, 1)).toContain("and that's all used");
     expect(productLimitMessage(true, 500, 900, 50)).toBeNull();
     expect(productLimitMessage(false, 500, 10, 5)).toBeNull();
-    expect(teamLimitMessage(false, 3, 3)).toBe("Free covers 3 people. Start Pro in Settings → Account → Plan to add more.");
+    expect(teamLimitMessage(false, 3, 3)).toBe("Free covers 3 people. Start Pro in Settings → Plan to add more.");
     expect(teamLimitMessage(false, 3, 2)).toBeNull();
   });
 });
