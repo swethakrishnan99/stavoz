@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { MapPin } from "lucide-react";
 import { useAuth } from "../state/authContext";
 import { setShopifyLocation, shopifyLocations, type ShopifyLocation as Location } from "../lib/shopifyApi";
@@ -80,9 +81,12 @@ export default function ShopifyLocation({ businessId, manage, onChanged }: { bus
           </span>
         </p>
       )}
-      {list.length > 1 && (
-        <p className="text-muted">Your store has {list.length} locations. Stavoz keeps stock at this one; the others aren't changed.</p>
-      )}
+      <p className="text-muted">
+        {list.length > 1 && `Your store has ${list.length} locations. Stavoz keeps stock at this one; the others aren't changed. `}
+        <Link to="/help#shopify-location" className="font-semibold text-navy-700 underline underline-offset-2">
+          How this works
+        </Link>
+      </p>
       {error && (
         <p role="alert" className="font-semibold text-danger">
           {error}
