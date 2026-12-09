@@ -55,8 +55,9 @@ export async function embeddedLinkCode(idToken: string): Promise<string> {
   if (!res.ok || !data.code) throw new Error(data.error ?? "Couldn't make a code. Try again.");
   return data.code;
 }
-/** Tells Shopify a pickup order is ready (Shopify emails the customer) or was picked up */
-export const shopifyFulfil = (businessId: string, orderId: string, step: "ready" | "pickedUp", token: string) => call<{ ok: true; done: number }>("fulfil", { businessId, orderId, step }, token);
+/** Tells Shopify what happened to an order: ready for pickup (Shopify emails the customer), picked up, shipped (with tracking), or paid */
+export const shopifyFulfil = (businessId: string, orderId: string, step: "ready" | "pickedUp" | "shipped" | "paid", token: string, shipped: { carrier?: string; tracking?: string } = {}) =>
+  call<{ ok: true; done: number }>("fulfil", { businessId, orderId, step, ...(shipped.carrier && { carrier: shipped.carrier }), ...(shipped.tracking && { tracking: shipped.tracking }) }, token);
 export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
 
 /** What came back from Shopify's permission page (?shopify=… on /settings) */

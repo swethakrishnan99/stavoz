@@ -10,7 +10,7 @@ import { syncShopifyPlan } from "./billing";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
-export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders"];
+export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders"];
 const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
@@ -813,21 +813,35 @@ async function setLocation(env: Env, request: Request) {
 const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
 const READY_FOR_PICKUP = `mutation($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { message } } }`;
 const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { userErrors { message } } }`;
+const MARK_PAID = `mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { userErrors { message } } }`;
+
+/** Stavoz's carrier names as Shopify knows them (Shopify makes the tracking link for the ones it knows) */
+const SHOPIFY_CARRIERS: Record<string, string> = { DHL: "DHL Express" };
+
+type FulfilStep = "ready" | "pickedUp" | "shipped" | "paid";
 const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings, Business tab, Shopify: click Disconnect Shopify, then Connect Shopify again.";
 
 /**
- * POST /api/shopify/fulfil { businessId, orderId, step } → tells Shopify what happened to an order in Stavoz.
+ * POST /api/shopify/fulfil { businessId, orderId, step, carrier?, tracking? } → tells Shopify what happened to an order in Stavoz.
  * ready: a pickup order is packed (Shopify marks it Ready for pickup and emails the customer).
  * pickedUp: the customer has it (Shopify marks it fulfilled, without another email).
+ * shipped: it left with a carrier (Shopify marks it fulfilled and emails the customer, with tracking if given).
+ * paid: the money came in, like cash on delivery (Shopify marks it paid).
  */
 async function fulfil(env: Env, request: Request) {
-  const { businessId, orderId, step } = (await request.json()) as { businessId: string; orderId: string; step: "ready" | "pickedUp" };
+  const { businessId, orderId, step, carrier = "", tracking = "" } = (await request.json()) as { businessId: string; orderId: string; step: FulfilStep; carrier?: string; tracking?: string };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
-  if (!/^\d+$/.test(String(orderId)) || (step !== "ready" && step !== "pickedUp")) return json({ error: "Not a Shopify order" }, 400);
+  if (!/^\d+$/.test(String(orderId)) || !["ready", "pickedUp", "shipped", "paid"].includes(step)) return json({ error: "Not a Shopify order" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (!conn) return json({ error: "Shopify isn't connected" }, 404);
   const token = await freshToken(env, conn);
   try {
+    if (step === "paid") {
+      const errors = (await gql<{ orderMarkAsPaid: { userErrors: { message: string }[] } }>(conn.shop, token, MARK_PAID, { input: { id: `gid://shopify/Order/${orderId}` } })).orderMarkAsPaid.userErrors;
+      if (errors.some((e) => /already|fully paid/i.test(e.message))) return json({ ok: true, done: 0 }); // paid there first
+      if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
+      return json({ ok: true, done: 1 });
+    }
     const data = await gql<{ order: { fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } } | null }>(conn.shop, token, FULFILLMENT_ORDERS, {
       id: `gid://shopify/Order/${orderId}`,
     });
@@ -838,8 +852,15 @@ async function fulfil(env: Env, request: Request) {
       step === "ready"
         ? (await gql<{ fulfillmentOrderLineItemsPreparedForPickup: { userErrors: { message: string }[] } }>(conn.shop, token, READY_FOR_PICKUP, { input: { lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })) } }))
             .fulfillmentOrderLineItemsPreparedForPickup.userErrors
-        : (await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, { fulfillment: { lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })), notifyCustomer: false } }))
-            .fulfillmentCreate.userErrors;
+        : (
+            await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, {
+              fulfillment: {
+                lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
+                ...(step === "shipped" && carrier && !/own delivery/i.test(carrier) && { trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }) } }),
+                notifyCustomer: step === "shipped",
+              },
+            })
+          ).fulfillmentCreate.userErrors;
     if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
     return json({ ok: true, done: targets.length });
   } catch (e) {

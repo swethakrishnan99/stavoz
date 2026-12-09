@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Banknote, Check, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
+import { AlertTriangle, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
@@ -27,13 +27,20 @@ const EMPTY: Record<Tab, string> = {
 };
 /** Which tab an order is in: shipped orders move to Delivered when they arrive */
 const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
-/** A Shopify order the customer collects in the shop: Stavoz tells Shopify when it's ready and when it's gone */
-const shopifyPickup = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId && o.shipping?.kind === "pickup";
+/** An order from Shopify: Stavoz tells Shopify when it's packed for pickup, picked up, shipped or paid */
+const fromShopify = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId;
+const shopifyPickup = (o: SalesOrder) => fromShopify(o) && o.shipping?.kind === "pickup";
+const SHOPIFY_SAYS: Record<"ready" | "pickedUp" | "shipped" | "paid", string> = {
+  ready: "Shopify marked it ready for pickup and let the customer know.",
+  pickedUp: "It's fulfilled in Shopify too.",
+  shipped: "It's fulfilled in Shopify too, and Shopify emailed the customer.",
+  paid: "It's marked paid in Shopify too.",
+};
 const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink";
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, cloud } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, cloud } = useInventory();
   const auth = useAuth();
   const [problem, setProblem] = useState("");
   const [tab, setTab] = useState<Tab>("toPack");
@@ -50,18 +57,18 @@ export default function Sales() {
   const openValue = sales.filter(isOpen).reduce((n, o) => n + orderTotal(o), 0);
   const held = [...reserved.values()].filter((q) => q > 0).length;
 
-  /** Packed or picked up in Stavoz: Shopify follows (packed there emails the customer that it's ready) */
-  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp", message: string) {
+  /** Done in Stavoz: Shopify follows (packed for pickup and shipped also email the customer) */
+  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string }) {
     setNotice(message);
     setProblem("");
-    if (!shopifyPickup(o) || !cloud.businessId) return;
+    if (!fromShopify(o) || (step === "ready" && !shopifyPickup(o)) || !cloud.businessId) return;
     try {
       const token = await auth.accessToken();
       if (!token) return;
-      const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token);
-      if (step === "ready" && r.done) setNotice(`${message} Shopify marked it ready for pickup and let the customer know.`);
+      const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token, shipped);
+      if (r.done) setNotice(`${message} ${SHOPIFY_SAYS[step]}`);
     } catch (e) {
-      setProblem(`Shopify wasn't updated: ${(e as Error).message}`);
+      setProblem(`Order ${o.number}: Shopify wasn't updated. ${(e as Error).message}`);
     }
   }
 
@@ -267,6 +274,11 @@ export default function Sales() {
                         </Button>
                       </>
                     )}
+                    {o.payment && !o.payment.paid && o.status !== "cancelled" && (
+                      <Button className="text-sm px-3.5" onClick={() => (markPaid(o.id), tellShopify(o, "paid", `Order ${o.number} is marked paid.`))}>
+                        <CircleDollarSign className="w-4 h-4" /> Mark paid
+                      </Button>
+                    )}
                     {o.status === "shipped" && !o.deliveredAt && (
                       <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
                         <PackageCheck className="w-4 h-4" /> Mark delivered
@@ -291,7 +303,7 @@ export default function Sales() {
       )}
 
       {adding && <NewSale onDone={done} onClose={() => setAdding(false)} />}
-      {shipping && <ShipSale order={shipping} onDone={done} onClose={() => setShipping(null)} />}
+      {shipping && <ShipSale order={shipping} onDone={done} onClose={() => setShipping(null)} onShipped={(s) => tellShopify(shipping, "shipped", `Order ${shipping.number} shipped.`, s)} />}
       {returning && <ReturnSale order={returning} onDone={done} onClose={() => setReturning(null)} />}
     </main>
   );

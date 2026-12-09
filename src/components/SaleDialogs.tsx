@@ -161,7 +161,7 @@ export function NewSale({ onDone, onClose }: { onDone: (message: string) => void
 }
 
 /** Shipping takes the order's items out of stock as "Sold" */
-export function ShipSale({ order, onDone, onClose }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void }) {
+export function ShipSale({ order, onDone, onClose, onShipped }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void; onShipped?: (shipped: { carrier: string; tracking: string }) => void }) {
   const { products, shipSale } = useInventory();
   const [carrier, setCarrier] = useState(CARRIERS[0].name);
   const [tracking, setTracking] = useState("");
@@ -170,7 +170,9 @@ export function ShipSale({ order, onDone, onClose }: { order: SalesOrder; onDone
 
   function ship(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    shipSale(order.id, { carrier: own ? "Our own delivery" : carrier, tracking: own ? "" : tracking });
+    const shipped = { carrier: own ? "Our own delivery" : carrier, tracking: own ? "" : tracking.trim() };
+    shipSale(order.id, shipped);
+    onShipped?.(shipped);
     onDone(`Order ${order.number} shipped. ${leaving.length === 1 ? "1 product" : `${leaving.length} products`} came out of stock.`);
   }
 

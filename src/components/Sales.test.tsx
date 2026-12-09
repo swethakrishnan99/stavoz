@@ -36,7 +36,11 @@ describe("orders", () => {
     expect(within(pickup).getByText("Cash on delivery")).toBeInTheDocument();
     expect(within(pickup).getByText(/Mark packed also sets it Ready for pickup in Shopify/)).toBeInTheDocument();
 
-    await userEvent.click(within(pickup).getByRole("button", { name: "Mark packed" }));
+    await userEvent.click(within(pickup).getByRole("button", { name: "Mark paid" }));
+    expect(within(card("#1044")).getByText("Paid · Cash on delivery")).toBeInTheDocument();
+    expect(within(card("#1044")).queryByRole("button", { name: "Mark paid" })).not.toBeInTheDocument();
+    expect(within(card("#1043")).queryByRole("button", { name: "Mark paid" })).not.toBeInTheDocument(); // already paid
+    await userEvent.click(within(card("#1044")).getByRole("button", { name: "Mark packed" }));
     await userEvent.click(screen.getByRole("tab", { name: /Packed/ }));
     expect(within(card("#1044")).getByText("Ready for pickup")).toBeInTheDocument();
     expect(within(card("#1044")).queryByRole("button", { name: "Ship" })).not.toBeInTheDocument();
