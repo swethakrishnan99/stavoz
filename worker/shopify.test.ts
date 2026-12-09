@@ -538,7 +538,7 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
   const BIZ = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
   const later = new Date(Date.UTC(2027, 5, 1)).toISOString();
   const conn = { business_id: BIZ, shop: "stavoz-test.myshopify.com", shop_name: "Test", time_zone: "America/Toronto", access_token: "tok", refresh_token: "r", expires_at: later, location_id: "gid://shopify/Location/1", unmatched: [], pushed: {}, matched: 1, last_order_at: null, last_push_at: null, connected_at: later };
-  const run = async (step: string, shopify: (query: string) => unknown) => {
+  const run = async (step: string, shopify: (query: string) => unknown, extra: Record<string, string> = {}) => {
     const sent: { query: string; variables: Record<string, unknown> }[] = [];
     vi.stubGlobal(
       "fetch",
@@ -554,7 +554,7 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
         return new Response("unexpected " + url, { status: 500 });
       })
     );
-    const res = await handleShopify(new Request("https://stavoz.app/api/shopify/fulfil", { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, orderId: "5814793224359", step }) }), env);
+    const res = await handleShopify(new Request("https://stavoz.app/api/shopify/fulfil", { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, orderId: "5814793224359", step, ...extra }) }), env);
     return { res, data: (await res.json()) as Record<string, unknown>, sent };
   };
   const orders = {
@@ -585,6 +585,24 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     const { data, sent } = await run("pickedUp", (q) => (q.includes("fulfillmentOrders") ? orders : { data: { fulfillmentCreate: { userErrors: [] } } }));
     expect(data).toEqual({ ok: true, done: 1 });
     expect(sent[1].variables).toEqual({ fulfillment: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/1" }], notifyCustomer: false } });
+  });
+
+  it("fulfils a shipped order with its tracking, and Shopify emails the customer", async () => {
+    const shipping = { data: { order: { fulfillmentOrders: { nodes: [{ id: "gid://shopify/FulfillmentOrder/7", status: "OPEN", deliveryMethod: { methodType: "SHIPPING" } }] } } } };
+    const { data, sent } = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? shipping : { data: { fulfillmentCreate: { userErrors: [] } } }), { carrier: "DHL", tracking: " 1234 " });
+    expect(data).toEqual({ ok: true, done: 1 });
+    expect(sent[1].variables).toEqual({
+      fulfillment: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/7" }], trackingInfo: { company: "DHL Express", number: "1234" }, notifyCustomer: true },
+    });
+    const own = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? shipping : { data: { fulfillmentCreate: { userErrors: [] } } }), { carrier: "Our own delivery" });
+    expect(own.sent[1].variables).not.toHaveProperty("fulfillment.trackingInfo");
+  });
+
+  it("marks the order paid in Shopify, and is fine if it already was", async () => {
+    const { data, sent } = await run("paid", () => ({ data: { orderMarkAsPaid: { userErrors: [] } } }));
+    expect(data).toEqual({ ok: true, done: 1 });
+    expect(sent[0].variables).toEqual({ input: { id: "gid://shopify/Order/5814793224359" } });
+    expect((await run("paid", () => ({ data: { orderMarkAsPaid: { userErrors: [{ message: "Order is already fully paid" }] } } }))).data).toEqual({ ok: true, done: 0 });
   });
 
   it("asks to reconnect when the store hasn't allowed it yet", async () => {

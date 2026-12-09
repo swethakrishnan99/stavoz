@@ -117,9 +117,10 @@ function BusinessCard() {
     if (!file) return;
     try {
       const logo = await shrinkLogo(file);
+      // Saved straight away: the logo isn't something to forget under a Save button further down
       setDraft((d) => ({ ...d, logo }));
+      setBusiness({ ...business, logo });
       setLogoError("");
-      setSaved(false);
     } catch (err) {
       setLogoError((err as Error).message);
     }
@@ -191,7 +192,7 @@ function BusinessCard() {
             <input type="file" accept="image/*" onChange={pickLogo} className="sr-only" />
           </label>
           {draft.logo && (
-            <button type="button" className={linkButton} onClick={() => (setDraft((d) => ({ ...d, logo: undefined })), setSaved(false))}>
+            <button type="button" className={linkButton} onClick={() => (setDraft((d) => ({ ...d, logo: undefined })), setBusiness({ ...business, logo: undefined }))}>
               Remove
             </button>
           )}

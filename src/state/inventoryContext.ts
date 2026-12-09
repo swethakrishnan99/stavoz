@@ -58,6 +58,7 @@ export interface Inventory {
   shipSale: (id: string, shipped?: { carrier?: string; tracking?: string; pickedUp?: boolean }) => void;
   /** The parcel arrived */
   markDelivered: (id: string) => void;
+  markPaid: (id: string) => void;
   cancelSale: (id: string) => void;
   /** Puts returned items back in stock as "Customer return" */
   returnSale: (id: string, back: { productId: string; qty: number }[], note?: string) => void;

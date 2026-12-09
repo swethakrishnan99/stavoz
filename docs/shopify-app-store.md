@@ -28,7 +28,7 @@ Shopify's rules: https://shopify.dev/docs/apps/launch/shopify-app-store/app-stor
 | App URL | `https://stavoz.app/shopify` |
 | Embed app in Shopify admin | On |
 | Use legacy install flow | **Off** (Shopify installs it and Stavoz finishes on first open) |
-| Scopes | `read_orders, read_products, read_inventory, write_inventory, read_locations, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders` |
+| Scopes | `read_orders, read_products, read_inventory, write_inventory, read_locations, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders, write_orders` |
 | Redirect URLs | `https://stavoz.app/api/shopify/callback` (still used by stores connected from stavoz.app) |
 | Webhooks API version | `2026-10` |
 | Compliance webhooks (all three) | `https://stavoz.app/api/shopify/webhook` |
