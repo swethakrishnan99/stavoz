@@ -44,6 +44,7 @@ test("opens the store's business inside Shopify, with Shopify's login", async ({
   // Settings: the store is the one you're in; no disconnecting from here, and a code to link another business
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/shopify\/settings/);
+  await page.getByRole("tab", { name: "Connected apps" }).click();
   const card = page.getByRole("region", { name: "Shopify" });
   await expect(card).toContainText("Connected to Maple Bakery");
   await expect(card.getByRole("button", { name: "Disconnect Shopify" })).toBeHidden();

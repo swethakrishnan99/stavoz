@@ -5,6 +5,7 @@ import ShopifyCard from "./ShopifyCard";
 import ShippingLabelsCard from "./ShippingLabelsCard";
 import SquareCard from "./SquareCard";
 import QuickBooksCard from "./QuickBooksCard";
+import { isEmbedded } from "../lib/embedded";
 import { AppRowContext, type AppKey, type AppReport } from "../lib/appRow";
 
 const APPS: { key: AppKey; name: string; blurb: string; icon: ComponentType<{ className?: string }>; Card: ComponentType }[] = [
@@ -63,7 +64,7 @@ function AppRow({ app, open, onToggle, onReport, report }: { app: (typeof APPS)[
 export default function ConnectedApps() {
   const [params] = useSearchParams();
   // undefined until the owner opens or closes one themselves
-  const [chosen, setChosen] = useState<AppKey | null | undefined>(() => askedFor(params) ?? undefined);
+  const [chosen, setChosen] = useState<AppKey | null | undefined>(() => askedFor(params) ?? (isEmbedded() ? "shopify" : undefined)); // inside Shopify, its own row is the one that matters
   const [reports, setReports] = useState<Partial<Record<AppKey, AppReport>>>({});
 
   // Something needs the owner's eye (orders refused, a result to read): open it, unless they've opened another
