@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, isPickup, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -303,6 +303,35 @@ describe("Shopify webhooks and connecting", () => {
     vi.stubGlobal("fetch", fakeServers(calls, { ...sale, status: "shipped" }));
     expect(await (await hook("orders/fulfilled", order)).json()).toEqual({ ok: true });
     expect(calls.some((c) => c.url === "https://db.test/rest/v1/records")).toBe(false);
+  });
+
+  const pickupOrder = { ...order, shipping_address: null, shipping_lines: [{ title: "Pickup in store", code: "Pickup in store" }] };
+
+  it("knows a pickup order from a shipped one", () => {
+    expect(isPickup(pickupOrder)).toBe(true);
+    expect(isPickup({ shipping_address: null, shipping_lines: [{ title: "Shop location", code: null }] })).toBe(true);
+    expect(isPickup({ shipping_address: { city: "Toronto" }, shipping_lines: [{ title: "Standard", code: "Standard" }] })).toBe(false);
+    expect(isPickup({ shipping_address: null, shipping_lines: [] })).toBe(false);
+  });
+
+  it("a pickup order fulfilled in Shopify is picked up: delivered, with its stock out", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const { sale } = salesOrderFrom(pickupOrder, products, "America/Toronto");
+    vi.stubGlobal("fetch", fakeServers(calls, { ...sale, status: "packed" }));
+    expect(await (await hook("orders/fulfilled", pickupOrder)).json()).toEqual({ ok: true, shipped: true, recorded: 3, pickedUp: true });
+    const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
+    expect(saved.body).toMatchObject({ data: { status: "shipped", delivery: "Picked up", deliveredAt: expect.any(String) } });
+    expect((saved.body as { data: { events: { what: string }[] } }).data.events.at(-1)!.what).toBe("Picked up");
+  });
+
+  it("a pickup order already marked shipped in Stavoz becomes picked up, without taking stock out twice", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const { sale } = salesOrderFrom(pickupOrder, products, "America/Toronto");
+    vi.stubGlobal("fetch", fakeServers(calls, { ...sale, status: "shipped" }));
+    expect(await (await hook("orders/fulfilled", pickupOrder)).json()).toEqual({ ok: true, pickedUp: true });
+    expect(calls.some((c) => c.url === "https://db.test/rest/v1/records")).toBe(false);
+    const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
+    expect(saved.body).toMatchObject({ data: { delivery: "Picked up", deliveredAt: expect.any(String) } });
   });
 
   it("cancels an order cancelled in Shopify, and forgets the store when the app is removed", async () => {

@@ -63,6 +63,7 @@ export interface ShopifyOrder {
   customer?: { first_name?: string | null; last_name?: string | null } | null;
   shipping_address?: { name?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
   line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
+  shipping_lines?: { title?: string | null; code?: string | null }[];
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
 }
 
@@ -74,6 +75,10 @@ export interface SaleLine {
 }
 
 const variantOf = (v?: string | null) => (v && v !== "Default Title" ? v : undefined);
+
+/** Whether the customer collects the order in store (Shopify's local pickup), so fulfilled means picked up */
+export const isPickup = (order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">) =>
+  !!order.shipping_lines?.some((l) => /pick\s*-?\s*up/i.test(`${l.title ?? ""} ${l.code ?? ""}`)) || (!order.shipping_address && !!order.shipping_lines?.length);
 
 /** A Shopify order as a Stavoz customer order (to pack), and the items that match no product */
 export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], timeZone: string) {
@@ -870,8 +875,18 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
 
   if (topic === "fulfillment_events/create") return json(await deliveryUpdate(env, conn, body as unknown as FulfillmentEvent));
 
-  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[] }>(env, conn.business_id, "sales", id);
-  if (!sale || (sale.status !== "toPack" && sale.status !== "packed")) return json({ ok: true }); // unknown, or already shipped or cancelled
+  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[]; deliveredAt?: string; delivery?: string }>(env, conn.business_id, "sales", id);
+  if (!sale) return json({ ok: true });
+  const pickup = isPickup(order);
+
+  // Handed over in the shop after it was already marked shipped in Stavoz: just record the pickup (its stock is already out)
+  if (topic === "orders/fulfilled" && pickup && sale.status === "shipped" && !sale.deliveredAt) {
+    const at = localStamp(new Date().toISOString(), conn.time_zone);
+    await saveRecord(env, conn.business_id, "sales", id, { ...sale, deliveredAt: at, delivery: "Picked up", events: [...(sale.events ?? []), { at, what: "Picked up", who: "Shopify" }] });
+    pushLater();
+    return json({ ok: true, pickedUp: true });
+  }
+  if (sale.status !== "toPack" && sale.status !== "packed") return json({ ok: true }); // already shipped or cancelled
 
   if (topic === "orders/cancelled") {
     await saveRecord(env, conn.business_id, "sales", id, { ...sale, status: "cancelled" });
@@ -898,13 +913,14 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
       ...sale,
       status: "shipped",
       shippedAt: at,
+      ...(pickup && { deliveredAt: at, delivery: "Picked up" }),
       ...(carrier && { carrier }),
       ...(tracking && { tracking }),
       ...(trackingUrl && { trackingUrl }),
-      events: [...(sale.events ?? []), { at, what: `Shipped${carrier ? ` with ${carrier}` : ""}${tracking ? ` · ${tracking}` : ""}`, who: "Shopify" }],
+      events: [...(sale.events ?? []), { at, what: pickup ? "Picked up" : `Shipped${carrier ? ` with ${carrier}` : ""}${tracking ? ` · ${tracking}` : ""}`, who: "Shopify" }],
     });
     pushLater();
-    return json({ ok: true, shipped: true, recorded: movements.length });
+    return json({ ok: true, shipped: true, recorded: movements.length, ...(pickup && { pickedUp: true }) });
   }
   return json({ ok: true });
 }
