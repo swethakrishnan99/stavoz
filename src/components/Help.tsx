@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 import { Search } from "lucide-react";
 import PublicPage from "./PublicPage";
 import { SUPPORT_EMAIL } from "../lib/site";
 
 // Short answers to what people ask most. Button names match the app exactly.
-const TOPICS: { group: string; q: string; a: string }[] = [
+const TOPICS: { group: string; q: string; a: string; id?: string }[] = [
   { group: "Getting started", q: "How do I set up my business?", a: "Click Try it free, create your account, then pick the template closest to your business (bakery, retail and more). It fills in categories and locations you can change any time." },
   { group: "Getting started", q: "How do I add my products?", a: "On Products, click Add product. To add many at once, click Import and upload a spreadsheet (CSV) with a name, quantity and unit for each product." },
   { group: "Getting started", q: "Can I try it without signing up?", a: "Yes. Open the demo bakery at demo.stavoz.app. It's full of sample data, and nothing you do there affects a real account." },
@@ -20,7 +21,9 @@ const TOPICS: { group: string; q: string; a: string }[] = [
   { group: "Ordering from suppliers", q: "How do I follow a supplier order until it arrives?", a: "Deliveries lists every supplier order with when it's expected. When the supplier sends it, click Mark shipped and add the carrier and tracking number; Track parcel then opens the carrier's page. If the date changes, click New date. Late orders are marked in red." },
   { group: "Ordering from suppliers", q: "Only part of my order arrived. What do I do?", a: "Click Receive and enter what came. Choose 'The rest is still coming' and the order stays open, showing how much is still to come. Received and cancelled orders stay in the history, with how long they took and whether they were on time." },
   { group: "Selling online", q: "How do customer orders work?", a: "Orders lists what customers have ordered. Click Mark packed when it's boxed (Packing slip prints a list to put inside), then Ship. Shipping takes the items out of stock as Sold. Until then their stock is held, so the product page shows how much is still available." },
-  { group: "Selling online", q: "How do I connect my Shopify store?", a: "Settings, Business tab, Shopify: type your store's address and click Connect Shopify. Then click Import products on the same card to bring your Shopify products into Stavoz with their stock, prices and costs, or give each Shopify variant the same SKU as the product in Stavoz. New web orders then appear in Orders, and your store shows what's available in Stavoz, updated a few seconds after any change." },
+  { group: "Selling online", id: "shopify-setup", q: "How do I connect my Shopify store?", a: "In this order, so no stock is overwritten: 1. Settings, Business tab, Shopify: type your store's address and click Connect Shopify. 2. If your store has more than one location, check \"Stock goes to\" on the same card and pick the location you sell from. 3. Click Import products to bring your Shopify products into Stavoz with their stock, prices, costs and pictures (products you already have, with the same SKU or barcode, are linked and keep Stavoz's stock). From then on, Stavoz is where stock is kept: new web orders appear in Orders, and your store shows what's available in Stavoz a few seconds after any change." },
+  { group: "Selling online", id: "shopify-location", q: "Which Shopify location does Stavoz update?", a: "One: the location shown as \"Stock goes to\" in Settings, Business tab, Shopify. Stavoz adds up each product's stock across all your Stavoz locations (shelves, tanks, back room) and sends that total to this one Shopify location. Your other Shopify locations are never changed. Pick the location your online orders ship from. If you switch, Stavoz sends its stock to the new location straight away, so set your counts in Stavoz first." },
+  { group: "Selling online", id: "shopify-locations", q: "My Shopify store has more than one location", a: "Shopify locations are places with their own stock, like a shop and a warehouse. Stavoz keeps one of them up to date, the one in \"Stock goes to\"; your Stavoz locations (Aquarium 1, Back room and so on) are just where things sit inside it. If the extra location isn't real (some new and test stores come with one), remove it in Shopify: Settings, Locations, open it, Deactivate location, then Delete location. If you truly sell from several places with separate stock, email us: we'd like to hear how you work." },
   { group: "Selling online", q: "A customer sent something back. What do I do?", a: "On Orders, open the Shipped tab, find the order and click Return items. Choose how many came back; they go back in stock as Customer return." },
   { group: "Team and account", q: "How do I add my team?", a: "Settings, Account tab, Team: click Add someone and enter their email and role. Staff record stock; Managers also add products, order and see reports." },
   { group: "Team and account", q: "How do I keep my account secure?", a: "Settings, Account tab: click Turn on two-step login and scan the code with an authenticator app. You'll be asked for a code when you sign in." },
@@ -33,6 +36,11 @@ const TOPICS: { group: string; q: string; a: string }[] = [
 export default function Help() {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
+  // Linked from the app (/help#shopify-location): that answer opens and comes into view
+  const linked = decodeURIComponent(useLocation().hash.slice(1));
+  useEffect(() => {
+    if (linked) document.getElementById(linked)?.scrollIntoView?.({ block: "center" });
+  }, [linked]);
   const shown = TOPICS.filter((t) => !q || t.q.toLowerCase().includes(q) || t.a.toLowerCase().includes(q));
   const groups = [...new Set(shown.map((t) => t.group))];
 
@@ -57,7 +65,7 @@ export default function Help() {
             {shown
               .filter((t) => t.group === g)
               .map((t) => (
-                <details key={t.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden" open={!!q}>
+                <details key={t.q} id={t.id} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden scroll-mt-24" open={!!q || (!!t.id && t.id === linked)}>
                   <summary className="flex justify-between gap-4 font-semibold cursor-pointer list-none">
                     {t.q}
                     <span className="text-muted transition-transform group-open:rotate-45" aria-hidden="true">
