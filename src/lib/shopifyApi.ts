@@ -12,6 +12,7 @@ export interface ShopifyStatus {
   lastPushAt?: string | null;
   matched?: number;
   unmatched?: { name: string; sku?: string; at: string }[];
+  ordersRefused?: boolean; // Shopify won't send orders: the app lacks protected customer data access
 }
 
 async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location", body: Record<string, string>, token: string): Promise<T> {
