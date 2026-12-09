@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import Modal from "./Modal";
 import Button from "./Button";
+import BuyLabel from "./BuyLabel";
+import { useAuth } from "../state/authContext";
+import { shippingStatus } from "../lib/shippingApi";
 import { money } from "../lib/sampleData";
 import { CARRIERS } from "../lib/deliveries";
 import { availableQty, nextOrderNumber, orderTotal, returnable, stockForLines } from "../lib/sales";
@@ -160,8 +163,39 @@ export function NewSale({ onDone, onClose }: { onDone: (message: string) => void
   );
 }
 
-/** Shipping takes the order's items out of stock as "Sold" */
-export function ShipSale({ order, onDone, onClose, onShipped }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void; onShipped?: (shipped: { carrier: string; tracking: string }) => void }) {
+type Shipped = { carrier: string; tracking: string; notify?: boolean };
+
+/** Shipping takes the order's items out of stock as "Sold": with a label bought here (EasyPost connected), or one from elsewhere */
+export function ShipSale({ order, onDone, onClose, onShipped }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void; onShipped?: (shipped: Shipped) => void }) {
+  const { cloud } = useInventory();
+  const auth = useAuth();
+  const [labels, setLabels] = useState<"checking" | "on" | "off">(cloud.businessId ? "checking" : "off");
+  const [manual, setManual] = useState(false);
+  useEffect(() => {
+    if (!cloud.businessId) return;
+    let live = true;
+    auth
+      .accessToken()
+      .then((t) => (t ? shippingStatus(cloud.businessId!, t) : { connected: false }))
+      .then((s) => live && setLabels(s.connected ? "on" : "off"))
+      .catch(() => live && setLabels("off"));
+    return () => {
+      live = false;
+    };
+  }, [cloud.businessId, auth]);
+
+  if (labels === "checking")
+    return (
+      <Modal title={`Ship order ${order.number}`} subtitle={order.customer} onClose={onClose} maxWidth="sm:max-w-md">
+        <p className="px-5 py-6 text-sm text-muted">Checking…</p>
+      </Modal>
+    );
+  if (labels === "on" && !manual) return <BuyLabel order={order} onDone={onDone} onClose={onClose} onManual={() => setManual(true)} onShipped={onShipped} />;
+  return <ShipByHand order={order} onDone={onDone} onClose={onClose} onShipped={onShipped} labelsOff={labels === "off" && !!cloud.businessId} />;
+}
+
+/** Shipped with a label from elsewhere (or our own delivery): the carrier and tracking number are typed in */
+function ShipByHand({ order, onDone, onClose, onShipped, labelsOff }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void; onShipped?: (shipped: Shipped) => void; labelsOff: boolean }) {
   const { products, shipSale } = useInventory();
   const [carrier, setCarrier] = useState(CARRIERS[0].name);
   const [tracking, setTracking] = useState("");
@@ -196,6 +230,7 @@ export function ShipSale({ order, onDone, onClose, onShipped }: { order: SalesOr
               <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. 7023 4410 8892" className={input} autoComplete="off" />
             </label>
           )}
+          {labelsOff && <p className="text-[13px] text-muted">Want to compare carriers and print the label here? Connect EasyPost in Settings → Business → Shipping labels.</p>}
           <div>
             <p className="text-sm font-semibold mb-2">Comes out of stock as Sold</p>
             <ul className="rounded-xl bg-table-head text-sm divide-y divide-line-soft">

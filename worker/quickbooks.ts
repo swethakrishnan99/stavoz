@@ -133,7 +133,7 @@ async function options(api: Api): Promise<Options & { raw: Account[] }> {
 }
 
 /** Sensible accounts to start with: sales to product income, bills to the inventory asset (or cost of goods sold) */
-export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "billAccount" | "incomeAccount" | "refundAccount"> {
+export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "billAccount" | "incomeAccount" | "refundAccount" | "shippingAccount"> {
   const find = (...tests: ((a: Account) => boolean)[]) => tests.map((t) => accounts.find(t)).find(Boolean)?.Id;
   return {
     incomeAccount: find(
@@ -146,6 +146,7 @@ export function defaultAccounts(accounts: Account[]): Pick<AccountingSettings, "
       (a) => a.AccountType === "Expense",
     ),
     refundAccount: find((a) => a.AccountType === "Bank"),
+    shippingAccount: find((a) => a.AccountType === "Expense" && /shipping|postage|freight|delivery/i.test(a.Name ?? "")),
   };
 }
 
@@ -234,8 +235,11 @@ export async function sendDoc(api: Api, c: Connection, d: AccountingDoc): Promis
   const s = c.settings;
   const params = { requestid: await requestId(c.realm_id, d.key) };
   if (d.kind === "bill") {
-    if (!s.billAccount) throw new QuickBooksError("Choose an account for supplier bills in Settings → QuickBooks.");
-    const r = (await api("POST", "bill", billBody(d, await vendorId(api, c, d.contact), s), params)) as { Bill: { Id: string } };
+    // A shipping label's cost goes to the shipping account, when one is chosen
+    const label = d.key.startsWith("label:");
+    const account = label ? (s.shippingAccount ?? s.billAccount) : s.billAccount;
+    if (!account) throw new QuickBooksError(label ? "Choose an account for shipping labels in Settings → QuickBooks." : "Choose an account for supplier bills in Settings → QuickBooks.");
+    const r = (await api("POST", "bill", billBody(d, await vendorId(api, c, d.contact), { ...s, billAccount: account }), params)) as { Bill: { Id: string } };
     return r.Bill.Id;
   }
   if (!s.incomeAccount) throw new QuickBooksError("Choose an account for sales in Settings → QuickBooks.");
@@ -356,6 +360,8 @@ export function cleanSettings(input: Partial<AccountingSettings>, current: Accou
     refundAccount: "refundAccount" in input ? id(input.refundAccount) : current.refundAccount,
     salesTax: "salesTax" in input ? id(input.salesTax) : current.salesTax,
     purchaseTax: "purchaseTax" in input ? id(input.purchaseTax) : current.purchaseTax,
+    labels: typeof input.labels === "boolean" ? input.labels : current.labels,
+    shippingAccount: "shippingAccount" in input ? id(input.shippingAccount) : current.shippingAccount,
   };
 }
 

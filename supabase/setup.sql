@@ -341,6 +341,19 @@ alter table public.quickbooks_connections add column if not exists sold jsonb no
 alter table public.quickbooks_connections enable row level security;
 revoke all on public.quickbooks_connections from anon, authenticated, public;
 
+-- ── Shipping labels (EasyPost) ──────────────────────────────────────────────────────────────
+
+-- A business's own EasyPost account, for buying shipping labels. Only the server (worker/shipping.ts)
+-- reads it: the API key never reaches the app. Labels are paid by that EasyPost account.
+create table if not exists public.easypost_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  api_key text not null,
+  mode text not null default 'live' check (mode in ('test', 'live')),  -- test keys make free sample labels
+  connected_at timestamptz not null default now()
+);
+alter table public.easypost_connections enable row level security;
+revoke all on public.easypost_connections from anon, authenticated, public;
+
 -- ── Error reports ──────────────────────────────────────────────────────────────────────────
 
 -- Problems the app or server ran into, scrubbed of personal data by the server (worker/errors.ts).

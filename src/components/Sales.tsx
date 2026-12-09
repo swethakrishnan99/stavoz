@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
+import { AlertTriangle, Ban, Printer, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
@@ -11,6 +11,8 @@ import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, 
 import { downloadPackingSlip } from "../lib/packingSlip";
 import { pickOrder } from "../lib/pickOrder";
 import { shopifyFulfil } from "../lib/shopifyApi";
+import { voidLabel } from "../lib/shippingApi";
+import { printLabel } from "../lib/labelPrint";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import type { SalesOrder, SalesStatus } from "../types";
@@ -40,7 +42,9 @@ const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bor
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, cloud } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, markLabelVoided, cloud } = useInventory();
+  const [voiding, setVoiding] = useState<string | null>(null);
+  const [labelBusy, setLabelBusy] = useState("");
   const auth = useAuth();
   const [problem, setProblem] = useState("");
   const [tab, setTab] = useState<Tab>("toPack");
@@ -58,7 +62,7 @@ export default function Sales() {
   const held = [...reserved.values()].filter((q) => q > 0).length;
 
   /** Done in Stavoz: Shopify follows (packed for pickup and shipped also email the customer) */
-  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string }) {
+  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string; notify?: boolean }) {
     setNotice(message);
     setProblem("");
     if (!fromShopify(o) || (step === "ready" && !shopifyPickup(o)) || !cloud.businessId) return;
@@ -69,6 +73,37 @@ export default function Sales() {
       if (r.done) setNotice(`${message} ${SHOPIFY_SAYS[step]}`);
     } catch (e) {
       setProblem(`Order ${o.number}: Shopify wasn't updated. ${(e as Error).message}`);
+    }
+  }
+
+  /** Opens a bought label again, to print it */
+  async function reprint(o: SalesOrder) {
+    setLabelBusy(o.id);
+    setProblem("");
+    try {
+      await printLabel(o.label!, business, { order: o, products });
+    } catch (e) {
+      setProblem(`Order ${o.number}: ${(e as Error).message}`);
+    } finally {
+      setLabelBusy("");
+    }
+  }
+
+  /** Voids a bought label at EasyPost (before it's scanned, the money comes back) */
+  async function voidIt(o: SalesOrder) {
+    setLabelBusy(o.id);
+    setProblem("");
+    try {
+      const token = await auth.accessToken();
+      if (!token || !cloud.businessId) throw new Error("Sign in again to continue.");
+      await voidLabel(cloud.businessId, o.label!.shipment, token);
+      markLabelVoided(o.id);
+      setNotice(`Order ${o.number}: label voided. EasyPost refunds it once the carrier confirms it wasn't used.`);
+    } catch (e) {
+      setProblem(`Order ${o.number}: the label wasn't voided. ${(e as Error).message}`);
+    } finally {
+      setLabelBusy("");
+      setVoiding(null);
     }
   }
 
@@ -226,6 +261,24 @@ export default function Sales() {
                     )}
                   </p>
                 )}
+                {o.label && (
+                  <p className="text-[13px] text-muted">
+                    Label · {o.label.carrier} {o.label.service} · {money(o.label.cost)}
+                    {o.label.test && " · test"}
+                    {o.label.voided && <span className="font-semibold text-warning"> · voided</span>}
+                  </p>
+                )}
+                {voiding === o.id && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
+                    <span className="text-sm font-semibold flex-1 min-w-[160px]">Void this label? Only if it wasn't used: the order stays shipped.</span>
+                    <Button className="text-sm px-3.5" onClick={() => setVoiding(null)}>
+                      Keep it
+                    </Button>
+                    <Button className="text-sm px-3.5 text-danger border-danger-border hover:bg-danger-100" disabled={labelBusy === o.id} onClick={() => voidIt(o)}>
+                      Void label
+                    </Button>
+                  </div>
+                )}
                 {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
                 <History events={saleTimeline(o)} />
 
@@ -282,6 +335,16 @@ export default function Sales() {
                     {o.status === "shipped" && !o.deliveredAt && (
                       <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
                         <PackageCheck className="w-4 h-4" /> Mark delivered
+                      </Button>
+                    )}
+                    {o.label && !o.label.voided && (
+                      <Button className="text-sm px-3.5" disabled={labelBusy === o.id} onClick={() => reprint(o)}>
+                        <Printer className="w-4 h-4" /> Print label
+                      </Button>
+                    )}
+                    {o.label && !o.label.voided && !o.deliveredAt && voiding !== o.id && (
+                      <Button className="text-sm px-3.5" onClick={() => setVoiding(o.id)}>
+                        <Ban className="w-4 h-4" /> Void label
                       </Button>
                     )}
                     {o.status === "shipped" && returnable(o).length > 0 && (

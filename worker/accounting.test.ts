@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { billsFrom, docLabel, netQty, refundsFrom, salesFrom, toSend, type DoneOrder, type SaleRecord } from "./accounting";
+import { labelsFrom, billsFrom, docLabel, netQty, refundsFrom, salesFrom, toSend, type DoneOrder, type SaleRecord } from "./accounting";
 
 const done = (o: Partial<DoneOrder> & Pick<DoneOrder, "po" | "productId">): DoneOrder => ({ item: o.productId, supplier: "Prairie Mills", qty: 10, unit: "bags", total: 35, received: 10, closedAt: "2026-11-18T09:00", outcome: "received", ...o });
 const sale = (s: Partial<SaleRecord> & Pick<SaleRecord, "id">): SaleRecord => ({ number: "1001", channel: "Manual", customer: "Ana Lima", at: "2026-11-17T10:00", status: "shipped", shippedAt: "2026-11-18T11:00", lines: [{ productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75 }], ...s });
@@ -81,5 +81,32 @@ describe("what goes to accounting", () => {
     expect(refundsFrom([s], { "sale:a": refund.after! }, "2026-11-20")).toEqual([]);
     // Sales never sent are never refunded
     expect(refundsFrom([s], {}, "2026-11-20")).toEqual([]);
+  });
+});
+
+describe("shipping labels", () => {
+  const sale = (id: string, label: Record<string, unknown>) =>
+    ({ id, number: "#1003", channel: "Shopify", customer: "Swetha", at: "2026-12-08T22:22", status: "shipped", lines: [], label: { carrier: "Canada Post", service: "Expedited Parcel", tracking: "7023", cost: 12.84, at: "2026-12-09T10:00", ...label } }) as unknown as Parameters<typeof labelsFrom>[0][number];
+
+  it("sends each real label once, as a bill from the carrier", () => {
+    const docs = labelsFrom([sale("a", {}), sale("b", { test: true }), sale("c", { voided: "2026-12-09T11:00" }), sale("d", { at: "2026-11-01T10:00" })], "2026-12-01");
+    expect(docs).toEqual([
+      {
+        key: "label:a:7023",
+        kind: "bill",
+        number: "L-1003",
+        date: "2026-12-09",
+        contact: "Canada Post",
+        lines: [{ productId: "", name: "Shipping label, Expedited Parcel, tracking 7023", qty: 1, unit: "label", unitPrice: 12.84, amount: 12.84 }],
+        note: "Stavoz order #1003: shipping label for Swetha",
+      },
+    ]);
+    expect(docLabel(docs[0])).toBe("Shipping label for order #1003 (Canada Post)");
+  });
+
+  it("leaves labels out when they're switched off", () => {
+    const settings = { since: "2026-12-01", bills: false, channels: [] as never[] };
+    expect(toSend([], [sale("a", {})], settings, {}, {}).map((d) => d.key)).toEqual(["label:a:7023"]);
+    expect(toSend([], [sale("a", {})], { ...settings, labels: false }, {}, {})).toEqual([]);
   });
 });

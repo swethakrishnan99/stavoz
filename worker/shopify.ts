@@ -66,7 +66,7 @@ export interface ShopifyOrder {
   financial_status?: string | null; // pending, paid, partially_paid, refunded, …
   payment_gateway_names?: string[] | null;
   customer?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
-  shipping_address?: { name?: string | null; phone?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
+  shipping_address?: { name?: string | null; company?: string | null; phone?: string | null; country_code?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
   line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
   shipping_lines?: { title?: string | null; code?: string | null }[];
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
@@ -135,6 +135,20 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
     channel: "Shopify",
     customer: a?.name || person || "Shopify customer",
     ...(address && { address }),
+    ...(a?.address1 && {
+      // The address in parts, for buying a shipping label
+      shipTo: {
+        name: a.name || person || "",
+        ...(a.company && { company: a.company }),
+        street1: a.address1,
+        ...(a.address2 && { street2: a.address2 }),
+        city: a.city ?? "",
+        state: a.province_code ?? "",
+        zip: a.zip ?? "",
+        country: a.country_code || "CA",
+        ...(phone && { phone }),
+      },
+    }),
     ...(phone && { phone }),
     ...(email && { email }),
     ...(shipping && { shipping }),
@@ -592,7 +606,7 @@ export async function redactShop(env: Env, shop: string) {
   }
   const sales = await db(env, `records?business_id=eq.${biz.id}&collection=eq.sales&id=like.shopify-*&select=id,data`);
   for (const r of sales.ok ? ((await sales.json()) as { id: string; data: Record<string, unknown> }[]) : [])
-    await saveRecord(env, biz.id, "sales", r.id, { ...r.data, customer: "Removed at the store's request", address: undefined, phone: undefined, email: undefined });
+    await saveRecord(env, biz.id, "sales", r.id, { ...r.data, customer: "Removed at the store's request", address: undefined, shipTo: undefined, phone: undefined, email: undefined });
   await db(env, `businesses?id=eq.${biz.id}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: null }) });
 }
 
@@ -829,7 +843,7 @@ const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings
  * paid: the money came in, like cash on delivery (Shopify marks it paid).
  */
 async function fulfil(env: Env, request: Request) {
-  const { businessId, orderId, step, carrier = "", tracking = "" } = (await request.json()) as { businessId: string; orderId: string; step: FulfilStep; carrier?: string; tracking?: string };
+  const { businessId, orderId, step, carrier = "", tracking = "", notify } = (await request.json()) as { businessId: string; orderId: string; step: FulfilStep; carrier?: string; tracking?: string; notify?: string };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
   if (!/^\d+$/.test(String(orderId)) || !["ready", "pickedUp", "shipped", "paid"].includes(step)) return json({ error: "Not a Shopify order" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
@@ -857,7 +871,7 @@ async function fulfil(env: Env, request: Request) {
               fulfillment: {
                 lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
                 ...(step === "shipped" && carrier && !/own delivery/i.test(carrier) && { trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }) } }),
-                notifyCustomer: step === "shipped",
+                notifyCustomer: step === "shipped" && notify !== "no",
               },
             })
           ).fulfillmentCreate.userErrors;
@@ -941,7 +955,7 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
   if (topic === "customers/redact") {
     for (const id of (body.orders_to_redact as (string | number)[] | undefined) ?? []) {
       const sale = await recordById<Record<string, unknown>>(env, conn.business_id, "sales", `shopify-${id}`);
-      if (sale) await saveRecord(env, conn.business_id, "sales", `shopify-${id}`, { ...sale, customer: "Removed at the customer's request", address: undefined, phone: undefined, email: undefined });
+      if (sale) await saveRecord(env, conn.business_id, "sales", `shopify-${id}`, { ...sale, customer: "Removed at the customer's request", address: undefined, shipTo: undefined, phone: undefined, email: undefined });
     }
     return json({ ok: true });
   }

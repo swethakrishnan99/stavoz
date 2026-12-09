@@ -11,6 +11,8 @@ export interface QuickBooksSettings {
   refundAccount?: string;
   salesTax?: string;
   purchaseTax?: string;
+  labels?: boolean; // shipping labels bought in Stavoz go as bills (missing: yes)
+  shippingAccount?: string;
 }
 
 export interface QuickBooksStatus {
