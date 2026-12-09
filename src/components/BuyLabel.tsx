@@ -6,7 +6,7 @@ import Button from "./Button";
 import AddressFields from "./AddressFields";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import { addressGaps, arrival, buyLabel, guessAddress, labelRates, rateTags, STARTER_BOXES, type Rate } from "../lib/shippingApi";
+import { addressGaps, arrival, buyLabel, guessAddress, labelRates, rateTags, shippingDifference, STARTER_BOXES, type Rate } from "../lib/shippingApi";
 import { printLabel } from "../lib/labelPrint";
 import { stockForLines } from "../lib/sales";
 import { money } from "../lib/sampleData";
@@ -31,7 +31,7 @@ export default function BuyLabel({
   onDone: (message: string) => void;
   onClose: () => void;
   onManual: () => void;
-  onShipped?: (shipped: { carrier: string; tracking: string; notify: boolean }) => void;
+  onShipped?: (shipped: { carrier: string; tracking: string; url?: string; notify: boolean; testLabel?: boolean }) => void;
 }) {
   const { business, setBusiness, products, shipSale, cloud } = useInventory();
   const auth = useAuth();
@@ -57,6 +57,7 @@ export default function BuyLabel({
   const toGaps = addressGaps(to);
   const kg = Number(weight);
   const leaving = stockForLines(order.lines, products);
+  const charged = order.shipping?.charged ?? 0;
 
   const changed = () => (setRates(null), setPicked(""), setError(""));
   function pickBox(name: string) {
@@ -99,7 +100,8 @@ export default function BuyLabel({
     shipSale(order.id, { carrier: label.carrier, tracking: label.tracking, label });
     // Remember this box's weight for next time
     if (box) setBusiness({ ...business, boxes: boxes.map((b) => (b.name === box.name ? { ...b, weight: kg } : b)) });
-    if (!label.test) onShipped?.({ carrier: label.carrier, tracking: label.tracking, notify });
+    // A test label only reaches Shopify if the Shopify order is a test too (the server checks)
+    onShipped?.({ carrier: label.carrier, tracking: label.tracking, ...(label.trackingUrl && { url: label.trackingUrl }), notify, ...(label.test && { testLabel: true }) });
     setBought(label);
   }
 
@@ -130,7 +132,7 @@ export default function BuyLabel({
             </span>
             <p className="font-semibold">Label ready to print</p>
             <p className="font-mono text-[15px] px-3 py-1 rounded-lg bg-table-head">{bought.tracking}</p>
-            {bought.test && <p className="text-sm font-semibold text-warning">Test label from your EasyPost test key: it's free and can't be shipped. Shopify wasn't told.</p>}
+            {bought.test && <p className="text-sm font-semibold text-warning">Test label from your EasyPost test key: it's free and can't be shipped. Only a Shopify test order gets its tracking.</p>}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="primary" disabled={busy === "print"} onClick={() => print(false)}>
@@ -147,11 +149,11 @@ export default function BuyLabel({
                 <b>Stock</b> · {leaving.length === 1 ? "1 product" : `${leaving.length} products`} came out as Sold
               </span>
             </li>
-            {fromShopify && !bought.test && (
+            {fromShopify && (
               <li className="flex gap-2">
                 <CircleCheck className="w-4 h-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  <b>Shopify</b> · order Fulfilled with the tracking{notify ? ", and the customer is emailed the link" : ""}
+                  <b>Shopify</b> · {bought.test && !order.test ? "not told: a test label never goes to a real order" : `order Fulfilled with the tracking${notify ? ", and the customer is emailed the link" : ""}`}
                 </span>
               </li>
             )}
@@ -180,7 +182,12 @@ export default function BuyLabel({
     );
 
   return (
-    <Modal title={`Ship order ${order.number}`} subtitle={[order.customer, order.shipping?.name].filter(Boolean).join(" · ")} onClose={onClose} maxWidth="sm:max-w-lg">
+    <Modal
+      title={`Ship order ${order.number}`}
+      subtitle={[order.customer, order.shipping?.name && `${order.shipping.name}${order.shipping.charged ? ` (customer paid ${money(order.shipping.charged)})` : ""}`].filter(Boolean).join(" · ")}
+      onClose={onClose}
+      maxWidth="sm:max-w-lg"
+    >
       <div className="overflow-y-auto px-5 py-5 flex flex-col gap-5 text-[15px]">
         {fromGaps.length > 0 && (
           <p className="rounded-xl bg-warning-100 border border-warning-border px-4 py-3 text-sm font-semibold text-warning">
@@ -272,7 +279,10 @@ export default function BuyLabel({
                   </span>
                   {arrival(r) && <span className="block text-[13px] text-muted">{arrival(r)}</span>}
                 </span>
-                <span className="font-bold">{money(r.price)}</span>
+                <span className="text-right">
+                  <span className="block font-bold">{money(r.price)}</span>
+                  {charged > 0 && <span className={`block text-[12px] font-semibold ${r.price <= charged ? "text-success" : "text-warning"}`}>{shippingDifference(charged, r.price)}</span>}
+                </span>
               </label>
             ))}
             {rates.mode === "test" && <p className="text-[13px] font-semibold text-warning">Test key: these are sample rates, and the label will be a free sample.</p>}

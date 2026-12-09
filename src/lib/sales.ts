@@ -130,7 +130,7 @@ export function sampleSales(today: string): SalesOrder[] {
       at: `${today}T09:12`,
       lines: [line("BKD-0020", "Pastry gift box, 6 pieces", 1, 24), line("BKD-0009", "Croissant", 4, 3.75)],
       status: "toPack",
-      shipping: { kind: "ship", name: "Standard shipping" },
+      shipping: { kind: "ship", name: "Standard shipping", charged: 15 },
       payment: { method: "Card", paid: true },
     },
     {

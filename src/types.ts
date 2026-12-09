@@ -147,6 +147,7 @@ export interface SalesOrder {
   email?: string;
   shipping?: SaleShipping;
   shipTo?: Address; // the address in parts, for shipping labels
+  test?: boolean; // a test order from the store (placed with a test payment)
   label?: ShippingLabel; // bought in Stavoz
   payment?: { method?: string; paid: boolean }; // e.g. { method: "Cash on delivery", paid: false }
 }
@@ -194,6 +195,7 @@ export interface SaleShipping {
   kind: "pickup" | "ship";
   name: string; // "Store pickup", "Standard shipping"
   place?: string; // the pickup location
+  charged?: number; // what the customer paid for shipping
 }
 
 export interface LocationInfo {

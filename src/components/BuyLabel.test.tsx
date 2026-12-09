@@ -5,7 +5,7 @@ import BuyLabel from "./BuyLabel";
 import { InventoryContext, useInventory } from "../state/inventoryContext";
 import { AuthContext, type Auth } from "../state/authContext";
 import { renderApp } from "../test/render";
-import { addressGaps, arrival, guessAddress, rateTags } from "../lib/shippingApi";
+import { addressGaps, arrival, guessAddress, rateTags, shippingDifference } from "../lib/shippingApi";
 import type { SalesOrder } from "../types";
 
 describe("shipping label helpers in the app", () => {
@@ -21,6 +21,8 @@ describe("shipping label helpers in the app", () => {
     expect(rateTags([r("a", 10, 1), r("b", 12, 2)])).toEqual({ a: "Cheapest" });
     expect(arrival({ days: 2, arrives: "2026-12-10" })).toBe("Arrives Thu, Dec 10 · 2 business days");
     expect(arrival({ days: 1 })).toBe("next day");
+    expect(shippingDifference(10, 7.68)).toBe("$2.32 left over");
+    expect(shippingDifference(10, 11.2)).toBe("$1.20 more than they paid");
   });
 });
 

@@ -105,3 +105,10 @@ export function rateTags(rates: Rate[]): Record<string, string> {
   if (fastest && fastest.id !== rates[0].id && fastest.days! < (rates[0].days ?? Infinity)) tags[fastest.id] = "Fastest";
   return tags;
 }
+
+/** Against what the customer paid for shipping: "$2.32 left over" or "$1.20 more than they paid" */
+export function shippingDifference(charged: number, cost: number): string {
+  const d = Math.round((charged - cost) * 100) / 100;
+  if (d === 0) return "same as they paid";
+  return d > 0 ? `$${d.toFixed(2)} left over` : `$${(-d).toFixed(2)} more than they paid`;
+}

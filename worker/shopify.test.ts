@@ -346,6 +346,7 @@ describe("Shopify webhooks and connecting", () => {
       payment: { method: "Card", paid: true },
     });
     expect(salesOrderFrom(order, products, "America/Toronto").sale).not.toHaveProperty("payment");
+    expect(salesOrderFrom({ ...order, test: true, shipping_lines: [{ title: "Standard", price: "10.00" }] }, products, "America/Toronto").sale).toMatchObject({ test: true, shipping: { kind: "ship", name: "Standard", charged: 10 } });
     expect(salesOrderFrom({ ...order, shipping_address: { ...order.shipping_address, country_code: "CA", phone: "416 555 0199" } }, products, "America/Toronto").sale.shipTo).toEqual({
       name: "Priya Raman",
       street1: "88 Queen St E",
@@ -607,6 +608,17 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     expect(own.sent[1].variables).not.toHaveProperty("fulfillment.trackingInfo");
     const quiet = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? shipping : { data: { fulfillmentCreate: { userErrors: [] } } }), { carrier: "UPS", notify: "no" });
     expect(quiet.sent[1].variables).toMatchObject({ fulfillment: { notifyCustomer: false } });
+  });
+
+  it("sends a test label's tracking to a Shopify test order, never to a real one", async () => {
+    const orderWith = (test: boolean) => ({ data: { order: { test, fulfillmentOrders: { nodes: [{ id: "gid://shopify/FulfillmentOrder/7", status: "OPEN", deliveryMethod: { methodType: "SHIPPING" } }] } } } });
+    const created = { data: { fulfillmentCreate: { userErrors: [] } } };
+    const testOrder = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(true) : created), { carrier: "Canada Post", tracking: "EZ123", url: "https://track.easypost.com/x", testLabel: "yes" });
+    expect(testOrder.data).toEqual({ ok: true, done: 1 });
+    expect(testOrder.sent[1].variables).toMatchObject({ fulfillment: { trackingInfo: { company: "Canada Post", number: "EZ123", url: "https://track.easypost.com/x" } } });
+    const realOrder = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(false) : created), { carrier: "Canada Post", tracking: "EZ123", testLabel: "yes" });
+    expect(realOrder.data).toEqual({ ok: true, done: 0, skipped: "real order" });
+    expect(realOrder.sent).toHaveLength(1);
   });
 
   it("marks the order paid in Shopify, and is fine if it already was", async () => {
