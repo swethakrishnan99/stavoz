@@ -131,6 +131,8 @@ article blockquote{margin:20px 0;padding:12px 18px;border-left:4px solid ${BRAND
 article table{border-collapse:collapse;width:100%;margin:18px 0;font-size:15px;display:block;overflow-x:auto}
 article th,article td{border:1px solid ${BRAND.line};padding:8px 10px;text-align:left}article th{background:${BRAND.cream}}
 article code{background:${BRAND.cream};padding:1px 5px;border-radius:5px;font-size:.92em}
+article pre{background:${BRAND.cream};padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.5;margin:18px 0}
+article pre code{background:none;padding:0;font-size:inherit}
 .side{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
 @media(max-width:900px){.side{position:static}}
 .box{border:1px solid ${BRAND.line};border-radius:16px;padding:18px;background:#fff}
