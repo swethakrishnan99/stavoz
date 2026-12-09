@@ -70,7 +70,7 @@ Carriers have rules about what they'll take. Two examples that catch small shops
 
 ## Connecting EasyPost to Stavoz
 
-In [Stavoz](/), go to **Settings → Business → Shipping labels**:
+In [Stavoz](/), go to **Settings → Connected apps → Shipping labels**:
 
 1. Paste your EasyPost key and click **Connect EasyPost**. It's kept on Stavoz's server and never shown again.
 2. Add your **ship-from address** and the **boxes** you pack in.
