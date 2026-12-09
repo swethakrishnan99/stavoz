@@ -8,7 +8,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import AuthProvider from './state/AuthProvider'
 import { installErrorReporting } from './lib/errorReport'
 import { registerSW } from 'virtual:pwa-register'
-import { updateReady } from './lib/appUpdate'
+import { nothingShownYet, updateReady } from './lib/appUpdate'
 import { handleLaunches } from './lib/launch'
 
 // Plain addresses like https://stavoz.app/products/ING-0012. Cloudflare Pages serves index.html for any
@@ -46,13 +46,14 @@ if (!serverAddress) {
 installErrorReporting()
 
 // The offline copy. Without this, Stavoz opened the version saved last time, and the newest only after a
-// refresh. A newer version found in the first seconds after opening is taken at once (nothing typed yet);
-// later, the Refresh bar offers it. An open tab looks for one every half hour and when it's looked at again.
+// refresh. A newer version found in the first seconds after opening, while only the loading logo shows, is
+// taken at once (nobody sees the reload). Once the app is on screen, a reload would flash it (app, logo,
+// app again, as after coming back from Shopify's page), so the Refresh bar offers it instead. An open tab looks for one every half hour and when it's looked at again.
 const openedAt = Date.now()
 if (!serverAddress && 'serviceWorker' in navigator) {
   const update = registerSW({
     onNeedRefresh() {
-      if (Date.now() - openedAt < 8000) void update(true)
+      if (Date.now() - openedAt < 8000 && nothingShownYet()) void update(true)
       else updateReady(() => void update(true))
     },
     onRegisteredSW(_url, registration) {

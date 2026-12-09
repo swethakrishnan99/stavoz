@@ -14,3 +14,18 @@ describe("UpdateBanner", () => {
     expect(apply).toHaveBeenCalled();
   });
 });
+
+describe("switching to a newer Stavoz without a flash", () => {
+  it("only counts as unseen while the loading logo is up", async () => {
+    const { loadingScreenUp, nothingShownYet } = await import("../lib/appUpdate");
+    expect(nothingShownYet()).toBe(false);
+    loadingScreenUp(true);
+    expect(nothingShownYet()).toBe(true);
+    loadingScreenUp(false);
+    expect(nothingShownYet()).toBe(false);
+    loadingScreenUp(false); // never below zero
+    loadingScreenUp(true);
+    expect(nothingShownYet()).toBe(true);
+    loadingScreenUp(false);
+  });
+});

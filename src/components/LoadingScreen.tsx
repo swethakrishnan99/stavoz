@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useInventory } from "../state/inventoryContext";
+import { loadingScreenUp } from "../lib/appUpdate";
 import { useSignOut } from "../lib/useSignOut";
 
 // The logo, drawn so each box can drop into place on its own: bottom left, bottom right, then the top
@@ -34,6 +36,11 @@ export default function LoadingScreen() {
   const { cloud } = useInventory();
   const { signOut, dialog } = useSignOut();
   const failed = cloud.status === "error" || cloud.status === "offline";
+  // While this is up, a newer Stavoz can be switched to without anyone seeing the page reload
+  useEffect(() => {
+    loadingScreenUp(true);
+    return () => loadingScreenUp(false);
+  }, []);
 
   return (
     <main
