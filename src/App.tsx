@@ -41,7 +41,7 @@ import { HOME_TITLE, windowTitle } from "./lib/windowTitle";
 import { forgetSetupNext, setupNextPending } from "./lib/setupNext";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
-import { ALL_LOCATIONS, DEFAULT_SCAN_ID } from "./lib/sampleData";
+import { ALL_LOCATIONS } from "./lib/sampleData";
 import type { NavFilter, Navigate as NavigateFn, Product, PurchaseOrder, ReorderItem, Screen } from "./types";
 
 const PATHS: Partial<Record<Screen, string>> = {
@@ -102,7 +102,7 @@ function ScanRoute() {
   const [params] = useSearchParams();
   const { state } = useLocation() as { state: { from?: string } | null };
   const navigate = useNavigate();
-  const id = params.get("id") ?? DEFAULT_SCAN_ID;
+  const id = params.get("id") ?? ""; // none until something is scanned or typed
   return (
     <ScanCount
       key={id}

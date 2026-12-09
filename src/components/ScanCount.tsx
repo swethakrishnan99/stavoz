@@ -61,8 +61,9 @@ export default function ScanCount({ productId, onClose, onSwitchProduct }: ScanC
     if (lookUp(scanned) && navigator.vibrate) navigator.vibrate(60);
   });
 
-  const p = products.find((x) => x.id === productId) ?? products[0];
-  if (!p) {
+  // Opened from the menu: nothing is picked until a code is scanned or typed. Opened from a product: that one.
+  const p = products.find((x) => x.id === productId);
+  if (!products.length) {
     return (
       <div className="fixed inset-0 z-50 bg-scan text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
         <p className="text-lg font-semibold">Add a product first</p>
@@ -73,7 +74,7 @@ export default function ScanCount({ productId, onClose, onSwitchProduct }: ScanC
       </div>
     );
   }
-  const preview = newOnHand(p.qty, mode, qty);
+  const preview = p ? newOnHand(p.qty, mode, qty) : 0;
 
   function findCode(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -82,6 +83,7 @@ export default function ScanCount({ productId, onClose, onSwitchProduct }: ScanC
   }
 
   function save() {
+    if (!p) return;
     recordMovement(p.id, { mode, qty, reason: REASON_FOR[mode], note: "Scanned on phone" });
     setSaved(`Saved · ${p.name}, new total ${preview} ${p.unit}`);
   }
@@ -137,9 +139,9 @@ export default function ScanCount({ productId, onClose, onSwitchProduct }: ScanC
               {codeError}
             </p>
           )}
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#B9F0CF]" aria-live="polite">
-            <Check className="w-[18px] h-[18px]" strokeWidth={2.4} />
-            {saved ?? (lastScan ? `Found: ${p.name}` : `Ready: ${p.name}`)}
+          <div className={`flex items-center gap-2 text-sm font-semibold ${p ? "text-[#B9F0CF]" : "text-[#C5CEDF]"} ${!p && camera.state === "error" ? "hidden" : ""}`} aria-live="polite">
+            {p && <Check className="w-[18px] h-[18px]" strokeWidth={2.4} />}
+            {saved ?? (!p ? "Point the camera at a barcode" : lastScan ? `Found: ${p.name}` : `Ready: ${p.name}`)}
           </div>
           {typing ? (
             <form onSubmit={findCode} className="w-full max-w-[320px] flex flex-col gap-2">
@@ -183,39 +185,46 @@ export default function ScanCount({ productId, onClose, onSwitchProduct }: ScanC
           )}
         </div>
 
-        <section
-          aria-labelledby="scan-item"
-          className="bg-white text-ink rounded-t-3xl px-5 pt-5 pb-7 flex flex-col gap-4"
-        >
-          <div className="flex items-center gap-3">
-            <ProductTile initial={p.initial} tint={p.tint} photo={p.photo} className="w-[52px] h-[52px] rounded-xl text-[22px]" />
-            <div className="flex-1 min-w-0">
-              <h2 id="scan-item" className="text-[17px] font-bold">{p.name}</h2>
-              <div className="text-[13px] text-muted">
-                {p.loc} · on hand {p.qty} {p.unit}
-              </div>
-            </div>
-          </div>
-          <ModeToggle modes={MODES} value={mode} onChange={setMode} />
-          <div className="flex items-center justify-between">
-            <StepButton dir="down" large onClick={() => setQty((n) => Math.max(0, n - 1))} />
-            <div className="text-center">
-              <div className="font-display text-[40px] font-bold leading-none" aria-live="polite">{qty}</div>
-              <div className="text-[13px] text-muted mt-1">
-                New total: {preview} {p.unit}
-              </div>
-            </div>
-            <StepButton dir="up" large onClick={() => setQty((n) => n + 1)} />
-          </div>
-          <button
-            type="button"
-            onClick={save}
-            className="h-[52px] rounded-xl bg-accent hover:bg-accent-800 text-white text-base font-bold cursor-pointer"
+        {p ? (
+          <section
+            aria-labelledby="scan-item"
+            className="bg-white text-ink rounded-t-3xl px-5 pt-5 pb-7 flex flex-col gap-4"
           >
-            Save and scan next
-          </button>
-          <div className="text-xs text-muted text-center">Works offline</div>
-        </section>
+            <div className="flex items-center gap-3">
+              <ProductTile initial={p.initial} tint={p.tint} photo={p.photo} className="w-[52px] h-[52px] rounded-xl text-[22px]" />
+              <div className="flex-1 min-w-0">
+                <h2 id="scan-item" className="text-[17px] font-bold">{p.name}</h2>
+                <div className="text-[13px] text-muted">
+                  {p.loc} · on hand {p.qty} {p.unit}
+                </div>
+              </div>
+            </div>
+            <ModeToggle modes={MODES} value={mode} onChange={setMode} />
+            <div className="flex items-center justify-between">
+              <StepButton dir="down" large onClick={() => setQty((n) => Math.max(0, n - 1))} />
+              <div className="text-center">
+                <div className="font-display text-[40px] font-bold leading-none" aria-live="polite">{qty}</div>
+                <div className="text-[13px] text-muted mt-1">
+                  New total: {preview} {p.unit}
+                </div>
+              </div>
+              <StepButton dir="up" large onClick={() => setQty((n) => n + 1)} />
+            </div>
+            <button
+              type="button"
+              onClick={save}
+              className="h-[52px] rounded-xl bg-accent hover:bg-accent-800 text-white text-base font-bold cursor-pointer"
+            >
+              Save and scan next
+            </button>
+            <div className="text-xs text-muted text-center">Works offline</div>
+          </section>
+        ) : (
+          <section aria-label="Nothing scanned yet" className="bg-white text-ink rounded-t-3xl px-5 pt-6 pb-8 flex flex-col gap-2 text-center">
+            <h2 className="text-[17px] font-bold">Scan a product to start</h2>
+            <p className="text-sm text-muted">Its stock shows here, ready to add, take out or recount. No barcode? Use Type a code instead.</p>
+          </section>
+        )}
       </div>
     </div>
   );

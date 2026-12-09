@@ -102,4 +102,14 @@ describe("scanning without a camera", () => {
     await userEvent.type(screen.getByLabelText("Barcode or SKU"), "ING-0031{Enter}");
     expect(screen.getByText("Ready: Unsalted butter, 454 g")).toBeInTheDocument();
   });
+
+  it("opened from the menu, picks no product until something is scanned or typed", async () => {
+    renderApp(<App />, { route: "/scan" });
+    expect(screen.getByRole("heading", { name: "Scan a product to start" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save and scan next" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Type a code instead" }));
+    await userEvent.type(screen.getByLabelText("Barcode or SKU"), "ING-0031{Enter}");
+    expect(screen.getByText("Ready: Unsalted butter, 454 g")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save and scan next" })).toBeInTheDocument();
+  });
 });
