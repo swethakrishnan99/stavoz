@@ -8,6 +8,7 @@ import ShopifyImport from "./ShopifyImport";
 import ShopifyLocation from "./ShopifyLocation";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
+import ShopifyActivity from "./ShopifyActivity";
 import { embeddedLinkCode, shopifyLink, SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
 import ProNotice from "./ProNotice";
 import { usePlan } from "../state/planContext";
@@ -143,7 +144,9 @@ export default function ShopifyCard() {
         : state.connected
           ? state.ordersRefused
             ? { label: "Orders blocked", tone: "warn", summary: `${state.shopName || state.shop} · Shopify isn't sending orders`, attention: true }
-            : { label: "Connected", tone: "on", summary: `${state.shopName || state.shop} · orders come in`, attention: !!result || launching }
+            : state.missingAccess?.length
+              ? { label: "Needs approval", tone: "warn", summary: `${state.shopName || state.shop} · approve Stavoz's new access`, attention: true }
+              : { label: "Connected", tone: "on", summary: `${state.shopName || state.shop} · orders come in`, attention: !!result || launching }
           : { label: "Not connected", tone: "off", attention: !!result || !!launch });
 
   return (
@@ -189,6 +192,18 @@ export default function ShopifyCard() {
               </span>
             </span>
           </p>
+          {!!state.missingAccess?.length && !isEmbedded() && (
+            <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warning-100 border border-warning-border p-4 text-sm">
+              <AlertTriangle className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold text-warning">Approve Stavoz's new access in Shopify</p>
+                <p className="mt-1">
+                  Stavoz now {state.missingAccess.includes("write_fulfillments") ? "marks orders delivered in Shopify" : "does more with your store"}, and your store hasn't approved that yet. Click
+                  Disconnect Shopify, then Connect Shopify again and approve. Your orders and settings stay as they are.
+                </p>
+              </div>
+            </div>
+          )}
           {state.ordersRefused && (
             <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warning-100 border border-warning-border p-4 text-sm">
               <AlertTriangle className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
@@ -249,6 +264,7 @@ export default function ShopifyCard() {
                 </Button>
               ))}
           </div>
+          {businessId && <ShopifyActivity businessId={businessId} />}
           {confirming && <p className="text-[13px] text-muted">To remove Stavoz from the store completely, also uninstall it in Shopify (Settings → Apps).</p>}
           {isEmbedded() && <p className="text-[13px] text-muted">This is the store you're in. To stop using Stavoz with it, uninstall Stavoz in Shopify (Settings → Apps).</p>}
           {isEmbedded() && manage && (

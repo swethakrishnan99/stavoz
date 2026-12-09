@@ -150,6 +150,18 @@ export interface SalesOrder {
   test?: boolean; // a test order from the store (placed with a test payment)
   label?: ShippingLabel; // bought in Stavoz
   payment?: { method?: string; paid: boolean }; // e.g. { method: "Cash on delivery", paid: false }
+  shopify?: ShopifyUpdate; // the last time Stavoz told Shopify something about this order, and how it went
+}
+
+/** What Stavoz tells Shopify about an order */
+export type ShopifyStep = "ready" | "pickedUp" | "shipped" | "delivered" | "paid";
+
+/** The last thing Stavoz told (or tried to tell) Shopify about an order */
+export interface ShopifyUpdate {
+  step: ShopifyStep;
+  ok: boolean;
+  at: string; // local timestamp
+  error?: string; // why Shopify wasn't updated
 }
 
 /** A postal address in parts, as carriers want it */

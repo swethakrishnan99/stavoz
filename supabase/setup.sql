@@ -440,3 +440,23 @@ begin
 end $$;
 revoke all on function public.assistant_take(text, int) from public, anon, authenticated;
 grant execute on function public.assistant_take(text, int) to service_role;
+
+-- ── Shopify activity ───────────────────────────────────────────────────────────────────────
+
+-- What Stavoz told Shopify about orders and stock, and what Shopify sent in (worker/shopify.ts), shown in
+-- Settings → Connected apps → Shopify → Activity. Order numbers, steps, tracking and Shopify's answer only:
+-- no customer names, addresses, emails or phone numbers. Kept 30 days; only the server reads and writes it.
+create table if not exists public.shopify_log (
+  id bigint generated always as identity primary key,
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  at timestamptz not null default now(),
+  direction text not null check (direction in ('out', 'in')),
+  kind text not null,
+  order_name text,
+  what text not null,
+  ok boolean not null,
+  answer text
+);
+create index if not exists shopify_log_business_at on public.shopify_log (business_id, at desc);
+alter table public.shopify_log enable row level security;
+revoke all on public.shopify_log from anon, authenticated, public;

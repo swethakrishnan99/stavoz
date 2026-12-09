@@ -10,7 +10,7 @@ import { syncShopifyPlan } from "./billing";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
-export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders"];
+export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders", "write_fulfillments"];
 const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
@@ -444,8 +444,18 @@ export async function pushStock(env: Env, conn: Connection) {
     sent += chunk.length;
   }
   await patchConnection(env, conn.business_id, { pushed, matched, last_push_at: new Date().toISOString() });
+  if (sent) await logShopify(env, conn.business_id, { direction: "out", kind: "stock", what: `Stock levels for ${sent} product${sent === 1 ? "" : "s"}`, ok: true, answer: "Updated in Shopify" });
   return { sent, matched };
 }
+
+/** What each order topic from Shopify is called in the activity record */
+const IN_WORDS: Record<string, string> = {
+  "orders/create": "New order",
+  "orders/paid": "Paid",
+  "orders/cancelled": "Cancelled",
+  "orders/fulfilled": "Fulfilled in Shopify",
+  "fulfillment_events/create": "Parcel update",
+};
 
 /** Every connected store, every 10 minutes (also keeps the sign-in fresh) */
 export async function pushAll(env: Env) {
@@ -453,7 +463,10 @@ export async function pushAll(env: Env) {
   const res = await db(env, "shopify_connections?select=*");
   if (!res.ok) return;
   for (const conn of (await res.json()) as Connection[]) {
-    await pushStock(env, conn).catch((e) => console.error("shopify push", conn.shop, e));
+    await pushStock(env, conn).catch(async (e) => {
+      console.error("shopify push", conn.shop, e);
+      await logShopify(env, conn.business_id, { direction: "out", kind: "stock", what: "Stock levels", ok: false, answer: String((e as Error).message ?? e).slice(0, 300) });
+    });
   }
 }
 
@@ -492,6 +505,7 @@ export function withDeliveryUpdate<T extends { deliveredAt?: string; delivery?: 
   const place = [e.city, e.province].filter(Boolean).join(" ");
   const what = place ? `${words} · ${place}` : words;
   if (sale.events?.some((x) => x.what === what && x.at === at)) return null; // Shopify repeats webhooks
+  if (e.status === "delivered" && sale.deliveredAt) return null; // already delivered (marked in Stavoz, which told Shopify)
   return {
     ...sale,
     delivery: words,
@@ -512,6 +526,14 @@ async function deliveryUpdate(env: Env, conn: Connection, e: FulfillmentEvent) {
 
 // ── Requests from the app ─────────────────────────────────────────────────────────────────────
 
+const ACCESS_SCOPES = `{ currentAppInstallation { accessScopes { handle } } }`;
+
+/** Scopes Stavoz asks for that the store hasn't granted (a write scope also covers its read) */
+export function missingScopes(granted: string[]) {
+  const has = new Set(granted);
+  return SCOPES.filter((s) => !has.has(s) && !(s.startsWith("read_") && has.has(s.replace("read_", "write_"))));
+}
+
 /** POST /api/shopify/status { businessId } → whether a store is connected, for any team member */
 async function status(env: Env, request: Request) {
   if (!shopifyConfigured(env)) return json({ configured: false });
@@ -531,10 +553,18 @@ async function status(env: Env, request: Request) {
       await patchConnection(env, c.business_id, { pushed: c.pushed }).catch(() => undefined);
     }
   }
+  // Access Stavoz asks for that this store hasn't approved yet (a newer version of the app asked for more)
+  const missingAccess = c
+    ? await freshToken(env, c)
+        .then((token) => gql<{ currentAppInstallation: { accessScopes: { handle: string }[] } }>(c.shop, token, ACCESS_SCOPES))
+        .then((d) => missingScopes(d.currentAppInstallation.accessScopes.map((x) => x.handle)))
+        .catch(() => [] as string[])
+    : [];
   return json({
     configured: true,
     ...(/^https:\/\/apps\.shopify\.com\//.test(env.SHOPIFY_INSTALL_URL ?? "") && { installUrl: env.SHOPIFY_INSTALL_URL }),
     connected: !!c,
+    ...(missingAccess.length && { missingAccess }),
     ...(c && { shop: c.shop, shopName: c.shop_name, connectedAt: c.connected_at, lastOrderAt: c.last_order_at, lastPushAt: c.last_push_at, matched: c.matched, unmatched: c.unmatched, ordersRefused: ordersRefused(c.pushed) }),
   });
 }
@@ -829,30 +859,81 @@ async function setLocation(env: Env, request: Request) {
   return json({ ok: true, ...result });
 }
 
-const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { test fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
+const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { test displayFulfillmentStatus fulfillments(first: 10) { id status } fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
 const READY_FOR_PICKUP = `mutation($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { message } } }`;
-const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { userErrors { message } } }`;
+const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id } userErrors { message } } }`;
 const MARK_PAID = `mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { userErrors { message } } }`;
+const DELIVERED = `mutation($fulfillmentEvent: FulfillmentEventInput!) { fulfillmentEventCreate(fulfillmentEvent: $fulfillmentEvent) { userErrors { message } } }`;
 
 /** Stavoz's carrier names as Shopify knows them (Shopify makes the tracking link for the ones it knows) */
 const SHOPIFY_CARRIERS: Record<string, string> = { DHL: "DHL Express" };
 
-type FulfilStep = "ready" | "pickedUp" | "shipped" | "paid";
+export type FulfilStep = "ready" | "pickedUp" | "shipped" | "delivered" | "paid";
 const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings, Connected apps tab, Shopify: click Disconnect Shopify, then Connect Shopify again.";
+const STEP_WORDS: Record<FulfilStep, string> = { ready: "Ready for pickup", pickedUp: "Picked up", shipped: "Shipped", delivered: "Delivered", paid: "Paid" };
+
+// ── A record of what Stavoz and Shopify said to each other (Settings → Connected apps → Shopify → Activity) ──
+// No customer names, addresses, emails or phone numbers: order numbers, steps, tracking and Shopify's answer.
+
+export interface ShopifyLogEntry {
+  direction: "out" | "in"; // out: Stavoz told Shopify; in: Shopify told Stavoz
+  kind: string; // shipped, delivered, orders/create, stock…
+  order?: string; // the order's number, like #1006
+  what: string; // what was sent or received
+  ok: boolean;
+  answer?: string; // what Shopify said back, or why it wasn't sent
+}
+
+export const KEEP_LOG_DAYS = 30;
+
+/** Adds a line to the record; never stops the work if the record can't be written (no table yet, say) */
+export async function logShopify(env: Env, businessId: string, e: ShopifyLogEntry) {
+  await db(env, "shopify_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ business_id: businessId, ...e, answer: e.answer?.slice(0, 500) ?? null, order_name: e.order ?? null, order: undefined }) }).catch(() => undefined);
+}
+
+export async function pruneShopifyLog(env: Env, now = Date.now()) {
+  if (!env.SUPABASE_SERVICE_KEY) return;
+  await db(env, `shopify_log?at=lt.${new Date(now - KEEP_LOG_DAYS * 86_400_000).toISOString()}`, { method: "DELETE" }).catch(() => undefined);
+}
+
+/** POST /api/shopify/log { businessId, problems? } → the last 30 days, newest first */
+async function readLog(env: Env, request: Request) {
+  const { businessId, problems } = (await request.json()) as { businessId: string; problems?: boolean };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  const res = await db(env, `shopify_log?business_id=eq.${businessId}${problems ? "&ok=is.false" : ""}&select=at,direction,kind,order_name,what,ok,answer&order=at.desc&limit=300`);
+  if (res.status === 404) return json({ entries: [], missing: true }); // the table isn't made yet
+  if (!res.ok) return json({ entries: [], missing: true });
+  return json({ entries: await res.json() });
+}
+
+/** Why Shopify had nothing to fulfil, in words; null when the order is simply done there already */
+export function nothingToFulfil(order: { displayFulfillmentStatus?: string; fulfillmentOrders: { nodes: { status: string }[] } } | null): string | null {
+  if (!order) return "Shopify couldn't find this order.";
+  if (order.displayFulfillmentStatus === "FULFILLED") return null;
+  const statuses = order.fulfillmentOrders.nodes.map((f) => f.status);
+  if (statuses.includes("ON_HOLD")) return "Shopify has this order on hold. Release the hold in Shopify, then Try again.";
+  if (statuses.includes("SCHEDULED")) return "Shopify has this order scheduled for later. Try again once it's due.";
+  if (statuses.length && statuses.every((x) => x === "CANCELLED" || x === "CLOSED")) return "Shopify has closed or cancelled this order.";
+  return `Shopify had nothing left to fulfil (it says ${String(order.displayFulfillmentStatus ?? "unknown").toLowerCase().replace(/_/g, " ")}).`;
+}
 
 /**
- * POST /api/shopify/fulfil { businessId, orderId, step, carrier?, tracking? } → tells Shopify what happened to an order in Stavoz.
+ * POST /api/shopify/fulfil { businessId, orderId, number?, step, carrier?, tracking? } → tells Shopify what happened to an order in Stavoz.
  * ready: a pickup order is packed (Shopify marks it Ready for pickup and emails the customer).
  * pickedUp: the customer has it (Shopify marks it fulfilled, without another email).
  * shipped: it left with a carrier (Shopify marks it fulfilled and emails the customer, with tracking if given).
  *   A free sample label from an EasyPost test key (testLabel) only goes to Shopify test orders: a real
  *   customer never gets its made-up tracking.
+ * delivered: the customer has the parcel (Shopify shows Delivered). If Shopify never heard it shipped,
+ *   it's fulfilled first, with the tracking.
  * paid: the money came in, like cash on delivery (Shopify marks it paid).
+ * Every answer is written to the Shopify activity record, and nothing is skipped without saying why.
  */
 async function fulfil(env: Env, request: Request) {
-  const { businessId, orderId, step, carrier = "", tracking = "", url = "", notify, testLabel } = (await request.json()) as {
+  const { businessId, orderId, number, step, carrier = "", tracking = "", url = "", notify, testLabel } = (await request.json()) as {
     businessId: string;
     orderId: string;
+    number?: string;
     step: FulfilStep;
     carrier?: string;
     tracking?: string;
@@ -861,47 +942,84 @@ async function fulfil(env: Env, request: Request) {
     testLabel?: string;
   };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
-  if (!/^\d+$/.test(String(orderId)) || !["ready", "pickedUp", "shipped", "paid"].includes(step)) return json({ error: "Not a Shopify order" }, 400);
+  if (!/^\d+$/.test(String(orderId)) || !(step in STEP_WORDS)) return json({ error: "Not a Shopify order" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const what = `${STEP_WORDS[step]}${carrier ? ` · ${carrier}` : ""}${tracking ? ` · ${tracking}` : ""}${testLabel === "yes" ? " · test label" : ""}`;
+  const log = (ok: boolean, answer: string) => logShopify(env, businessId, { direction: "out", kind: step, order: number, what, ok, answer });
+  const refused = async (message: string) => (await log(false, message), json({ error: message }, 409));
+  const answered = async (body: { done: number; already?: boolean; skipped?: string; fulfilledFirst?: boolean }, answer: string) => (await log(true, answer), json({ ok: true, ...body }));
   const token = await freshToken(env, conn);
   try {
     if (step === "paid") {
       const errors = (await gql<{ orderMarkAsPaid: { userErrors: { message: string }[] } }>(conn.shop, token, MARK_PAID, { input: { id: `gid://shopify/Order/${orderId}` } })).orderMarkAsPaid.userErrors;
-      if (errors.some((e) => /already|fully paid/i.test(e.message))) return json({ ok: true, done: 0 }); // paid there first
-      if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
-      return json({ ok: true, done: 1 });
+      if (errors.some((e) => /already|fully paid/i.test(e.message))) return answered({ done: 0, already: true }, "It was already paid in Shopify");
+      if (errors.length) return refused(/access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}`);
+      return answered({ done: 1 }, "Marked paid in Shopify");
     }
-    const data = await gql<{ order: { test?: boolean; fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } } | null }>(conn.shop, token, FULFILLMENT_ORDERS, {
-      id: `gid://shopify/Order/${orderId}`,
-    });
-    if (step === "shipped" && testLabel === "yes" && !data.order?.test) return json({ ok: true, done: 0, skipped: "real order" });
-    const open = (data.order?.fulfillmentOrders.nodes ?? []).filter((f) => f.status === "OPEN" || f.status === "IN_PROGRESS");
+    type Order = { test?: boolean; displayFulfillmentStatus?: string; fulfillments: { id: string; status: string }[]; fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } };
+    const look = async () => (await gql<{ order: Order | null }>(conn.shop, token, FULFILLMENT_ORDERS, { id: `gid://shopify/Order/${orderId}` })).order;
+    let order = await look();
+    if ((step === "shipped" || step === "delivered") && testLabel === "yes" && !order?.test)
+      return answered({ done: 0, skipped: "real order" }, "Not sent: a test label's tracking only goes to Shopify test orders");
+    const open = (order?.fulfillmentOrders.nodes ?? []).filter((f) => f.status === "OPEN" || f.status === "IN_PROGRESS");
+
+    // Fulfils what's still open; returns Shopify's complaint, if any
+    const fulfilOpen = async (targets: typeof open, tell: boolean) =>
+      (
+        await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, {
+          fulfillment: {
+            lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
+            ...((step === "shipped" || step === "delivered") && carrier && !/own delivery/i.test(carrier) && {
+                trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }), ...(/^https:\/\//.test(url) && { url }) },
+              }),
+            notifyCustomer: tell,
+          },
+        })
+      ).fulfillmentCreate.userErrors;
+    const complaint = (errors: { message: string }[]) => (/access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}`);
+
+    if (step === "delivered") {
+      let fulfilledFirst = false;
+      // Shopify never heard it shipped (a missed update): fulfil it first, with the tracking, then say delivered
+      if (open.length) {
+        const errors = await fulfilOpen(open, false);
+        if (errors.length) return refused(complaint(errors));
+        fulfilledFirst = true;
+        order = await look();
+      }
+      const shipments = (order?.fulfillments ?? []).filter((f) => f.status === "SUCCESS");
+      if (!shipments.length) return refused(nothingToFulfil(order) ?? "Shopify has no shipment on this order to mark delivered.");
+      for (const f of shipments) {
+        const errors = (await gql<{ fulfillmentEventCreate: { userErrors: { message: string }[] } }>(conn.shop, token, DELIVERED, { fulfillmentEvent: { fulfillmentId: f.id, status: "DELIVERED", happenedAt: new Date().toISOString() } }))
+          .fulfillmentEventCreate.userErrors;
+        if (errors.length) return refused(/access|scope|permission/i.test(errors[0].message) ? DELIVERED_RECONNECT : `Shopify said: ${errors[0].message}`);
+      }
+      return answered({ done: shipments.length, fulfilledFirst }, fulfilledFirst ? "Fulfilled with the tracking, then marked delivered in Shopify" : "Marked delivered in Shopify");
+    }
+
     const targets = step === "ready" ? open.filter((f) => f.deliveryMethod?.methodType === "PICK_UP") : open;
-    if (!targets.length) return json({ ok: true, done: 0 }); // already done in Shopify
+    if (!targets.length) {
+      if (step === "ready") return answered({ done: 0, already: true }, "Nothing waiting for pickup in Shopify (already ready or done)");
+      const why = nothingToFulfil(order);
+      return why ? refused(why) : answered({ done: 0, already: true }, "It was already fulfilled in Shopify");
+    }
     const errors =
       step === "ready"
         ? (await gql<{ fulfillmentOrderLineItemsPreparedForPickup: { userErrors: { message: string }[] } }>(conn.shop, token, READY_FOR_PICKUP, { input: { lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })) } }))
             .fulfillmentOrderLineItemsPreparedForPickup.userErrors
-        : (
-            await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, {
-              fulfillment: {
-                lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
-                ...(step === "shipped" && carrier && !/own delivery/i.test(carrier) && {
-                    trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }), ...(/^https:\/\//.test(url) && { url }) },
-                  }),
-                notifyCustomer: step === "shipped" && notify !== "no",
-              },
-            })
-          ).fulfillmentCreate.userErrors;
-    if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
-    return json({ ok: true, done: targets.length });
+        : await fulfilOpen(targets, step === "shipped" && notify !== "no");
+    if (errors.length) return refused(complaint(errors));
+    return answered({ done: targets.length }, step === "ready" ? "Set Ready for pickup in Shopify" : step === "pickedUp" ? "Fulfilled in Shopify" : `Fulfilled in Shopify${tracking ? " with tracking" : ""}${notify !== "no" ? ", customer emailed" : ""}`);
   } catch (e) {
-    // Connected before Stavoz asked for fulfillment access: Shopify refuses until the owner allows it
-    if (/access denied|access scope|not approved|ACCESS_DENIED|GraphQL 403/i.test(String(e))) return json({ error: RECONNECT }, 409);
+    // Connected before Stavoz asked for this access: Shopify refuses until the owner allows it
+    if (/access denied|access scope|not approved|ACCESS_DENIED|GraphQL 403/i.test(String(e))) return refused(step === "delivered" ? DELIVERED_RECONNECT : RECONNECT);
+    await log(false, `Couldn't reach Shopify: ${String((e as Error).message ?? e).slice(0, 200)}`);
     throw e;
   }
 }
+
+const DELIVERED_RECONNECT = "Shopify hasn't allowed Stavoz to mark orders delivered yet. In Settings, Connected apps tab, Shopify: click Disconnect Shopify, then Connect Shopify again and approve.";
 
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
 async function disconnect(env: Env, request: Request) {
@@ -983,10 +1101,23 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
     await syncShopifyPlan(env, conn);
     return json({ ok: true });
   }
-  // New orders and their shipping updates are part of syncing with Shopify: Pro
-  if (!(await isPro(env, conn.business_id))) return json({ ok: true, paused: true });
-
   const order = body as unknown as ShopifyOrder;
+  const heard = IN_WORDS[topic];
+  const note = (ok: boolean, answer?: string) =>
+    heard &&
+    logShopify(env, conn.business_id, {
+      direction: "in",
+      kind: topic,
+      order: topic === "fulfillment_events/create" ? undefined : order.name,
+      what: topic === "fulfillment_events/create" ? `${heard} · ${DELIVERY_WORDS[String(body.status)] ?? String(body.status)}` : heard,
+      ok,
+      ...(answer && { answer }),
+    });
+
+  // New orders and their shipping updates are part of syncing with Shopify: Pro
+  if (!(await isPro(env, conn.business_id))) return (await note(false, "Not taken in: syncing orders is part of Pro"), json({ ok: true, paused: true }));
+  await note(true);
+
   const id = `shopify-${order.id}`;
   const products = await recordsOf<StockProduct>(env, conn.business_id, "products");
 
@@ -1082,6 +1213,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/locations" && request.method === "POST") return await locations(env, request);
     if (path === "/api/shopify/location" && request.method === "POST") return await setLocation(env, request);
     if (path === "/api/shopify/fulfil" && request.method === "POST") return await fulfil(env, request);
+    if (path === "/api/shopify/log" && request.method === "POST") return await readLog(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     ctx?.waitUntil(logServerError(env, path, e));
