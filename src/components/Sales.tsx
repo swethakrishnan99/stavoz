@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ExternalLink, FileText, MapPin, PackageCheck, Plus, Route, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { AlertTriangle, Banknote, Check, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
@@ -10,7 +10,9 @@ import { clockTime, dayLabel, todayISO } from "../lib/dates";
 import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
 import { downloadPackingSlip } from "../lib/packingSlip";
 import { pickOrder } from "../lib/pickOrder";
+import { shopifyFulfil } from "../lib/shopifyApi";
 import { useInventory } from "../state/inventoryContext";
+import { useAuth } from "../state/authContext";
 import type { SalesOrder, SalesStatus } from "../types";
 
 type Tab = SalesStatus | "delivered";
@@ -25,10 +27,15 @@ const EMPTY: Record<Tab, string> = {
 };
 /** Which tab an order is in: shipped orders move to Delivered when they arrive */
 const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
+/** A Shopify order the customer collects in the shop: Stavoz tells Shopify when it's ready and when it's gone */
+const shopifyPickup = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId && o.shipping?.kind === "pickup";
+const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink";
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, cancelSale, markDelivered } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, cloud } = useInventory();
+  const auth = useAuth();
+  const [problem, setProblem] = useState("");
   const [tab, setTab] = useState<Tab>("toPack");
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
@@ -42,6 +49,21 @@ export default function Sales() {
   const shippedToday = sales.filter((o) => o.status === "shipped" && o.shippedAt?.startsWith(today)).length;
   const openValue = sales.filter(isOpen).reduce((n, o) => n + orderTotal(o), 0);
   const held = [...reserved.values()].filter((q) => q > 0).length;
+
+  /** Packed or picked up in Stavoz: Shopify follows (packed there emails the customer that it's ready) */
+  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp", message: string) {
+    setNotice(message);
+    setProblem("");
+    if (!shopifyPickup(o) || !cloud.businessId) return;
+    try {
+      const token = await auth.accessToken();
+      if (!token) return;
+      const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token);
+      if (step === "ready" && r.done) setNotice(`${message} Shopify marked it ready for pickup and let the customer know.`);
+    } catch (e) {
+      setProblem(`Shopify wasn't updated: ${(e as Error).message}`);
+    }
+  }
 
   const done = (message: string) => {
     setNotice(message);
@@ -63,6 +85,12 @@ export default function Sales() {
         <p role="status" className="flex items-center gap-2 px-4 py-3 rounded-xl bg-success-100 text-success text-sm font-semibold">
           <Check className="w-4 h-4" strokeWidth={2.4} />
           {notice}
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="flex items-start gap-2 px-4 py-3 rounded-xl bg-warning-100 text-warning text-sm font-semibold">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          {problem}
         </p>
       )}
 
@@ -110,8 +138,26 @@ export default function Sales() {
                     </h2>
                     <p className="text-[13px] text-muted">
                       {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
-                      {o.address ? ` · ${o.address}` : " · Pickup"}
+                      {o.address && o.shipping?.kind !== "pickup" ? ` · ${o.address}` : o.shipping ? "" : " · Pickup"}
                     </p>
+                    {(o.shipping || o.payment) && (
+                      <p className="mt-2 flex flex-wrap gap-2">
+                        {o.shipping && (
+                          <span className={chip}>
+                            {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
+                            {o.shipping.name}
+                            {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
+                          </span>
+                        )}
+                        {o.payment && (o.payment.method || o.payment.paid) && (
+                          <span className={chip}>
+                            {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
+                            {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
+                            {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
                   <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
                 </div>
@@ -157,6 +203,7 @@ export default function Sales() {
                   <p className="text-[13px] font-semibold text-warning">Not enough on hand yet: {short.join(", ")}</p>
                 )}
                 {o.status !== "cancelled" && <Steps steps={saleSteps(o)} />}
+                {o.status === "toPack" && shopifyPickup(o) && <p className="-mt-2 text-[13px] text-muted">Mark packed also sets it Ready for pickup in Shopify, and Shopify lets the customer know.</p>}
                 {o.status === "shipped" && (o.carrier || o.tracking) && (
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <Truck className="w-4 h-4 text-muted" aria-hidden="true" />
@@ -200,15 +247,21 @@ export default function Sales() {
                       </Button>
                     )}
                     {o.status === "toPack" && (
-                      <Button variant="primary" className="text-sm px-3.5" onClick={() => packSale(o.id)}>
+                      <Button variant="primary" className="text-sm px-3.5" onClick={() => (packSale(o.id), tellShopify(o, "ready", `Order ${o.number} is packed.`))}>
                         <PackageCheck className="w-4 h-4" /> Mark packed
                       </Button>
                     )}
                     {o.status === "packed" && (
                       <>
-                        <Button variant="primary" className="text-sm px-3.5" onClick={() => setShipping(o)}>
-                          <Truck className="w-4 h-4" /> Ship
-                        </Button>
+                        {o.shipping?.kind === "pickup" ? (
+                          <Button variant="primary" className="text-sm px-3.5" onClick={() => (shipSale(o.id, { pickedUp: true }), tellShopify(o, "pickedUp", `Order ${o.number} is picked up.`))}>
+                            <PackageCheck className="w-4 h-4" /> Picked up
+                          </Button>
+                        ) : (
+                          <Button variant="primary" className="text-sm px-3.5" onClick={() => setShipping(o)}>
+                            <Truck className="w-4 h-4" /> Ship
+                          </Button>
+                        )}
                         <Button className="text-sm px-3.5" onClick={() => unpackSale(o.id)}>
                           <Undo2 className="w-4 h-4" /> Not packed
                         </Button>

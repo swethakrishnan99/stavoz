@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, isPickup, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -334,6 +334,36 @@ describe("Shopify webhooks and connecting", () => {
     expect(saved.body).toMatchObject({ data: { delivery: "Picked up", deliveredAt: expect.any(String) } });
   });
 
+  it("keeps how the order is delivered and paid, and how to reach the customer", () => {
+    const { sale } = salesOrderFrom(
+      { ...pickupOrder, shipping_lines: [{ title: "Shop location", code: "Pickup in store" }], phone: "+14165550199", email: "c@example.com", financial_status: "pending", payment_gateway_names: ["Cash on Delivery (COD)"] },
+      products,
+      "America/Toronto"
+    );
+    expect(sale).toMatchObject({ phone: "+14165550199", email: "c@example.com", shipping: { kind: "pickup", name: "Store pickup", place: "Shop location" }, payment: { method: "Cash on delivery", paid: false } });
+    expect(salesOrderFrom({ ...order, shipping_lines: [{ title: "Standard" }], financial_status: "paid", payment_gateway_names: ["shopify_payments"] }, products, "America/Toronto").sale).toMatchObject({
+      shipping: { kind: "ship", name: "Standard" },
+      payment: { method: "Card", paid: true },
+    });
+    expect(salesOrderFrom(order, products, "America/Toronto").sale).not.toHaveProperty("payment");
+  });
+
+  it("says payment and delivery in plain words", () => {
+    expect(paymentMethod(["bogus"])).toBe("Test payment");
+    expect(paymentMethod(["gift_card", "manual"])).toBe("Manual payment");
+    expect(paymentMethod([])).toBeUndefined();
+    expect(shippingOf({ shipping_address: null, shipping_lines: [{ title: "Pickup in store", code: "Pickup in store" }] })).toEqual({ kind: "pickup", name: "Store pickup" });
+  });
+
+  it("marks an order paid when Shopify says the payment came in", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const { sale } = salesOrderFrom({ ...pickupOrder, financial_status: "pending", payment_gateway_names: ["Cash on Delivery (COD)"] }, products, "America/Toronto");
+    vi.stubGlobal("fetch", fakeServers(calls, { ...sale, status: "shipped" }));
+    expect(await (await hook("orders/paid", { ...pickupOrder, financial_status: "paid", payment_gateway_names: ["Cash on Delivery (COD)"] })).json()).toEqual({ ok: true, paid: true });
+    const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
+    expect(saved.body).toMatchObject({ data: { status: "shipped", payment: { method: "Cash on delivery", paid: true } } });
+  });
+
   it("cancels an order cancelled in Shopify, and forgets the store when the app is removed", async () => {
     const calls: { url: string; method: string; body?: unknown }[] = [];
     const { sale } = salesOrderFrom(order, products, "America/Toronto");
@@ -500,5 +530,66 @@ describe("which Shopify location Stavoz keeps stock at", () => {
   it("only owners and managers choose, and only an active location", async () => {
     expect((await call("location", { locationId: "gid://shopify/Location/1" }, "Staff")).status).toBe(403);
     expect((await call("location", { locationId: "gid://shopify/Location/99" })).status).toBe(400);
+  });
+});
+
+describe("telling Shopify a pickup order is ready, or picked up", () => {
+  const env: Env = { ASSETS: { fetch: async () => new Response() }, SUPABASE_URL: "https://db.test", SUPABASE_PUBLISHABLE_KEY: "pub", SUPABASE_SERVICE_KEY: "service", SHOPIFY_CLIENT_ID: "client", SHOPIFY_CLIENT_SECRET: SECRET };
+  const BIZ = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+  const later = new Date(Date.UTC(2027, 5, 1)).toISOString();
+  const conn = { business_id: BIZ, shop: "stavoz-test.myshopify.com", shop_name: "Test", time_zone: "America/Toronto", access_token: "tok", refresh_token: "r", expires_at: later, location_id: "gid://shopify/Location/1", unmatched: [], pushed: {}, matched: 1, last_order_at: null, last_push_at: null, connected_at: later };
+  const run = async (step: string, shopify: (query: string) => unknown) => {
+    const sent: { query: string; variables: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/rest/v1/rpc/my_role")) return new Response(JSON.stringify("Staff"));
+        if (url.includes("shopify_connections")) return new Response(JSON.stringify([conn]));
+        if (url.includes("/graphql.json")) {
+          const body = JSON.parse(String(init!.body));
+          sent.push(body);
+          return new Response(JSON.stringify(shopify(body.query)));
+        }
+        return new Response("unexpected " + url, { status: 500 });
+      })
+    );
+    const res = await handleShopify(new Request("https://stavoz.app/api/shopify/fulfil", { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, orderId: "5814793224359", step }) }), env);
+    return { res, data: (await res.json()) as Record<string, unknown>, sent };
+  };
+  const orders = {
+    data: {
+      order: {
+        fulfillmentOrders: {
+          nodes: [
+            { id: "gid://shopify/FulfillmentOrder/1", status: "OPEN", deliveryMethod: { methodType: "PICK_UP" } },
+            { id: "gid://shopify/FulfillmentOrder/2", status: "CLOSED", deliveryMethod: { methodType: "PICK_UP" } },
+          ],
+        },
+      },
+    },
+  };
+  beforeEach(() => vi.useFakeTimers({ now: new Date(Date.UTC(2027, 4, 1)), toFake: ["Date"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("marks the open pickup ready, which emails the customer", async () => {
+    const { data, sent } = await run("ready", (q) => (q.includes("fulfillmentOrders") ? orders : { data: { fulfillmentOrderLineItemsPreparedForPickup: { userErrors: [] } } }));
+    expect(data).toEqual({ ok: true, done: 1 });
+    expect(sent[1].variables).toEqual({ input: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/1" }] } });
+  });
+
+  it("fulfils it when picked up, without another email", async () => {
+    const { data, sent } = await run("pickedUp", (q) => (q.includes("fulfillmentOrders") ? orders : { data: { fulfillmentCreate: { userErrors: [] } } }));
+    expect(data).toEqual({ ok: true, done: 1 });
+    expect(sent[1].variables).toEqual({ fulfillment: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/1" }], notifyCustomer: false } });
+  });
+
+  it("asks to reconnect when the store hasn't allowed it yet", async () => {
+    const { res, data } = await run("ready", () => ({ errors: [{ message: "Access denied for fulfillmentOrders field. Required access: `read_merchant_managed_fulfillment_orders`" }] }));
+    expect(res.status).toBe(409);
+    expect(String(data.error)).toContain("Disconnect Shopify, then Connect Shopify again");
   });
 });

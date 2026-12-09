@@ -27,6 +27,25 @@ describe("orders", () => {
     expect(within(card("#1043")).getByRole("link", { name: /Track parcel/ })).toHaveAttribute("href", expect.stringContaining("canadapost"));
   });
 
+  it("shows how a Shopify order is delivered and paid, and a pickup order is picked up instead of shipped", async () => {
+    renderApp(<App />, { route: "/orders" });
+    expect(within(card("#1043")).getByText("Standard shipping")).toBeInTheDocument();
+    expect(within(card("#1043")).getByText("Paid · Card")).toBeInTheDocument();
+    const pickup = card("#1044");
+    expect(within(pickup).getByText("Store pickup")).toBeInTheDocument();
+    expect(within(pickup).getByText("Cash on delivery")).toBeInTheDocument();
+    expect(within(pickup).getByText(/Mark packed also sets it Ready for pickup in Shopify/)).toBeInTheDocument();
+
+    await userEvent.click(within(pickup).getByRole("button", { name: "Mark packed" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Packed/ }));
+    expect(within(card("#1044")).getByText("Ready for pickup")).toBeInTheDocument();
+    expect(within(card("#1044")).queryByRole("button", { name: "Ship" })).not.toBeInTheDocument();
+    await userEvent.click(within(card("#1044")).getByRole("button", { name: "Picked up" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Order #1044 is picked up.");
+    await userEvent.click(screen.getByRole("tab", { name: /Delivered/ }));
+    expect(within(card("#1044")).getAllByText("Picked up").length).toBeGreaterThan(0);
+  });
+
   it("shows where to pick each item of an order to pack, in walking order", () => {
     renderApp(<App />, { route: "/orders" });
     const order = card("#1043");
@@ -81,7 +100,7 @@ describe("orders", () => {
   it("shows stock held for orders on the product page", () => {
     renderApp(<App />, { route: "/products/BKD-0006" });
     const onHand = within(screen.getByRole("region", { name: "Key numbers" })).getByText("On hand").parentElement!.textContent;
-    expect(onHand).toMatch(/5 available · 15 held for orders/);
+    expect(onHand).toMatch(/1 available · 19 held for orders/);
   });
 });
 

@@ -143,6 +143,17 @@ export interface SalesOrder {
   events?: PoEvent[]; // its history, oldest first
   note?: string;
   externalId?: string; // the order's id in the store it came from
+  phone?: string; // the customer's, from the store
+  email?: string;
+  shipping?: SaleShipping;
+  payment?: { method?: string; paid: boolean }; // e.g. { method: "Cash on delivery", paid: false }
+}
+
+/** How an order reaches the customer: picked up in store (and where), or shipped (and how) */
+export interface SaleShipping {
+  kind: "pickup" | "ship";
+  name: string; // "Store pickup", "Standard shipping"
+  place?: string; // the pickup location
 }
 
 export interface LocationInfo {
@@ -166,6 +177,12 @@ export interface Business {
   type: string; // template id, e.g. "bakery" or "retail"
   categories: string[];
   customFields: CustomField[];
+  /** Shown on packing slips */
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  logo?: string; // a small image as a data URL
   /** How often each device checks the cloud for the team's changes, in seconds; 0 is manual (missing: 5 minutes) */
   syncEvery?: SyncEvery;
 }
