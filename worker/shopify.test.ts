@@ -390,7 +390,7 @@ describe("Shopify webhooks and connecting", () => {
     const sorted = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("&");
     params.set("hmac", await mac(sorted, "hex"));
     const res = await handleShopify(new Request(`https://stavoz.app/api/shopify/callback?${params}`), env);
-    expect(res.headers.get("Location")).toBe("https://stavoz.app/settings?shopify=failed");
+    expect(res.headers.get("Location")).toBe("https://stavoz.app/settings/apps?shopify=failed");
   });
 
   describe("finishing after Shopify installed the app its own way", () => {

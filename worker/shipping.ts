@@ -101,7 +101,7 @@ export function ratesFrom(rates: EasyPostRate[]): Rate[] {
 /** What EasyPost said went wrong, in a sentence */
 export function easyPostError(body: unknown, status: number): string {
   const e = (body as { error?: { message?: string; errors?: { field?: string; message?: string }[] } } | null)?.error;
-  if (status === 401 || e?.message?.match(/api key/i)) return "EasyPost didn't accept the API key. Check it in Settings → Shipping labels.";
+  if (status === 401 || e?.message?.match(/api key/i)) return "EasyPost didn't accept the API key. Check it in Settings → Connected apps → Shipping labels.";
   const detail = e?.errors?.map((x) => [x.field, x.message].filter(Boolean).join(": ")).join("; ");
   return [e?.message, detail].filter(Boolean).join(" ") || `EasyPost didn't answer (${status}). Try again.`;
 }
@@ -136,7 +136,7 @@ async function connectionOf(env: Env, businessId: string): Promise<Connection | 
 async function usable(env: Env, request: Request, businessId: string) {
   if (!(await roleOf(env, request, businessId))) throw new ShippingError("Not allowed", 403);
   const c = await connectionOf(env, businessId);
-  if (!c) throw new ShippingError("Connect EasyPost first, in Settings → Shipping labels.", 404);
+  if (!c) throw new ShippingError("Connect EasyPost first, in Settings → Connected apps → Shipping labels.", 404);
   if (!(await isPro(env, businessId))) throw new ShippingError(NEEDS_PRO, 402);
   return c;
 }
@@ -200,7 +200,7 @@ async function rates(env: Env, request: Request) {
   const c = await usable(env, request, businessId);
   const f = clean(from);
   const t = clean(to);
-  if (missing(f).length) return json({ error: `Your ship-from address needs a ${missing(f).join(", ")}. Add it in Settings → Shipping labels.` }, 400);
+  if (missing(f).length) return json({ error: `Your ship-from address needs a ${missing(f).join(", ")}. Add it in Settings → Connected apps → Shipping labels.` }, 400);
   if (missing(t).length) return json({ error: `The customer's address needs a ${missing(t).join(", ")}.` }, 400);
   if (![parcel?.length, parcel?.width, parcel?.height, parcel?.weight].every((n) => Number(n) > 0)) return json({ error: "Enter the box size and weight." }, 400);
   const shipment = await easyPost<{ id: string; rates: EasyPostRate[]; messages?: { carrier?: string; message?: string }[] }>(c.api_key, "POST", "/shipments", {

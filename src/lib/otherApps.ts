@@ -38,7 +38,7 @@ const wholeOrBlank = (s: string) => {
 
 /** What a Shopify product file gets instead of an import */
 export const SHOPIFY_FILE =
-  "This is a Shopify export. Connect your store in Settings → Shopify and choose Import products there: it brings in stock too, which Shopify's files often leave out.";
+  "This is a Shopify export. Connect your store in Settings → Connected apps → Shopify and choose Import products there: it brings in stock too, which Shopify's files often leave out.";
 
 /**
  * Turns a QuickBooks product export into Stavoz's product spreadsheet.

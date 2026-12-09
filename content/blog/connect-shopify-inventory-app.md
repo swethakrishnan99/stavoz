@@ -57,7 +57,7 @@ If you already sell on Shopify and your stock there is right, importing brings i
 
 ## Doing it in Stavoz
 
-In [Stavoz](/), go to **Settings → Shopify** and click **Connect Shopify**. The card shows **"Stock goes to"** the Shopify location it updates; with more than one location, you can pick it there. Then click **Import products**: your Shopify products come in with their stock, prices, costs and pictures, and you see the list before anything changes. After that, Shopify orders show up in **Orders** to pack, and Shopify shows what's available in Stavoz a few seconds after any change.
+In [Stavoz](/), go to **Settings → Connected apps → Shopify** and click **Connect Shopify**. The card shows **"Stock goes to"** the Shopify location it updates; with more than one location, you can pick it there. Then click **Import products**: your Shopify products come in with their stock, prices, costs and pictures, and you see the list before anything changes. After that, Shopify orders show up in **Orders** to pack, and Shopify shows what's available in Stavoz a few seconds after any change.
 
 Before you go live, [place a few test orders](/blog/test-shopify-orders-without-paying/) to see the whole thing work. If you offer local pickup or cash on delivery, here's [a simple routine for both](/blog/shopify-local-pickup-cash-on-delivery/).
 

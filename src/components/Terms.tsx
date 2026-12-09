@@ -73,7 +73,7 @@ export default function Terms() {
             </li>
             <li>
               <strong>Renewing.</strong> Pro renews by itself each month or year until you cancel. You can cancel or switch between monthly and yearly
-              at any time in Settings → Account → Plan (or in Shopify, if Shopify bills you).
+              at any time in Settings → Plan (or in Shopify, if Shopify bills you).
             </li>
             <li>
               <strong>Cancelling.</strong> You keep Pro until the end of the time you've paid for, then go back to Free. Nothing is deleted; Pro

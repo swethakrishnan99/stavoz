@@ -233,3 +233,11 @@ body {
 .box-head + .border-t {
   border-top-color: transparent;
 }
+
+/* Tab rows that scroll sideways on a phone, without a scrollbar under them */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

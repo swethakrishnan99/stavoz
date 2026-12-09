@@ -7,7 +7,7 @@ describe("Square in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("asks to save the business to the cloud first", () => {
-    renderApp(<App />, { route: "/settings" });
+    renderApp(<App />, { route: "/settings/apps?open=square" });
     const box = screen.getByRole("region", { name: "Square" });
     expect(box).toHaveTextContent("Sign in and save your business to the cloud first");
   });

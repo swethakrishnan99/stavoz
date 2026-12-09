@@ -89,7 +89,7 @@ export default function ImportProducts({ onClose, onDone }: { onClose: () => voi
         <p className="text-muted leading-relaxed">
           <strong className="text-ink">Moving from QuickBooks?</strong> Upload the products file you exported from it as it is.
           New products go to {locationNames[0] ?? "your first location"}, counted in pcs, and you can change either afterwards.{" "}
-          <strong className="text-ink">Selling on Shopify?</strong> Connect your store in Settings → Shopify and choose Import products there instead: it brings in your stock too.
+          <strong className="text-ink">Selling on Shopify?</strong> Connect your store in Settings → Connected apps → Shopify and choose Import products there instead: it brings in your stock too.
         </p>
         <button
           type="button"

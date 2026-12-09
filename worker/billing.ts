@@ -186,8 +186,8 @@ async function checkout(env: Env, request: Request) {
       // a business with a GST/HST or VAT number can add it, and it's on their invoices
       tax_id_collection: { enabled: "true" },
     }),
-    success_url: `${origin}/settings/account?billing=success`,
-    cancel_url: `${origin}/settings/account?billing=cancelled`,
+    success_url: `${origin}/settings/plan?billing=success`,
+    cancel_url: `${origin}/settings/plan?billing=cancelled`,
   });
   return json({ url: session.url });
 }
@@ -199,7 +199,7 @@ async function portal(env: Env, request: Request) {
   if ((await roleOf(env, request, businessId)) !== "Owner") return json({ error: "Only the owner can change the plan." }, 403);
   const s = await subscriptionOf(env, businessId);
   if (!s?.stripe_customer) return json({ error: "There's no card payment for this business." }, 404);
-  const session = await stripe<{ url: string }>(env, "POST", "billing_portal/sessions", { customer: s.stripe_customer, return_url: `${new URL(request.url).origin}/settings/account` });
+  const session = await stripe<{ url: string }>(env, "POST", "billing_portal/sessions", { customer: s.stripe_customer, return_url: `${new URL(request.url).origin}/settings/plan` });
   return json({ url: session.url });
 }
 
@@ -291,7 +291,7 @@ async function shopifyReturn(env: Env, request: Request, clientId: string) {
   const conn = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(shop) ? await connectionWhere(env, `shop=eq.${shop}`) : null;
   if (conn) await syncShopifyPlan(env, conn).catch((e) => console.error("shopify plan", e));
   // Back into Stavoz inside the admin, on the plan page
-  return Response.redirect(conn ? `https://${conn.shop}/admin/apps/${clientId}/settings/account?billing=done` : "https://stavoz.app/", 302);
+  return Response.redirect(conn ? `https://${conn.shop}/admin/apps/${clientId}/settings/plan?billing=done` : "https://stavoz.app/", 302);
 }
 
 /** POST /api/billing/shopify/cancel (inside the Shopify admin): back to Free */

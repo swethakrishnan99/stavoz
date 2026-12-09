@@ -11,10 +11,11 @@ import { useAuth } from "../state/authContext";
 import { embeddedLinkCode, shopifyLink, SHOPIFY_RESULTS, shopifyInstalled, shouldRetryLaunch, takeShopifyLaunch, shopifyConnectUrl, shopifyDisconnect, shopifyPush, shopifyStatus, type ShopifyStatus } from "../lib/shopifyApi";
 import ProNotice from "./ProNotice";
 import { usePlan } from "../state/planContext";
+import { cardFrame, useAppRow } from "../lib/appRow";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Settings → Business: connect a Shopify store. Orders come in to pack; available stock goes out to the store. */
+/** Settings → Connected apps: connect a Shopify store. Orders come in to pack; available stock goes out to the store. */
 export default function ShopifyCard() {
   const { cloud, can } = useInventory();
   const auth = useAuth();
@@ -135,14 +136,26 @@ export default function ShopifyCard() {
       setConfirming(false);
     });
 
+  const inRow = useAppRow(!businessId
+      ? { label: "Not connected", tone: "off", attention: !!result }
+      : !state
+        ? null
+        : state.connected
+          ? state.ordersRefused
+            ? { label: "Orders blocked", tone: "warn", summary: `${state.shopName || state.shop} · Shopify isn't sending orders`, attention: true }
+            : { label: "Connected", tone: "on", summary: `${state.shopName || state.shop} · orders come in`, attention: !!result || launching }
+          : { label: "Not connected", tone: "off", attention: !!result || !!launch });
+
   return (
-    <section ref={cardRef} aria-labelledby="shopify-h" className="bg-card border border-line rounded-[14px] p-5">
-      <div className="box-head">
-        <h2 id="shopify-h" className="text-lg font-bold">
-          Shopify
-        </h2>
-        <p className="text-[13px] text-muted mt-0.5">Web orders come in to pack, and your store shows what you really have.</p>
-      </div>
+    <section ref={cardRef} aria-labelledby={inRow ? undefined : "shopify-h"} className={cardFrame(inRow)}>
+      {!inRow && (
+        <div className="box-head">
+          <h2 id="shopify-h" className="text-lg font-bold">
+            Shopify
+          </h2>
+          <p className="text-[13px] text-muted mt-0.5">Web orders come in to pack, and your store shows what you really have.</p>
+        </div>
+      )}
       {businessId && state?.configured && (
         <ProNotice
           className="mb-4"
@@ -242,7 +255,7 @@ export default function ShopifyCard() {
             <div className="rounded-xl border border-line p-4 flex flex-col gap-2 text-sm">
               <p className="font-semibold">Already use Stavoz at stavoz.app?</p>
               <p className="text-muted">
-                Move this store to that business: get a code here, then type it at stavoz.app in Settings → Shopify. What's in this store's Stavoz now is replaced by that business.
+                Move this store to that business: get a code here, then type it at stavoz.app in Settings → Connected apps → Shopify. What's in this store's Stavoz now is replaced by that business.
               </p>
               {linkCode ? (
                 <p role="status">

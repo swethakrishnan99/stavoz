@@ -618,7 +618,7 @@ export async function redactShop(env: Env, shop: string) {
 /** GET /api/shopify/callback: Shopify sends the owner back here after they allow access */
 async function callback(env: Env, request: Request, ctx?: { waitUntil(p: Promise<unknown>): void }) {
   const url = new URL(request.url);
-  const back = (result: string) => Response.redirect(`${url.origin}/settings?shopify=${result}`, 302);
+  const back = (result: string) => Response.redirect(`${url.origin}/settings/apps?shopify=${result}`, 302);
   if (!shopifyConfigured(env)) return back("failed");
   const shop = url.searchParams.get("shop") ?? "";
   const code = url.searchParams.get("code");
@@ -838,7 +838,7 @@ const MARK_PAID = `mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(inp
 const SHOPIFY_CARRIERS: Record<string, string> = { DHL: "DHL Express" };
 
 type FulfilStep = "ready" | "pickedUp" | "shipped" | "paid";
-const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings, Business tab, Shopify: click Disconnect Shopify, then Connect Shopify again.";
+const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings, Connected apps tab, Shopify: click Disconnect Shopify, then Connect Shopify again.";
 
 /**
  * POST /api/shopify/fulfil { businessId, orderId, step, carrier?, tracking? } → tells Shopify what happened to an order in Stavoz.

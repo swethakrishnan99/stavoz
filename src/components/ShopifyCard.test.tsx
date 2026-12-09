@@ -12,7 +12,7 @@ describe("Shopify in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("asks to save the business to the cloud first", () => {
-    renderApp(<App />, { route: "/settings" });
+    renderApp(<App />, { route: "/settings/apps?open=shopify" });
     expect(screen.getByRole("region", { name: "Shopify" })).toHaveTextContent("Sign in and save your business to the cloud first");
   });
 

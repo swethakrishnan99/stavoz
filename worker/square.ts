@@ -139,7 +139,7 @@ async function connect(env: Env, request: Request) {
 /** GET /api/square/callback?code&state: Square sends the owner back here after they allow (or deny) access */
 async function callback(env: Env, request: Request) {
   const url = new URL(request.url);
-  const back = (result: string) => Response.redirect(`${url.origin}/settings?square=${result}`, 302);
+  const back = (result: string) => Response.redirect(`${url.origin}/settings/apps?square=${result}`, 302);
   const businessId = await readState(url.searchParams.get("state") ?? "", env.SQUARE_APP_SECRET ?? "");
   const code = url.searchParams.get("code");
   if (!businessId || !code) return back(url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed");

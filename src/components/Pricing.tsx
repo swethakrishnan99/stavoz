@@ -76,7 +76,7 @@ export default function Pricing() {
           <button type="button" onClick={start} className="mt-7 h-12 rounded-xl bg-navy text-white font-bold hover:bg-navy-700 cursor-pointer">
             {inBeta() ? "Join the free beta" : "Start free, then try Pro"}
           </button>
-          <p className="mt-2 text-[13px] text-muted">{inBeta() ? "No card needed. Pro is on for every business until the beta ends." : "Set up your business, then start the trial in Settings → Account → Plan."}</p>
+          <p className="mt-2 text-[13px] text-muted">{inBeta() ? "No card needed. Pro is on for every business until the beta ends." : "Set up your business, then start the trial in Settings → Plan."}</p>
         </section>
       </div>
 

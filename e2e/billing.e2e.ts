@@ -21,7 +21,7 @@ test("a Free business starts its 14-day Pro trial by card", async ({ page, conte
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ url: "https://checkout.stripe.com/c/pay/cs_test_1" }) });
   });
   // Stripe's page: paying sends the owner back to Stavoz
-  await context.route("https://checkout.stripe.com/**", (route) => ((paid = true), route.fulfill({ status: 302, headers: { Location: `${app()}/settings/account?billing=success` } })));
+  await context.route("https://checkout.stripe.com/**", (route) => ((paid = true), route.fulfill({ status: 302, headers: { Location: `${app()}/settings/plan?billing=success` } })));
 
   await page.goto("/login");
   await page.getByLabel("Email").fill(cloud.user.email);
@@ -30,7 +30,7 @@ test("a Free business starts its 14-day Pro trial by card", async ({ page, conte
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText("Free plan ·")).toBeVisible();
 
-  await page.goto("/settings/account");
+  await page.goto("/settings/plan");
   const card = page.getByRole("region", { name: "Plan" });
   await expect(card).toContainText("You're on Free");
   await card.getByRole("button", { name: "Start 14-day free trial" }).click();
@@ -54,7 +54,7 @@ test("during the free beta, every business has Pro for free and can't be charged
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
-  await page.goto("/settings/account");
+  await page.goto("/settings/plan");
   const card = page.getByRole("region", { name: "Plan" });
   await expect(card).toContainText("Pro, free during the beta");
   await expect(card).toContainText("until April 1, 2027");

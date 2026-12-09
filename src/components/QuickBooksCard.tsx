@@ -7,6 +7,7 @@ import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import ProNotice from "./ProNotice";
 import { usePlan } from "../state/planContext";
+import { cardFrame, useAppRow } from "../lib/appRow";
 import {
   QUICKBOOKS_RESULTS,
   quickbooksConnectUrl,
@@ -34,7 +35,7 @@ const CHANNELS: { id: Channel; label: string }[] = [
 
 const select = "h-11 px-3 rounded-[10px] border border-input bg-white text-[15px] font-normal text-ink outline-none focus:border-ink";
 
-/** Settings → Business: received deliveries go to QuickBooks as bills, finished orders as sales receipts, returns as refunds */
+/** Settings → Connected apps: received deliveries go to QuickBooks as bills, finished orders as sales receipts, returns as refunds */
 export default function QuickBooksCard() {
   const { cloud, can } = useInventory();
   const auth = useAuth();
@@ -131,14 +132,26 @@ export default function QuickBooksCard() {
   const banks = options?.accounts.filter((a) => ["Bank", "Credit Card"].includes(a.type)) ?? [];
   const costs = options?.accounts.filter((a) => ["Other Current Asset", "Cost of Goods Sold", "Expense", "Other Expense"].includes(a.type)) ?? [];
 
+  const inRow = useAppRow(!businessId
+      ? { label: "Not connected", tone: "off", attention: !!result }
+      : !state
+        ? null
+        : state.connected
+          ? state.lastError
+            ? { label: "Needs a look", tone: "warn", summary: `${state.companyName || "QuickBooks"} · something didn't send`, attention: true }
+            : { label: state.sandbox ? "Sandbox" : "Connected", tone: state.sandbox ? "warn" : "on", summary: `${state.companyName || "QuickBooks"} · bills and sales go to your books`, attention: !!result }
+          : { label: "Not connected", tone: "off", attention: !!result });
+
   return (
-    <section ref={cardRef} aria-labelledby="quickbooks-h" className="bg-card border border-line rounded-[14px] p-5">
-      <div className="box-head">
-        <h2 id="quickbooks-h" className="text-lg font-bold">
-          QuickBooks
-        </h2>
-        <p className="text-[13px] text-muted mt-0.5">Supplier deliveries become bills and finished orders become sales, without typing them twice.</p>
-      </div>
+    <section ref={cardRef} aria-labelledby={inRow ? undefined : "quickbooks-h"} className={cardFrame(inRow)}>
+      {!inRow && (
+        <div className="box-head">
+          <h2 id="quickbooks-h" className="text-lg font-bold">
+            QuickBooks
+          </h2>
+          <p className="text-[13px] text-muted mt-0.5">Supplier deliveries become bills and finished orders become sales, without typing them twice.</p>
+        </div>
+      )}
       {businessId && state?.configured && <ProNotice className="mb-4" what="supplier bills, sales and refunds go to QuickBooks by themselves." />}
 
       {result && (
