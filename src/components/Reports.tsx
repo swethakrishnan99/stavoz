@@ -261,14 +261,14 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         />
       </section>
 
-      <div className="anim-stagger grid lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4 items-stretch">
+      <div className="anim-stagger grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4 items-stretch">
         <Card id="flow-h" title={`Stock in vs out per ${period.bucket}`} subtitle="Value at cost">
           <FlowChart buckets={report.buckets} unit={period.bucket} />
         </Card>
         <TopItems used={report.topUsed} wasted={report.topWaste} />
       </div>
 
-      <div className="anim-stagger grid lg:grid-cols-2 gap-4 items-stretch">
+      <div className="anim-stagger grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         <Card id="channel-h" title="Sales by channel" subtitle={salesTotal > 0 ? `${money(salesTotal)} in this period, at the price sold for` : "At the price sold for"}>
           {channels.length === 0 ? (
             <p className="text-sm text-muted py-4">No sales in this period. Sales recorded on products, Square sales and shipped orders show up here.</p>
@@ -315,23 +315,26 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
           <p className="text-sm text-muted py-2">Nice: no stock is sitting still.</p>
         ) : (
           <div className="overflow-x-auto -mx-5 px-5">
-            <table className="w-full min-w-[480px] border-collapse text-sm">
+            <table className="w-full sm:min-w-[480px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-muted">
                   <th scope="col" className="py-2 font-semibold">Product</th>
                   <th scope="col" className="py-2 px-3 font-semibold text-right">On hand</th>
-                  <th scope="col" className="py-2 px-3 font-semibold">Last went out</th>
+                  <th scope="col" className="hidden sm:table-cell py-2 px-3 font-semibold">Last went out</th>
                   <th scope="col" className="py-2 font-semibold text-right">Value</th>
                 </tr>
               </thead>
               <tbody>
                 {quiet.slice(0, 8).map((q) => (
                   <tr key={q.id} className="border-t border-line-soft">
-                    <td className="py-3 font-semibold">{q.name}</td>
+                    <td className="py-3 font-semibold">
+                      {q.name}
+                      <span className="sm:hidden block text-[13px] font-normal text-muted">Last went out: {q.lastOut ? dayLabel(q.lastOut) : "not in the history"}</span>
+                    </td>
                     <td className="py-3 px-3 text-right">
                       {q.qty} {q.unit}
                     </td>
-                    <td className="py-3 px-3 text-muted">{q.lastOut ? dayLabel(q.lastOut) : "Not in the history"}</td>
+                    <td className="hidden sm:table-cell py-3 px-3 text-muted">{q.lastOut ? dayLabel(q.lastOut) : "Not in the history"}</td>
                     <td className="py-3 text-right font-semibold">{money(q.value)}</td>
                   </tr>
                 ))}
@@ -375,13 +378,13 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
         }
       >
         <div className="overflow-x-auto -mx-5 px-5">
-          <table className="w-full min-w-[560px] border-collapse text-sm">
+          <table className="w-full sm:min-w-[560px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-muted">
                 <th scope="col" className="py-2 font-semibold">Product</th>
-                <th scope="col" className="py-2 px-3 font-semibold">Location</th>
+                <th scope="col" className="hidden sm:table-cell py-2 px-3 font-semibold">Location</th>
                 <th scope="col" className="py-2 px-3 font-semibold text-right">On hand</th>
-                <th scope="col" className="py-2 px-3 font-semibold text-right">Reorder at</th>
+                <th scope="col" className="hidden sm:table-cell py-2 px-3 font-semibold text-right">Reorder at</th>
                 <th scope="col" className="py-2 px-3 font-semibold">Status</th>
                 <th scope="col" className="py-2 font-semibold text-right">Suggested order</th>
               </tr>
@@ -389,10 +392,15 @@ export default function Reports({ onOrderBySupplier }: { onOrderBySupplier: () =
             <tbody>
               {reorderPage.map((i) => (
                 <tr key={i.id} className="border-t border-line-soft">
-                  <td className="py-3 font-semibold">{i.name}</td>
-                  <td className="py-3 px-3">{i.loc}</td>
+                  <td className="py-3 font-semibold">
+                    {i.name}
+                    <span className="sm:hidden block text-[13px] font-normal text-muted">
+                      {i.loc} · reorder at {i.reorder}
+                    </span>
+                  </td>
+                  <td className="hidden sm:table-cell py-3 px-3">{i.loc}</td>
                   <td className="py-3 px-3 text-right">{i.left}</td>
-                  <td className="py-3 px-3 text-right text-muted">{i.reorder}</td>
+                  <td className="hidden sm:table-cell py-3 px-3 text-right text-muted">{i.reorder}</td>
                   <td className="py-3 px-3"><StatusChip status={i.status} label={i.status === "out" ? "Out" : "Low"} /></td>
                   <td className="py-3 text-right font-semibold">{suggestedOrder(i)}</td>
                 </tr>
