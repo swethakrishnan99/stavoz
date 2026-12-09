@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
-import { CheckCircle2, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { AlertTriangle, CheckCircle2, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import Button from "./Button";
 import { isEmbedded } from "../lib/embedded";
 import { useConnectResult } from "../lib/connectResult";
@@ -176,6 +176,21 @@ export default function ShopifyCard() {
               </span>
             </span>
           </p>
+          {state.ordersRefused && (
+            <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warning-100 border border-warning-border p-4 text-sm">
+              <AlertTriangle className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold text-warning">Orders aren't coming in from Shopify yet</p>
+                <p className="mt-1">
+                  Shopify hasn't let Stavoz see order details (names and addresses for the packing slip), so new orders won't appear in Orders. Stock still goes to Shopify. Stavoz asks again each time you
+                  open this page.{" "}
+                  <Link to="/help#shopify-orders" className="font-semibold text-navy-700 underline underline-offset-2">
+                    What to do
+                  </Link>
+                </p>
+              </div>
+            </div>
+          )}
           {!!state.unmatched?.length && (
             <div className="rounded-xl bg-warning-100 border border-warning-border p-4 text-sm">
               <p className="font-semibold text-warning">Ordered in Shopify but not found in Stavoz</p>

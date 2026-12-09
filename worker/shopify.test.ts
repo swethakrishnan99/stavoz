@@ -593,3 +593,134 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     expect(String(data.error)).toContain("Disconnect Shopify, then Connect Shopify again");
   });
 });
+
+describe("telling the owner when Shopify won't send orders", () => {
+  const env: Env = {
+    ASSETS: { fetch: async () => new Response() },
+    SUPABASE_URL: "https://db.test",
+    SUPABASE_PUBLISHABLE_KEY: "pub",
+    SUPABASE_SERVICE_KEY: "service",
+    SHOPIFY_CLIENT_ID: "client",
+    SHOPIFY_CLIENT_SECRET: SECRET,
+  };
+  const BIZ = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+  const later = new Date(Date.UTC(2027, 5, 1)).toISOString();
+  const connWith = (pushed: Record<string, number>) => ({
+    business_id: BIZ,
+    shop: "stavoz-test.myshopify.com",
+    shop_name: "Test",
+    time_zone: "America/Toronto",
+    access_token: "tok",
+    refresh_token: "r",
+    expires_at: later,
+    location_id: "gid://shopify/Location/1",
+    unmatched: [],
+    pushed,
+    matched: 1,
+    last_order_at: null,
+    last_push_at: null,
+    connected_at: later,
+  });
+  const status = async (
+    pushed: Record<string, number>,
+    ordersWebhooks: number,
+  ) => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ url, method, body });
+        if (url.includes("/rest/v1/rpc/my_role"))
+          return new Response(JSON.stringify("Owner"));
+        if (url.includes("/graphql.json")) {
+          if (String(body.query).includes("webhookSubscriptionCreate"))
+            return new Response(
+              JSON.stringify({
+                data: {
+                  webhookSubscriptionCreate: {
+                    userErrors: ordersWebhooks
+                      ? []
+                      : [
+                          {
+                            message:
+                              "This app is not approved to subscribe to webhook topics containing protected customer data.",
+                          },
+                        ],
+                  },
+                },
+              }),
+            );
+          return new Response(
+            JSON.stringify({
+              data: {
+                webhookSubscriptions: {
+                  nodes: Array.from({ length: ordersWebhooks }, (_, i) => ({
+                    id: `w${i}`,
+                  })),
+                },
+              },
+            }),
+          );
+        }
+        if (url.includes("shopify_connections"))
+          return new Response(
+            method === "GET" ? JSON.stringify([connWith(pushed)]) : null,
+            { status: 200 },
+          );
+        return new Response("unexpected " + url, { status: 500 });
+      }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await handleShopify(
+      new Request("https://stavoz.app/api/shopify/status", {
+        method: "POST",
+        headers: { Authorization: "Bearer user" },
+        body: JSON.stringify({ businessId: BIZ }),
+      }),
+      env,
+    );
+    return { data: (await res.json()) as { ordersRefused: boolean }, calls };
+  };
+  beforeEach(() =>
+    vi.useFakeTimers({ now: new Date(Date.UTC(2027, 4, 1)), toFake: ["Date"] }),
+  );
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("says so when Shopify refuses the order webhooks, and remembers it", async () => {
+    const { data, calls } = await status({ webhooks: 3 }, 0);
+    expect(data.ordersRefused).toBe(true);
+    expect(
+      calls.find(
+        (c) => c.url.includes("shopify_connections") && c.method === "PATCH",
+      )!.body,
+    ).toEqual({ pushed: { webhooks: 3, orders: 0 } });
+  });
+
+  it("asks again while refused, and clears the warning once Shopify allows it", async () => {
+    const { data, calls } = await status({ webhooks: 3, orders: 0 }, 1);
+    expect(data.ordersRefused).toBe(false);
+    expect(
+      calls.some((c) =>
+        String((c.body as { query?: string } | undefined)?.query).includes(
+          "webhookSubscriptionCreate",
+        ),
+      ),
+    ).toBe(true);
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({
+      pushed: { webhooks: 3, orders: 1 },
+    });
+  });
+
+  it("doesn't ask Shopify again once orders are coming in", async () => {
+    const { data, calls } = await status({ webhooks: 3, orders: 1 }, 1);
+    expect(data.ordersRefused).toBe(false);
+    expect(calls.some((c) => c.url.includes("/graphql.json"))).toBe(false);
+  });
+});
