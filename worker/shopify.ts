@@ -11,10 +11,10 @@ import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, 
 
 export const SHOPIFY_API = "2026-10";
 export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders", "write_fulfillments"];
-const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "REFUNDS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
-const WEBHOOKS_VERSION = 4;
+const WEBHOOKS_VERSION = 5; // 5: refunds
 
 export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
 
@@ -67,8 +67,19 @@ export interface ShopifyOrder {
   payment_gateway_names?: string[] | null;
   customer?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
   shipping_address?: { name?: string | null; company?: string | null; phone?: string | null; country_code?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
-  line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
-  shipping_lines?: { title?: string | null; code?: string | null; price?: string | null }[];
+  line_items: {
+    id: number | string;
+    title: string;
+    variant_title?: string | null;
+    variant_id?: number | string | null;
+    sku?: string | null;
+    quantity: number;
+    price: string;
+    requires_shipping?: boolean;
+    discount_allocations?: { amount: string }[]; // discount codes and automatic discounts, spread over the lines
+  }[];
+  shipping_lines?: { title?: string | null; code?: string | null; price?: string | null; discount_allocations?: { amount: string }[] }[];
+  total_price?: string | null; // what the customer paid: items after discounts, shipping and tax
   test?: boolean; // placed with a test payment (the store in test mode)
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
 }
@@ -77,8 +88,15 @@ export interface SaleLine {
   productId: string; // empty when nothing in Stavoz matches
   name: string;
   qty: number;
-  price: number;
+  price: number; // per unit, after any discount
+  listPrice?: number; // per unit before the discount, when there was one
+  uid?: string; // the line's id in Shopify, to match refunds
+  returned?: number; // how many came back into stock
+  refunded?: number; // how many were refunded in Shopify
 }
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+const sumOf = (a?: { amount: string }[]) => (a ?? []).reduce((n, d) => n + (Number(d.amount) || 0), 0);
 
 const variantOf = (v?: string | null) => (v && v !== "Default Title" ? v : undefined);
 
@@ -100,7 +118,7 @@ export const isPaid = (status?: string | null) => status === "paid" || status ==
 export function shippingOf(order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">): { kind: "pickup" | "ship"; name: string; place?: string; charged?: number } | undefined {
   const line = order.shipping_lines?.[0];
   // What the customer paid for shipping, to set against what the label costs
-  const charged = order.shipping_lines?.reduce((n, l) => n + (Number(l.price) || 0), 0) ?? 0;
+  const charged = order.shipping_lines?.reduce((n, l) => n + (Number(l.price) || 0) - sumOf(l.discount_allocations), 0) ?? 0;
   const paid = charged > 0 ? { charged: Math.round(charged * 100) / 100 } : {};
   if (isPickup(order)) {
     const place = [line?.title, line?.code].find((x) => x && !/pick\s*-?\s*up/i.test(x));
@@ -124,7 +142,11 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
       const p = matchProduct(sold, products);
       const name = sold.variation ? `${l.title}, ${sold.variation}` : l.title;
       if (!p) unmatched.push({ name, ...(l.sku && { sku: l.sku }) });
-      return { productId: p?.id ?? "", name: p?.name ?? name, qty: l.quantity, price: Number(l.price) || 0 };
+      const list = Number(l.price) || 0;
+      const off = sumOf(l.discount_allocations);
+      // A discount lowers what each unit actually brought in (reports and QuickBooks use this price)
+      const price = off > 0 ? Math.round(((list * l.quantity - off) / l.quantity) * 10000) / 10000 : list;
+      return { productId: p?.id ?? "", name: p?.name ?? name, qty: l.quantity, price, ...(off > 0 && { listPrice: list }), uid: String(l.id) };
     });
   const a = order.shipping_address;
   const person = [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(" ");
@@ -158,6 +180,7 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
     ...(shipping && { shipping }),
     ...((method || order.financial_status) && { payment: { ...(method && { method }), paid: isPaid(order.financial_status) } }),
     ...(order.note && { note: order.note }),
+    ...(Number(order.total_price) > 0 && { customerPaid: cents(Number(order.total_price)) }),
     at: localStamp(order.created_at, timeZone),
     lines,
     status: "toPack",
@@ -183,6 +206,90 @@ export function shippedMovements(sale: { externalId?: string; number: string; cu
     if (!p) return [];
     return [{ id: `shopify-${sale.externalId}-${id}`.slice(0, 200), kind: "out", qty, unit: p.unit, productId: id, product: p.name, reason: "Sold", note: `Order ${sale.number} · Shopify · ${sale.customer}`, loc: p.loc, who: "Shopify", at, unitCost: p.unitCost }];
   });
+}
+
+// ── Refunds made in Shopify ────────────────────────────────────────────────────────────────────
+
+export interface ShopifyRefund {
+  id: number | string;
+  order_id: number | string;
+  created_at?: string;
+  note?: string | null;
+  refund_line_items?: {
+    line_item_id: number | string;
+    quantity: number;
+    restock_type?: string | null; // return, cancel, legacy_restock: the items go back; no_restock: they don't
+    line_item?: { title?: string; variant_title?: string | null; sku?: string | null } | null;
+  }[];
+  transactions?: { amount: string; kind?: string; status?: string }[];
+}
+
+type RefundableSale = {
+  status: string;
+  number: string;
+  customer: string;
+  externalId?: string;
+  lines: SaleLine[];
+  events?: SaleEvent[];
+  payment?: { method?: string; paid: boolean; refunded?: number };
+  refunds?: string[];
+};
+
+/**
+ * What a refund in Shopify changes in Stavoz. Before it ships, refunded items come off the order (it holds
+ * less stock; all refunded: cancelled). After it ships, restocked items come back into stock, except what
+ * was already returned in Stavoz. The money refunded is added up on the order. Null: already recorded.
+ */
+export function refundChanges<T extends RefundableSale>(sale: T, refund: ShopifyRefund, products: StavozProduct[], at: string): { sale: T; movements: ReturnType<typeof shippedMovements>; restocked: number; amount: number } | null {
+  const rid = String(refund.id);
+  if (sale.refunds?.includes(rid)) return null; // Shopify repeats webhooks
+  const amount = cents((refund.transactions ?? []).filter((t) => (!t.kind || t.kind === "refund") && (!t.status || t.status === "success")).reduce((n, t) => n + (Number(t.amount) || 0), 0));
+  const open = sale.status === "toPack" || sale.status === "packed";
+  const lines = sale.lines.map((l) => ({ ...l }));
+  const back: { productId: string; qty: number }[] = [];
+  let count = 0;
+  for (const r of refund.refund_line_items ?? []) {
+    if (!(r.quantity > 0)) continue;
+    const name = r.line_item?.title ? (variantOf(r.line_item.variant_title) ? `${r.line_item.title}, ${variantOf(r.line_item.variant_title)}` : r.line_item.title) : "";
+    // Orders from before line ids were kept: match by name
+    const line = lines.find((l) => l.uid === String(r.line_item_id)) ?? lines.find((l) => !l.uid && (l.name === name || l.name === r.line_item?.title));
+    if (!line) continue;
+    count += r.quantity;
+    line.refunded = Math.min(line.qty + (line.refunded ?? 0), (line.refunded ?? 0) + r.quantity);
+    if (sale.status === "cancelled") continue;
+    if (open) {
+      line.qty = Math.max(0, line.qty - r.quantity); // it won't ship, so it holds no stock
+    } else if (r.restock_type !== "no_restock" && line.productId) {
+      const qty = Math.min(r.quantity, line.qty - (line.returned ?? 0)); // already returned in Stavoz: not twice
+      if (qty > 0) {
+        line.returned = (line.returned ?? 0) + qty;
+        back.push({ productId: line.productId, qty });
+      }
+    }
+  }
+  const restocked = back.reduce((n, b) => n + b.qty, 0);
+  const movements = shippedMovements({ externalId: sale.externalId, number: sale.number, customer: sale.customer, lines: back.map((b) => ({ productId: b.productId, name: "", qty: b.qty, price: 0 })) }, products, at).map((m) => ({
+    ...m,
+    id: `shopify-refund-${rid}-${m.productId}`.slice(0, 200),
+    kind: "in",
+    reason: "Customer return",
+    note: `Order ${sale.number} · refunded in Shopify`,
+  }));
+  const allGone = open && lines.every((l) => l.qty === 0);
+  const words = [amount > 0 ? `Refunded $${amount.toFixed(2)}` : "Refund", count ? `${count} ${count === 1 ? "item" : "items"}` : "", restocked ? `${restocked} back in stock` : "", allGone ? "order cancelled" : ""].filter(Boolean).join(" · ");
+  return {
+    sale: {
+      ...sale,
+      lines: open ? lines.filter((l) => l.qty > 0 || allGone) : lines,
+      ...(allGone && { status: "cancelled" }),
+      ...(amount > 0 && { payment: { ...(sale.payment ?? { paid: true }), refunded: cents((sale.payment?.refunded ?? 0) + amount) } }),
+      refunds: [...(sale.refunds ?? []), rid],
+      events: [...(sale.events ?? []), { at, what: words, who: "Shopify" }],
+    },
+    movements,
+    restocked,
+    amount,
+  };
 }
 
 export interface StockProduct extends StavozProduct {
@@ -1136,6 +1243,27 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
   }
 
   if (topic === "fulfillment_events/create") return json(await deliveryUpdate(env, conn, body as unknown as FulfillmentEvent));
+
+  if (topic === "refunds/create") {
+    const refund = body as unknown as ShopifyRefund;
+    const rid = `shopify-${refund.order_id}`;
+    const refunded = await recordById<RefundableSale>(env, conn.business_id, "sales", rid);
+    if (!refunded) return json({ ok: true });
+    const change = refundChanges(refunded, refund, products, localStamp(refund.created_at || new Date().toISOString(), conn.time_zone));
+    if (!change) return json({ ok: true, duplicate: true });
+    if (change.movements.length) {
+      const ins = await db(env, "records", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(change.movements.map((m) => ({ business_id: conn.business_id, collection: "movements", id: m.id, data: m }))),
+      });
+      if (!ins.ok && ins.status !== 409) throw new Error(`database ${ins.status}`);
+    }
+    await saveRecord(env, conn.business_id, "sales", rid, change.sale);
+    await logShopify(env, conn.business_id, { direction: "in", kind: topic, order: refunded.number, what: change.sale.events!.at(-1)!.what, ok: true });
+    pushLater();
+    return json({ ok: true, restocked: change.restocked, refunded: change.amount });
+  }
 
   const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[]; deliveredAt?: string; delivery?: string; payment?: { method?: string; paid: boolean } }>(env, conn.business_id, "sales", id);
   if (!sale) return json({ ok: true });

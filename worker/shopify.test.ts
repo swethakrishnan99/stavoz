@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, refundChanges, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -62,9 +62,9 @@ describe("Shopify helpers", () => {
     const { sale, unmatched } = salesOrderFrom(order, products, "America/Toronto");
     expect(sale).toMatchObject({ id: "shopify-5814793224359", number: "#1042", channel: "Shopify", customer: "Priya Raman", address: "88 Queen St E, Toronto ON M5C 1S6", at: "2026-11-16T09:14", status: "toPack" });
     expect(sale.lines).toEqual([
-      { productId: "BKD-0020", name: "Pastry gift box", qty: 1, price: 24 },
-      { productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75 },
-      { productId: "", name: "Tote bag, Blue", qty: 1, price: 12 },
+      { productId: "BKD-0020", name: "Pastry gift box", qty: 1, price: 24, uid: "1" },
+      { productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75, uid: "2" },
+      { productId: "", name: "Tote bag, Blue", qty: 1, price: 12, uid: "3" },
     ]);
     expect(unmatched).toEqual([{ name: "Tote bag, Blue", sku: "TOTE-1" }]);
   });
@@ -155,7 +155,7 @@ describe("Products linked by importing from Shopify", () => {
   it("matches order lines by their Shopify variant first, even with a different SKU", () => {
     const o: ShopifyOrder = { ...order, line_items: [{ id: 9, title: "Croissant", variant_title: null, sku: "OLD-SKU", variant_id: 4401, quantity: 2, price: "3.75" }] };
     const { sale, unmatched } = salesOrderFrom(o, linked, "America/Toronto");
-    expect(sale.lines).toEqual([{ productId: "CRO-1", name: "Butter croissant", qty: 2, price: 3.75 }]);
+    expect(sale.lines).toEqual([{ productId: "CRO-1", name: "Butter croissant", qty: 2, price: 3.75, uid: "9" }]);
     expect(unmatched).toEqual([]);
   });
 
@@ -820,5 +820,73 @@ describe("what the store has approved", () => {
 
   it("doesn't record Delivered twice when Shopify sends back the one Stavoz just gave it", () => {
     expect(withDeliveryUpdate({ deliveredAt: "2027-05-01T10:00", events: [] }, { order_id: 1, status: "delivered", happened_at: "2027-05-01T15:00:00Z" }, "America/Toronto")).toBeNull();
+  });
+});
+
+describe("discounts and refunds from Shopify", () => {
+  it("takes discounts off each line's price, and keeps what the customer paid", () => {
+    const discounted: ShopifyOrder = {
+      ...order,
+      total_price: "38.31",
+      line_items: [
+        { id: 1, title: "Croissant", sku: "", quantity: 4, price: "3.75", discount_allocations: [{ amount: "1.50" }] },
+        { id: 2, title: "Cinnamon roll", sku: "", quantity: 2, price: "4.00", discount_allocations: [] },
+      ],
+      shipping_lines: [{ title: "Standard", price: "10.00", discount_allocations: [{ amount: "10.00" }] }],
+    };
+    const { sale } = salesOrderFrom(discounted, products, "America/Toronto");
+    expect(sale.lines[0]).toEqual({ productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.375, listPrice: 3.75, uid: "1" });
+    expect(sale.lines[1]).toEqual({ productId: "BKD-0006", name: "Cinnamon roll", qty: 2, price: 4, uid: "2" });
+    expect(sale).toMatchObject({ customerPaid: 38.31, shipping: { kind: "ship", name: "Standard" } });
+    expect(sale.shipping).not.toHaveProperty("charged"); // free shipping code
+  });
+
+  const base = () => ({
+    status: "toPack",
+    number: "#1042",
+    customer: "Priya Raman",
+    externalId: "5814793224359",
+    payment: { method: "Card", paid: true },
+    lines: [
+      { productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75, uid: "11" },
+      { productId: "BKD-0006", name: "Cinnamon roll", qty: 2, price: 4, uid: "12" },
+    ],
+    events: [] as { at: string; what: string; who?: string }[],
+  });
+  const refund = (items: { line_item_id: number; quantity: number; restock_type?: string }[], amount = "7.50") => ({ id: 900, order_id: 5814793224359, refund_line_items: items, transactions: [{ amount, kind: "refund", status: "success" }] });
+
+  it("takes refunded items off an order that hasn't shipped, so it holds less stock", () => {
+    const r = refundChanges(base(), refund([{ line_item_id: 11, quantity: 2, restock_type: "cancel" }]), products, "2026-12-09T18:00")!;
+    expect(r.sale.lines[0]).toMatchObject({ qty: 2, refunded: 2 });
+    expect(r.sale.status).toBe("toPack");
+    expect(r.movements).toEqual([]);
+    expect(r.sale.payment).toEqual({ method: "Card", paid: true, refunded: 7.5 });
+    expect(r.sale.events.at(-1)).toEqual({ at: "2026-12-09T18:00", what: "Refunded $7.50 · 2 items", who: "Shopify" });
+  });
+
+  it("cancels an unshipped order when everything is refunded", () => {
+    const r = refundChanges(base(), refund([{ line_item_id: 11, quantity: 4 }, { line_item_id: 12, quantity: 2 }], "23.00"), products, "2026-12-09T18:00")!;
+    expect(r.sale.status).toBe("cancelled");
+    expect(r.sale.events.at(-1)!.what).toBe("Refunded $23.00 · 6 items · order cancelled");
+  });
+
+  it("puts restocked items back after it shipped, but not ones already returned in Stavoz, and records it once", () => {
+    const shipped = { ...base(), status: "shipped", lines: [{ ...base().lines[0], returned: 1 }, base().lines[1]] };
+    const r = refundChanges(shipped, refund([{ line_item_id: 11, quantity: 4, restock_type: "return" }, { line_item_id: 12, quantity: 1, restock_type: "no_restock" }], "19.00"), products, "2026-12-09T18:00")!;
+    expect(r.movements.map((m) => [m.id, m.kind, m.qty, m.reason])).toEqual([["shopify-refund-900-BKD-0009", "in", 3, "Customer return"]]);
+    expect(r.sale.lines[0]).toMatchObject({ qty: 4, returned: 4, refunded: 4 });
+    expect(r.sale.lines[1]).toMatchObject({ qty: 2, refunded: 1 });
+    expect(r.restocked).toBe(3);
+    expect(r.sale.events.at(-1)!.what).toBe("Refunded $19.00 · 5 items · 3 back in stock");
+    expect(refundChanges(r.sale, refund([{ line_item_id: 11, quantity: 1 }]), products, "2026-12-09T18:05")).toBeNull();
+  });
+
+  it("matches older orders' lines by name, and records a money-only refund", () => {
+    const old = { ...base(), lines: base().lines.map(({ uid: _uid, ...l }) => l) };
+    const r = refundChanges(old, { id: 901, order_id: 1, refund_line_items: [{ line_item_id: 77, quantity: 1, line_item: { title: "Croissant" } }], transactions: [{ amount: "3.75" }] }, products, "2026-12-09T18:00")!;
+    expect(r.sale.lines[0].qty).toBe(3);
+    const money = refundChanges(base(), { id: 902, order_id: 1, refund_line_items: [], transactions: [{ amount: "5.00", kind: "refund", status: "success" }] }, products, "2026-12-09T18:00")!;
+    expect(money.sale.events.at(-1)!.what).toBe("Refunded $5.00");
+    expect(money.sale.lines).toEqual(base().lines);
   });
 });
