@@ -6,9 +6,10 @@ import { renderApp } from "../test/render";
 const card = (name: RegExp) => screen.getByRole("region", { name });
 
 describe("deliveries", () => {
-  it("lists the demo's supplier orders, late first, with tracking links", () => {
+  it("lists the demo's supplier orders, late first, with tracking links", async () => {
     renderApp(<App />, { route: "/deliveries" });
     expect(screen.getByRole("heading", { name: "Deliveries", level: 1 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Coming/ }));
     const cards = screen.getAllByRole("region", { name: /^PO #/ });
     expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["PO #1039, Heavy cream, 1 L", "PO #1041, Whole wheat flour, 10 kg", "PO #1043, Paper bags, large"]);
     expect(within(cards[0]).getByText("2 days late")).toBeInTheDocument();
@@ -52,9 +53,12 @@ describe("deliveries", () => {
     await userEvent.click(within(card(/PO #1041/)).getByRole("button", { name: "Receive" }));
     dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark as received" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Coming/ }));
     expect(screen.queryByRole("region", { name: /PO #1041/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /Received/ }));
     expect(within(card(/PO #1041/)).getByText(/took 2 days/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /All/ }));
+    expect(screen.getAllByRole("region", { name: /PO #1041/ })).toHaveLength(1); // received orders show once under All
     expect(within(card(/PO #1041/)).getByText(/on time/)).toBeInTheDocument();
   });
 });
