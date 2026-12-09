@@ -22,6 +22,33 @@ export function shrinkPhoto(file: Blob, size = 192): Promise<string> {
   });
 }
 
+/** Shrinks a logo for packing slips: on white (a see-through logo would turn black as a JPEG), up to 320 px */
+export function shrinkLogo(file: Blob, size = 320): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, size / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const g = canvas.getContext("2d");
+      if (g) {
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.9));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file isn't a picture we can read. Try a PNG or JPG."));
+    };
+    img.src = url;
+  });
+}
+
 /** A Shopify product's picture as a photo, through /api/shopify/image; null if it can't be had */
 export async function shopifyPhoto(url: string, size = 192): Promise<string | null> {
   try {

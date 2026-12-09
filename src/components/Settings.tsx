@@ -6,6 +6,7 @@ import PageHeader from "./PageHeader";
 import Toggle from "./Toggle";
 import InviteMember from "./InviteMember";
 import { useStartSetup } from "../lib/useStartSetup";
+import { shrinkLogo } from "../lib/photo";
 import { todayISO } from "../lib/dates";
 import { backupFileName, downloadBackup, parseBackup } from "../lib/backup";
 import { askForDeviceNotifications, deviceNotificationsAllowed, deviceNotificationsSupported } from "../lib/deviceNotify";
@@ -105,10 +106,26 @@ function BusinessCard() {
   const [saved, setSaved] = useState(false);
   const [newCategory, setNewCategory] = useState("");
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
-  const FORM_KEYS = ["name", "currency", "timeZone", "defaultReorder"] as const;
-  const changed = FORM_KEYS.some((k) => draft[k] !== business[k]);
+  const [logoError, setLogoError] = useState("");
+  const FORM_KEYS = ["name", "currency", "timeZone", "defaultReorder", "address", "phone", "email", "website", "logo"] as const;
+  const changed = FORM_KEYS.some((k) => (draft[k] ?? "") !== (business[k] ?? ""));
+  const clean = (v?: string) => v?.trim() || undefined;
 
-  const edit = (key: keyof Business) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  async function pickLogo(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const logo = await shrinkLogo(file);
+      setDraft((d) => ({ ...d, logo }));
+      setLogoError("");
+      setSaved(false);
+    } catch (err) {
+      setLogoError((err as Error).message);
+    }
+  }
+
+  const edit = (key: keyof Business) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setDraft((d) => ({ ...d, [key]: e.target.value }));
     setSaved(false);
   };
@@ -127,7 +144,18 @@ function BusinessCard() {
         className="grid grid-cols-1 sm:grid-cols-2 gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setBusiness({ ...business, currency: draft.currency, timeZone: draft.timeZone, defaultReorder: draft.defaultReorder, name: draft.name.trim() || business.name });
+          setBusiness({
+            ...business,
+            currency: draft.currency,
+            timeZone: draft.timeZone,
+            defaultReorder: draft.defaultReorder,
+            name: draft.name.trim() || business.name,
+            address: clean(draft.address),
+            phone: clean(draft.phone),
+            email: clean(draft.email),
+            website: clean(draft.website),
+            logo: draft.logo || undefined,
+          });
           setSaved(true);
         }}
       >
@@ -146,6 +174,42 @@ function BusinessCard() {
         </Field>
         <Field label="Default reorder point">
           <input type="number" min="0" value={draft.defaultReorder} onChange={edit("defaultReorder")} className={inputClass} />
+        </Field>
+        <div className="sm:col-span-2 mt-1 pt-4 border-t border-line-soft">
+          <h3 className="text-sm font-semibold">On packing slips</h3>
+          <p className="text-[13px] text-muted">Your logo at the top, and how customers can reach you at the bottom. Leave out anything you don't want shown.</p>
+        </div>
+        <div className="sm:col-span-2 flex items-center gap-4">
+          {draft.logo ? (
+            <img src={draft.logo} alt="Your logo" className="w-16 h-16 object-contain rounded-lg border border-line bg-white" />
+          ) : (
+            <span className="w-16 h-16 rounded-lg border border-dashed border-input grid place-items-center text-xs text-muted">No logo</span>
+          )}
+          <label className="inline-flex items-center gap-2 h-11 px-4 rounded-[10px] border border-line bg-white text-sm font-semibold cursor-pointer hover:bg-line-soft focus-within:ring-2 focus-within:ring-navy-700">
+            <Upload className="w-4 h-4" aria-hidden="true" />
+            {draft.logo ? "Change logo" : "Add logo"}
+            <input type="file" accept="image/*" onChange={pickLogo} className="sr-only" />
+          </label>
+          {draft.logo && (
+            <button type="button" className={linkButton} onClick={() => (setDraft((d) => ({ ...d, logo: undefined })), setSaved(false))}>
+              Remove
+            </button>
+          )}
+          {logoError && <span className="text-sm text-danger">{logoError}</span>}
+        </div>
+        <div className="sm:col-span-2">
+          <Field label="Address">
+            <textarea value={draft.address ?? ""} onChange={edit("address")} rows={2} placeholder={"123 Main St\nToronto ON M5V 1A1"} className={`${inputClass} h-auto py-2.5`} />
+          </Field>
+        </div>
+        <Field label="Phone">
+          <input type="tel" value={draft.phone ?? ""} onChange={edit("phone")} className={inputClass} autoComplete="tel" />
+        </Field>
+        <Field label="Email">
+          <input type="email" value={draft.email ?? ""} onChange={edit("email")} className={inputClass} autoComplete="email" />
+        </Field>
+        <Field label="Website">
+          <input type="text" value={draft.website ?? ""} onChange={edit("website")} placeholder="yourshop.com" className={inputClass} autoComplete="url" />
         </Field>
         <div className="sm:col-span-2 flex items-center gap-3">
           <Button type="submit" variant="primary" disabled={!changed}>

@@ -19,6 +19,13 @@ export const isDelivered = (o: SalesOrder) => o.status === "shipped" && !!o.deli
 /** Ordered → Packed → Shipped → Delivered, and when each happened */
 export function saleSteps(o: SalesOrder): { label: string; at?: string; done: boolean }[] {
   const shipped = o.status === "shipped";
+  // Collected in the shop: no shipping step
+  if (o.shipping?.kind === "pickup")
+    return [
+      { label: "Ordered", at: o.at, done: true },
+      { label: o.packedAt && !shipped ? "Ready for pickup" : "Packed", at: o.packedAt, done: !!o.packedAt || shipped },
+      { label: "Picked up", at: o.deliveredAt ?? o.shippedAt, done: shipped },
+    ];
   return [
     { label: "Ordered", at: o.at, done: true },
     { label: "Packed", at: o.packedAt, done: !!o.packedAt || shipped },
@@ -119,9 +126,25 @@ export function sampleSales(today: string): SalesOrder[] {
       channel: "Shopify",
       customer: "Priya Raman",
       address: "88 Queen St E, Toronto ON M5C 1S6",
+      phone: "(416) 555-0142",
       at: `${today}T09:12`,
       lines: [line("BKD-0020", "Pastry gift box, 6 pieces", 1, 24), line("BKD-0009", "Croissant", 4, 3.75)],
       status: "toPack",
+      shipping: { kind: "ship", name: "Standard shipping" },
+      payment: { method: "Card", paid: true },
+    },
+    {
+      id: "so-demo-5",
+      number: "#1044",
+      channel: "Shopify",
+      customer: "Daniel Okafor",
+      phone: "(647) 555-0187",
+      at: `${today}T09:48`,
+      lines: [line("BKD-0006", "Cinnamon roll", 4, 4.5)],
+      status: "toPack",
+      shipping: { kind: "pickup", name: "Store pickup", place: "Maple Street Bakery" },
+      payment: { method: "Cash on delivery", paid: false },
+      externalId: "5814793224401",
     },
     {
       id: "so-demo-2",
@@ -148,6 +171,8 @@ export function sampleSales(today: string): SalesOrder[] {
       carrier: "Canada Post",
       tracking: "7023 4410 8892",
       delivery: "In transit",
+      shipping: { kind: "ship", name: "Standard shipping" },
+      payment: { method: "Card", paid: true },
       events: [
         { at: `${today}T07:55`, what: "Ordered on Shopify" },
         { at: `${today}T08:10`, what: "Packed", who: "Priya" },

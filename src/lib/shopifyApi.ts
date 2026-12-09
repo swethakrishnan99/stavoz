@@ -15,7 +15,7 @@ export interface ShopifyStatus {
   ordersRefused?: boolean; // Shopify won't send orders: the app lacks protected customer data access
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil", body: Record<string, string>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -55,6 +55,8 @@ export async function embeddedLinkCode(idToken: string): Promise<string> {
   if (!res.ok || !data.code) throw new Error(data.error ?? "Couldn't make a code. Try again.");
   return data.code;
 }
+/** Tells Shopify a pickup order is ready (Shopify emails the customer) or was picked up */
+export const shopifyFulfil = (businessId: string, orderId: string, step: "ready" | "pickedUp", token: string) => call<{ ok: true; done: number }>("fulfil", { businessId, orderId, step }, token);
 export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
 
 /** What came back from Shopify's permission page (?shopify=… on /settings) */

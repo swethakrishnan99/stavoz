@@ -10,11 +10,11 @@ import { syncShopifyPlan } from "./billing";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
-export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations"];
-const TOPICS = ["ORDERS_CREATE", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
+export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
-const WEBHOOKS_VERSION = 3;
+const WEBHOOKS_VERSION = 4;
 
 export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
 
@@ -60,8 +60,13 @@ export interface ShopifyOrder {
   name: string; // "#1042"
   created_at: string;
   note?: string | null;
-  customer?: { first_name?: string | null; last_name?: string | null } | null;
-  shipping_address?: { name?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
+  email?: string | null;
+  contact_email?: string | null;
+  phone?: string | null;
+  financial_status?: string | null; // pending, paid, partially_paid, refunded, …
+  payment_gateway_names?: string[] | null;
+  customer?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
+  shipping_address?: { name?: string | null; phone?: string | null; address1?: string | null; address2?: string | null; city?: string | null; province_code?: string | null; zip?: string | null } | null;
   line_items: { id: number | string; title: string; variant_title?: string | null; variant_id?: number | string | null; sku?: string | null; quantity: number; price: string; requires_shipping?: boolean }[];
   shipping_lines?: { title?: string | null; code?: string | null }[];
   fulfillments?: { tracking_number?: string | null; tracking_company?: string | null; tracking_url?: string | null }[];
@@ -75,6 +80,31 @@ export interface SaleLine {
 }
 
 const variantOf = (v?: string | null) => (v && v !== "Default Title" ? v : undefined);
+
+/** How the customer pays, in plain words ("Cash on Delivery (COD)" → "Cash on delivery") */
+export function paymentMethod(gateways?: string[] | null): string | undefined {
+  const g = gateways?.find((x) => x && x !== "gift_card") ?? gateways?.[0];
+  if (!g) return undefined;
+  if (/cash on delivery|\bcod\b/i.test(g)) return "Cash on delivery";
+  if (/bogus/i.test(g)) return "Test payment";
+  if (g === "manual") return "Manual payment";
+  if (g === "shopify_payments") return "Card";
+  return g.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** Paid in full (or paid and later refunded): nothing left to collect */
+export const isPaid = (status?: string | null) => status === "paid" || status === "partially_refunded" || status === "refunded";
+
+/** How the order reaches the customer: picked up (and where), or shipped (and how) */
+export function shippingOf(order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">): { kind: "pickup" | "ship"; name: string; place?: string } | undefined {
+  const line = order.shipping_lines?.[0];
+  if (isPickup(order)) {
+    const place = [line?.title, line?.code].find((x) => x && !/pick\s*-?\s*up/i.test(x));
+    return { kind: "pickup", name: "Store pickup", ...(place && { place }) };
+  }
+  if (line?.title) return { kind: "ship", name: line.title };
+  return order.shipping_address ? { kind: "ship", name: "Shipping" } : undefined;
+}
 
 /** Whether the customer collects the order in store (Shopify's local pickup), so fulfilled means picked up */
 export const isPickup = (order: Pick<ShopifyOrder, "shipping_lines" | "shipping_address">) =>
@@ -95,12 +125,20 @@ export function salesOrderFrom(order: ShopifyOrder, products: StavozProduct[], t
   const a = order.shipping_address;
   const person = [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(" ");
   const address = a ? [a.address1, a.address2, [a.city, a.province_code, a.zip].filter(Boolean).join(" ")].filter((x) => x && x.trim()).join(", ") : "";
+  const phone = (a?.phone || order.phone || order.customer?.phone || "").trim();
+  const email = (order.email || order.contact_email || "").trim();
+  const shipping = shippingOf(order);
+  const method = paymentMethod(order.payment_gateway_names);
   const sale = {
     id: `shopify-${order.id}`,
     number: order.name,
     channel: "Shopify",
     customer: a?.name || person || "Shopify customer",
     ...(address && { address }),
+    ...(phone && { phone }),
+    ...(email && { email }),
+    ...(shipping && { shipping }),
+    ...((method || order.financial_status) && { payment: { ...(method && { method }), paid: isPaid(order.financial_status) } }),
     ...(order.note && { note: order.note }),
     at: localStamp(order.created_at, timeZone),
     lines,
@@ -554,7 +592,7 @@ export async function redactShop(env: Env, shop: string) {
   }
   const sales = await db(env, `records?business_id=eq.${biz.id}&collection=eq.sales&id=like.shopify-*&select=id,data`);
   for (const r of sales.ok ? ((await sales.json()) as { id: string; data: Record<string, unknown> }[]) : [])
-    await saveRecord(env, biz.id, "sales", r.id, { ...r.data, customer: "Removed at the store's request", address: undefined });
+    await saveRecord(env, biz.id, "sales", r.id, { ...r.data, customer: "Removed at the store's request", address: undefined, phone: undefined, email: undefined });
   await db(env, `businesses?id=eq.${biz.id}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: null }) });
 }
 
@@ -772,6 +810,45 @@ async function setLocation(env: Env, request: Request) {
   return json({ ok: true, ...result });
 }
 
+const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } } } } }`;
+const READY_FOR_PICKUP = `mutation($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { message } } }`;
+const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { userErrors { message } } }`;
+const RECONNECT = "Stavoz needs your OK in Shopify to update orders. In Settings, Business tab, Shopify: click Disconnect Shopify, then Connect Shopify again.";
+
+/**
+ * POST /api/shopify/fulfil { businessId, orderId, step } → tells Shopify what happened to an order in Stavoz.
+ * ready: a pickup order is packed (Shopify marks it Ready for pickup and emails the customer).
+ * pickedUp: the customer has it (Shopify marks it fulfilled, without another email).
+ */
+async function fulfil(env: Env, request: Request) {
+  const { businessId, orderId, step } = (await request.json()) as { businessId: string; orderId: string; step: "ready" | "pickedUp" };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  if (!/^\d+$/.test(String(orderId)) || (step !== "ready" && step !== "pickedUp")) return json({ error: "Not a Shopify order" }, 400);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const token = await freshToken(env, conn);
+  try {
+    const data = await gql<{ order: { fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } } | null }>(conn.shop, token, FULFILLMENT_ORDERS, {
+      id: `gid://shopify/Order/${orderId}`,
+    });
+    const open = (data.order?.fulfillmentOrders.nodes ?? []).filter((f) => f.status === "OPEN" || f.status === "IN_PROGRESS");
+    const targets = step === "ready" ? open.filter((f) => f.deliveryMethod?.methodType === "PICK_UP") : open;
+    if (!targets.length) return json({ ok: true, done: 0 }); // already done in Shopify
+    const errors =
+      step === "ready"
+        ? (await gql<{ fulfillmentOrderLineItemsPreparedForPickup: { userErrors: { message: string }[] } }>(conn.shop, token, READY_FOR_PICKUP, { input: { lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })) } }))
+            .fulfillmentOrderLineItemsPreparedForPickup.userErrors
+        : (await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, { fulfillment: { lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })), notifyCustomer: false } }))
+            .fulfillmentCreate.userErrors;
+    if (errors.length) return json({ error: /access|scope|permission/i.test(errors[0].message) ? RECONNECT : `Shopify said: ${errors[0].message}` }, 409);
+    return json({ ok: true, done: targets.length });
+  } catch (e) {
+    // Connected before Stavoz asked for fulfillment access: Shopify refuses until the owner allows it
+    if (/access denied|access scope|not approved|ACCESS_DENIED|GraphQL 403/i.test(String(e))) return json({ error: RECONNECT }, 409);
+    throw e;
+  }
+}
+
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
 async function disconnect(env: Env, request: Request) {
   const { businessId } = (await request.json()) as { businessId: string };
@@ -839,11 +916,11 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
     await db(env, `subscriptions?business_id=eq.${conn.business_id}&source=eq.shopify`, { method: "PATCH", body: JSON.stringify({ status: "cancelled", external_id: null }) });
     return json({ ok: true });
   }
-  if (topic === "customers/data_request") return json({ ok: true }); // Stavoz keeps only the name and address on each order
+  if (topic === "customers/data_request") return json({ ok: true }); // Stavoz keeps only the name, address, phone and email on each order
   if (topic === "customers/redact") {
     for (const id of (body.orders_to_redact as (string | number)[] | undefined) ?? []) {
       const sale = await recordById<Record<string, unknown>>(env, conn.business_id, "sales", `shopify-${id}`);
-      if (sale) await saveRecord(env, conn.business_id, "sales", `shopify-${id}`, { ...sale, customer: "Removed at the customer's request", address: undefined });
+      if (sale) await saveRecord(env, conn.business_id, "sales", `shopify-${id}`, { ...sale, customer: "Removed at the customer's request", address: undefined, phone: undefined, email: undefined });
     }
     return json({ ok: true });
   }
@@ -875,8 +952,17 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
 
   if (topic === "fulfillment_events/create") return json(await deliveryUpdate(env, conn, body as unknown as FulfillmentEvent));
 
-  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[]; deliveredAt?: string; delivery?: string }>(env, conn.business_id, "sales", id);
+  const sale = await recordById<{ status: string; number: string; customer: string; externalId?: string; lines: SaleLine[]; events?: SaleEvent[]; deliveredAt?: string; delivery?: string; payment?: { method?: string; paid: boolean } }>(env, conn.business_id, "sales", id);
   if (!sale) return json({ ok: true });
+
+  // Paid later (cash on delivery taken in Shopify, or a payment that cleared): the order says Paid
+  if (topic === "orders/paid") {
+    if (sale.payment?.paid) return json({ ok: true });
+    const at = localStamp(new Date().toISOString(), conn.time_zone);
+    const method = paymentMethod(order.payment_gateway_names) ?? sale.payment?.method;
+    await saveRecord(env, conn.business_id, "sales", id, { ...sale, payment: { ...(method && { method }), paid: true }, events: [...(sale.events ?? []), { at, what: "Paid", who: "Shopify" }] });
+    return json({ ok: true, paid: true });
+  }
   const pickup = isPickup(order);
 
   // Handed over in the shop after it was already marked shipped in Stavoz: just record the pickup (its stock is already out)
@@ -941,6 +1027,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/image" && request.method === "GET") return await image(request);
     if (path === "/api/shopify/locations" && request.method === "POST") return await locations(env, request);
     if (path === "/api/shopify/location" && request.method === "POST") return await setLocation(env, request);
+    if (path === "/api/shopify/fulfil" && request.method === "POST") return await fulfil(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     ctx?.waitUntil(logServerError(env, path, e));

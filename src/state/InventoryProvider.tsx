@@ -575,16 +575,19 @@ export default function InventoryProvider({ children }: { children: ReactNode })
 
   /** Ships an order: its stock leaves on hand as "Sold" */
   const shipSale = useCallback(
-    (id: string, { carrier = "", tracking = "" }: { carrier?: string; tracking?: string } = {}) => {
+    (id: string, { carrier = "", tracking = "", pickedUp = false }: { carrier?: string; tracking?: string; pickedUp?: boolean } = {}) => {
       const order = sales.find((o) => o.id === id);
       if (!order || !isOpen(order)) return;
       // Already shipped in the store (its movements came from the server), but this device hadn't heard yet
       const shippedThere = order.externalId && movements.some((m) => m.id.startsWith(`${order.channel.toLowerCase()}-${order.externalId}-`));
       if (!shippedThere) moveForLines(order.lines, "out", "Sold", `Order ${order.number} · ${order.channel}${order.customer ? ` · ${order.customer}` : ""}`);
       const number = tracking.trim();
+      const at = nowStamp();
+      // Collected in the shop: it's out the door and with the customer at once
+      if (pickedUp) return stepSale(id, { status: "shipped", shippedAt: at, deliveredAt: at, delivery: "Picked up" }, "Picked up");
       stepSale(
         id,
-        { status: "shipped", shippedAt: nowStamp(), carrier: carrier || undefined, tracking: number || undefined },
+        { status: "shipped", shippedAt: at, carrier: carrier || undefined, tracking: number || undefined },
         `Shipped${carrier ? ` with ${carrier}` : ""}${number ? ` · ${number}` : ""}`
       );
     },
