@@ -299,10 +299,31 @@ const SET_QUANTITIES = `mutation($input: InventorySetQuantitiesInput!, $key: Str
 
 const SUBSCRIBE = `mutation($topic: WebhookSubscriptionTopic!, $uri: String!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: { uri: $uri }) { userErrors { message } } }`;
 
-/** Asks Shopify for every webhook in TOPICS (one it already sends just comes back as an error, which is fine) */
+/**
+ * Asks Shopify for every webhook in TOPICS (one it already sends just comes back as an error, which is fine).
+ * Returns whether Shopify now tells Stavoz about new orders: it refuses order webhooks until the app
+ * has protected customer data access, and says so only in userErrors.
+ */
 async function subscribe(shop: string, token: string, uri: string) {
-  for (const topic of TOPICS) await gql(shop, token, SUBSCRIBE, { topic, uri }).catch((e) => console.error("shopify webhook", topic, e));
+  for (const topic of TOPICS) {
+    await gql<{ webhookSubscriptionCreate: { userErrors: { message: string }[] } }>(shop, token, SUBSCRIBE, { topic, uri })
+      .then((r) => {
+        const errors = r.webhookSubscriptionCreate.userErrors.filter((e) => !/taken|already/i.test(e.message));
+        if (errors.length) console.error("shopify webhook", topic, errors.map((e) => e.message).join("; "));
+      })
+      .catch((e) => console.error("shopify webhook", topic, e));
+  }
+  return ordersOn(shop, token);
 }
+
+/** Whether the store has an orders/create webhook for Stavoz */
+async function ordersOn(shop: string, token: string) {
+  const data = await gql<{ webhookSubscriptions: { nodes: { id: string }[] } }>(shop, token, `{ webhookSubscriptions(first: 5, topics: [ORDERS_CREATE]) { nodes { id } } }`);
+  return data.webhookSubscriptions.nodes.length > 0;
+}
+
+/** pushed.orders: 1 when Shopify sends new orders, 0 when it refused (shown on the Shopify card), missing when not checked yet */
+export const ordersRefused = (pushed: Record<string, number> | null | undefined) => pushed?.orders === 0;
 
 /** Stores connected before TOPICS grew: add the new webhooks, at the address the old ones use */
 async function upgradeWebhooks(conn: Connection, token: string) {
@@ -435,11 +456,24 @@ async function status(env: Env, request: Request) {
   const { businessId } = (await request.json()) as { businessId: string };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
   const c = await connectionWhere(env, `business_id=eq.${businessId}`);
+  // Order webhooks refused (or never checked): ask again, so once the app is given access, orders start without reconnecting
+  if (c && c.pushed?.orders !== 1) {
+    const on = await freshToken(env, c)
+      .then((token) => subscribe(c.shop, token, `${new URL(request.url).origin}/api/shopify/webhook`))
+      .catch((e) => {
+      console.error("shopify orders check", e);
+      return undefined;
+    });
+    if (on !== undefined) {
+      c.pushed = { ...(c.pushed ?? {}), orders: on ? 1 : 0 };
+      await patchConnection(env, c.business_id, { pushed: c.pushed }).catch(() => undefined);
+    }
+  }
   return json({
     configured: true,
     ...(/^https:\/\/apps\.shopify\.com\//.test(env.SHOPIFY_INSTALL_URL ?? "") && { installUrl: env.SHOPIFY_INSTALL_URL }),
     connected: !!c,
-    ...(c && { shop: c.shop, shopName: c.shop_name, connectedAt: c.connected_at, lastOrderAt: c.last_order_at, lastPushAt: c.last_push_at, matched: c.matched, unmatched: c.unmatched }),
+    ...(c && { shop: c.shop, shopName: c.shop_name, connectedAt: c.connected_at, lastOrderAt: c.last_order_at, lastPushAt: c.last_push_at, matched: c.matched, unmatched: c.unmatched, ordersRefused: ordersRefused(c.pushed) }),
   });
 }
 
@@ -491,7 +525,8 @@ export async function finishConnect(env: Env, origin: string, businessId: string
   // Remember the store on the business, so installing Stavoz again later finds the same business
   await db(env, `businesses?id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify({ shopify_shop: shop }) }).catch(() => undefined);
   // Ask Shopify to tell us about orders (already asked when reconnecting: those errors don't matter)
-  await subscribe(shop, t.access_token, `${origin}/api/shopify/webhook`);
+  const on = await subscribe(shop, t.access_token, `${origin}/api/shopify/webhook`).catch(() => undefined);
+  if (on !== undefined) await patchConnection(env, businessId, { pushed: { webhooks: WEBHOOKS_VERSION, orders: on ? 1 : 0 } }).catch(() => undefined);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (conn) ctx?.waitUntil(pushStock(env, conn).catch((e) => console.error("shopify first push", e)));
   return "connected";
@@ -725,7 +760,7 @@ async function setLocation(env: Env, request: Request) {
   if (!data.locations.nodes.some((l) => l.id === locationId)) return json({ error: "That location isn't active in your store" }, 400);
   if (locationId === conn.location_id) return json({ ok: true, sent: 0 });
   // What was sent before was for the old location: start afresh so every product is sent to the new one
-  const pushed = { webhooks: conn.pushed?.webhooks ?? WEBHOOKS_VERSION };
+  const pushed = { webhooks: conn.pushed?.webhooks ?? WEBHOOKS_VERSION, ...(conn.pushed?.orders !== undefined && { orders: conn.pushed.orders }) };
   const saved = await db(env, `shopify_connections?business_id=eq.${businessId}`, { method: "PATCH", body: JSON.stringify({ location_id: locationId, pushed }) });
   if (!saved.ok) throw new Error(`database ${saved.status}`);
   const result = await pushStock(env, { ...conn, location_id: locationId, pushed });
