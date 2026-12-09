@@ -17,6 +17,7 @@ import SquareCard from "./SquareCard";
 import ShopifyCard from "./ShopifyCard";
 import { isEmbedded } from "../lib/embedded";
 import QuickBooksCard from "./QuickBooksCard";
+import ShippingLabelsCard from "./ShippingLabelsCard";
 import PlanCard from "./PlanCard";
 import AccountCard from "./AccountCard";
 import { useAuth } from "../state/authContext";
@@ -682,6 +683,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: "business"
             {can("manageBusiness") && <AlertsCard />}
             {can("order") && <SuppliersCard />}
             {can("manageBusiness") && <ShopifyCard />}
+            {can("manageBusiness") && <ShippingLabelsCard />}
             {can("manageBusiness") && <SquareCard />}
             {can("manageBusiness") && <QuickBooksCard />}
           </>

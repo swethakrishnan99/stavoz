@@ -346,6 +346,15 @@ describe("Shopify webhooks and connecting", () => {
       payment: { method: "Card", paid: true },
     });
     expect(salesOrderFrom(order, products, "America/Toronto").sale).not.toHaveProperty("payment");
+    expect(salesOrderFrom({ ...order, shipping_address: { ...order.shipping_address, country_code: "CA", phone: "416 555 0199" } }, products, "America/Toronto").sale.shipTo).toEqual({
+      name: "Priya Raman",
+      street1: "88 Queen St E",
+      city: "Toronto",
+      state: "ON",
+      zip: "M5C 1S6",
+      country: "CA",
+      phone: "416 555 0199",
+    });
   });
 
   it("says payment and delivery in plain words", () => {
@@ -596,6 +605,8 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     });
     const own = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? shipping : { data: { fulfillmentCreate: { userErrors: [] } } }), { carrier: "Our own delivery" });
     expect(own.sent[1].variables).not.toHaveProperty("fulfillment.trackingInfo");
+    const quiet = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? shipping : { data: { fulfillmentCreate: { userErrors: [] } } }), { carrier: "UPS", notify: "no" });
+    expect(quiet.sent[1].variables).toMatchObject({ fulfillment: { notifyCustomer: false } });
   });
 
   it("marks the order paid in Shopify, and is fine if it already was", async () => {

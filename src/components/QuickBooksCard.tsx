@@ -198,6 +198,10 @@ export default function QuickBooksCard() {
                   <input type="checkbox" checked={editing.bills} onChange={(e) => setEditing({ ...editing, bills: e.target.checked })} />
                   Received supplier deliveries, as bills
                 </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={editing.labels !== false} onChange={(e) => setEditing({ ...editing, labels: e.target.checked })} />
+                  Shipping labels bought in Stavoz, as bills from the carrier
+                </label>
                 {CHANNELS.map((c) => (
                   <label key={c.id} className="flex items-center gap-2">
                     <input type="checkbox" checked={editing.channels.includes(c.id)} onChange={(e) => setEditing({ ...editing, channels: e.target.checked ? [...editing.channels, c.id] : editing.channels.filter((x) => x !== c.id) })} />
@@ -227,6 +231,17 @@ export default function QuickBooksCard() {
                   <select value={editing.incomeAccount ?? ""} onChange={(e) => setEditing({ ...editing, incomeAccount: e.target.value || undefined })} className={select}>
                     <option value="">Choose an account</option>
                     {income.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-semibold">
+                  Shipping labels go to
+                  <select value={editing.shippingAccount ?? ""} onChange={(e) => setEditing({ ...editing, shippingAccount: e.target.value || undefined })} className={select}>
+                    <option value="">Same as supplier bills</option>
+                    {costs.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name}
                       </option>

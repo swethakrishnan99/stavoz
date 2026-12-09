@@ -2,6 +2,7 @@
 import { handleSquare } from "./square";
 import { handleShopify, pushAll } from "./shopify";
 import { handleQuickBooks, syncAll } from "./quickbooks";
+import { handleShipping } from "./shipping";
 import { handleErrors, logServerError, pruneErrors } from "./errors";
 import { handleEmbedded, shopifyPage } from "./embedded";
 import { handleBilling } from "./billing";
@@ -30,6 +31,7 @@ export default {
       if (pathname.startsWith("/api/square/")) return await handleSquare(request, env, ctx);
       if (pathname.startsWith("/api/shopify/")) return await handleShopify(request, env, ctx);
       if (pathname.startsWith("/api/quickbooks/")) return await handleQuickBooks(request, env, ctx);
+      if (pathname.startsWith("/api/shipping/")) return await handleShipping(request, env);
       if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       return env.ASSETS.fetch(request);
     } catch (e) {

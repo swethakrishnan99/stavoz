@@ -25,7 +25,7 @@ import { useAuth } from "./authContext";
 import useShopifyAutoSend from "./useShopifyAutoSend";
 import useCloudSync from "./useCloudSync";
 import type { SyncedState } from "../lib/cloud/records";
-import type { DeletedProduct,
+import type { DeletedProduct, ShippingLabel,
   Alerts,
   BackupData,
   Batch,
@@ -575,7 +575,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
 
   /** Ships an order: its stock leaves on hand as "Sold" */
   const shipSale = useCallback(
-    (id: string, { carrier = "", tracking = "", pickedUp = false }: { carrier?: string; tracking?: string; pickedUp?: boolean } = {}) => {
+    (id: string, { carrier = "", tracking = "", pickedUp = false, label }: { carrier?: string; tracking?: string; pickedUp?: boolean; label?: ShippingLabel } = {}) => {
       const order = sales.find((o) => o.id === id);
       if (!order || !isOpen(order)) return;
       // Already shipped in the store (its movements came from the server), but this device hadn't heard yet
@@ -587,11 +587,20 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       if (pickedUp) return stepSale(id, { status: "shipped", shippedAt: at, deliveredAt: at, delivery: "Picked up" }, "Picked up");
       stepSale(
         id,
-        { status: "shipped", shippedAt: at, carrier: carrier || undefined, tracking: number || undefined },
-        `Shipped${carrier ? ` with ${carrier}` : ""}${number ? ` · ${number}` : ""}`
+        { status: "shipped", shippedAt: at, carrier: carrier || undefined, tracking: number || undefined, ...(label && { label, ...(label.trackingUrl && { trackingUrl: label.trackingUrl }) }) },
+        `Shipped${carrier ? ` with ${carrier}` : ""}${number ? ` · ${number}` : ""}${label ? ` · label ${label.test ? "(test) " : ""}bought` : ""}`
       );
     },
     [sales, movements, moveForLines, stepSale]
+  );
+
+  /** A label was voided at the carrier: it stays on the order, marked voided (its money comes back through EasyPost) */
+  const markLabelVoided = useCallback(
+    (id: string) => {
+      const order = sales.find((o) => o.id === id);
+      if (order?.label && !order.label.voided) stepSale(id, { label: { ...order.label, voided: nowStamp() } }, `Label voided · ${order.label.tracking}`);
+    },
+    [sales, stepSale]
   );
 
   /** The customer paid (cash on delivery, say): the order says Paid */
@@ -838,6 +847,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       returnSale,
       markDelivered,
       markPaid,
+      markLabelVoided,
       recordMovement,
       undoMovement,
       transferStock,
@@ -879,7 +889,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return (

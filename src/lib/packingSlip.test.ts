@@ -35,3 +35,19 @@ describe("the packing slip", () => {
     expect(text.footer).toEqual(["Shop"]);
   });
 });
+
+describe("the label PDF", () => {
+  // A tiny 1×1 PNG stands in for EasyPost's 4×6 label
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  it("puts the label on 4×6 paper, with the packing slip after it if asked", async () => {
+    const { labelPdf } = await import("./packingSlip");
+    const alone = await labelPdf(png, "4x6");
+    const both = await labelPdf(png, "letter", { order, business, products: [] });
+    expect(alone.type).toBe("application/pdf");
+    const text = await both.text();
+    expect(text.match(/\/Type \/Page\b/g)).toHaveLength(2);
+    expect(text).toContain("/MediaBox [0 0 612. 792.]");
+    expect(await alone.text()).toContain("/MediaBox [0 0 288. 432.]");
+  });
+});

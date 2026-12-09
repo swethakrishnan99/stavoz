@@ -28,6 +28,7 @@ export interface SaleRecord {
   status: "toPack" | "packed" | "shipped" | "cancelled";
   shippedAt?: string;
   lines: { productId: string; name: string; qty: number; price: number; returned?: number }[];
+  label?: { carrier: string; service: string; tracking: string; cost: number; at: string; test?: boolean; voided?: string }; // a shipping label bought in Stavoz
 }
 
 export interface AccountingSettings {
@@ -39,6 +40,8 @@ export interface AccountingSettings {
   refundAccount?: string; // the bank account refunds are paid from
   salesTax?: string; // tax code on sales lines (needed outside the US when sales tax is on)
   purchaseTax?: string; // tax code on bill lines
+  labels?: boolean; // send shipping labels bought in Stavoz as bills (missing: yes)
+  shippingAccount?: string; // the expense account label bills go to (missing: the bills account)
 }
 
 /** Orders on Shopify, Square and the like usually reach accounting through those apps already, so only orders entered in Stavoz are sent at first */
@@ -54,7 +57,7 @@ export interface DocLine {
 }
 
 export interface AccountingDoc {
-  key: string; // "bill:1046", "sale:<id>" or "refund:<id>@<qty left>": sent once, remembered by this key
+  key: string; // "bill:1046", "sale:<id>", "refund:<id>@<qty left>" or "label:<id>:<tracking>": sent once, remembered by this key
   kind: "bill" | "sale" | "refund";
   number: string; // shown in the accounting app, short
   date: string; // YYYY-MM-DD
@@ -148,12 +151,40 @@ export function refundsFrom(sales: SaleRecord[], sold: Record<string, Record<str
   return docs;
 }
 
+/** Shipping labels bought in Stavoz (real ones, not voided), one bill from the carrier each: what shipping cost */
+export function labelsFrom(sales: SaleRecord[], since: string): AccountingDoc[] {
+  const docs: AccountingDoc[] = [];
+  for (const s of sales) {
+    const l = s.label;
+    if (!l || l.test || l.voided || !(l.cost > 0) || l.at.slice(0, 10) < since) continue;
+    const number = s.number.replace(/^#/, "");
+    docs.push({
+      key: `label:${s.id}:${l.tracking}`,
+      kind: "bill",
+      number: `L-${number}`.slice(0, 21),
+      date: l.at.slice(0, 10),
+      contact: l.carrier,
+      lines: [{ productId: "", name: `Shipping label, ${l.service}, tracking ${l.tracking}`, qty: 1, unit: "label", unitPrice: cents(l.cost), amount: cents(l.cost) }],
+      note: `Stavoz order ${s.number}: shipping label for ${s.customer}`,
+    });
+  }
+  return docs.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** Everything still to send: new ones first, then ones that failed before (so one stuck document can't hold up the rest) */
 export function toSend(orders: DoneOrder[], sales: SaleRecord[], settings: AccountingSettings, sent: Record<string, string>, failed: Record<string, string>, sold: Record<string, Record<string, number>> = {}, today = new Date().toISOString().slice(0, 10)): AccountingDoc[] {
-  const docs = [...(settings.bills ? billsFrom(orders, settings.since) : []), ...salesFrom(sales, settings.channels, settings.since), ...refundsFrom(sales, sold, today)].filter((d) => !sent[d.key]);
+  const docs = [
+    ...(settings.bills ? billsFrom(orders, settings.since) : []),
+    ...salesFrom(sales, settings.channels, settings.since),
+    ...refundsFrom(sales, sold, today),
+    ...(settings.labels !== false ? labelsFrom(sales, settings.since) : []),
+  ].filter((d) => !sent[d.key]);
   return [...docs.filter((d) => !failed[d.key]), ...docs.filter((d) => failed[d.key])];
 }
 
 /** "PO #1046 from Prairie Mills", "Order #1042 for Ana" or "Refund on order #1042 for Ana" */
 export const docLabel = (d: Pick<AccountingDoc, "kind" | "number" | "contact">) =>
-  d.kind === "bill" ? `PO #${d.number.slice(3)} from ${d.contact}` : d.kind === "refund" ? `Refund on order #${d.number.slice(2)} for ${d.contact}` : `Order #${d.number.slice(2)} for ${d.contact}`;
+  d.number.startsWith("L-")
+    ? `Shipping label for order #${d.number.slice(2)} (${d.contact})`
+    : d.kind === "bill"
+      ? `PO #${d.number.slice(3)} from ${d.contact}` : d.kind === "refund" ? `Refund on order #${d.number.slice(2)} for ${d.contact}` : `Order #${d.number.slice(2)} for ${d.contact}`;

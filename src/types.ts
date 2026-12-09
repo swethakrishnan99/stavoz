@@ -146,7 +146,47 @@ export interface SalesOrder {
   phone?: string; // the customer's, from the store
   email?: string;
   shipping?: SaleShipping;
+  shipTo?: Address; // the address in parts, for shipping labels
+  label?: ShippingLabel; // bought in Stavoz
   payment?: { method?: string; paid: boolean }; // e.g. { method: "Cash on delivery", paid: false }
+}
+
+/** A postal address in parts, as carriers want it */
+export interface Address {
+  name: string;
+  company?: string;
+  street1: string;
+  street2?: string;
+  city: string;
+  state: string; // province or state, like ON
+  zip: string;
+  country: string; // CA, US
+  phone?: string;
+  email?: string;
+}
+
+/** A shipping label bought through EasyPost */
+export interface ShippingLabel {
+  shipment: string; // EasyPost's id, to void it
+  carrier: string;
+  service: string;
+  tracking: string;
+  cost: number;
+  currency: string;
+  url: string; // the 4×6 label picture
+  trackingUrl?: string;
+  at: string; // when it was bought
+  test?: boolean; // a free sample label from a test key
+  voided?: string; // when it was voided
+}
+
+/** A box size kept for shipping labels, in centimetres */
+export interface Box {
+  name: string;
+  length: number;
+  width: number;
+  height: number;
+  weight?: number; // the last weight used with it, kg
 }
 
 /** How an order reaches the customer: picked up in store (and where), or shipped (and how) */
@@ -183,6 +223,10 @@ export interface Business {
   email?: string;
   website?: string;
   logo?: string; // a small image as a data URL
+  /** Shipping labels: where parcels leave from, the boxes used, and the label paper */
+  shipFrom?: Address;
+  boxes?: Box[];
+  labelPaper?: "4x6" | "letter";
   /** How often each device checks the cloud for the team's changes, in seconds; 0 is manual (missing: 5 minutes) */
   syncEvery?: SyncEvery;
 }

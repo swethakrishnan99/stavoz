@@ -42,10 +42,33 @@ export function slipText(order: SalesOrder, business: Business) {
   };
 }
 
+type Pdf = InstanceType<(typeof import("jspdf"))["jsPDF"]>;
+type AutoTable = (typeof import("jspdf-autotable"))["default"];
+
 /** Saves an order's packing slip as a PDF */
 export async function downloadPackingSlip(order: SalesOrder, business: Business, products: Product[]) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter" });
+  drawSlip(pdf, autoTable, order, business, products);
+  pdf.save(`packing-slip-${order.number.replace(/[^\w-]+/g, "")}.pdf`);
+}
+
+/** The shipping label (a 4×6 picture), on 4×6 label paper or on letter paper, with the packing slip after it if asked */
+export async function labelPdf(picture: string, paper: "4x6" | "letter", slip?: { order: SalesOrder; business: Business; products: Product[] }) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const pdf = paper === "4x6" ? new jsPDF({ unit: "pt", format: [288, 432] }) : new jsPDF({ unit: "pt", format: "letter" });
+  const type = picture.startsWith("data:image/png") ? "PNG" : "JPEG";
+  if (paper === "4x6") pdf.addImage(picture, type, 0, 0, 288, 432);
+  else pdf.addImage(picture, type, 54, 54, 288, 432);
+  if (slip) {
+    pdf.addPage("letter", "portrait");
+    drawSlip(pdf, autoTable, slip.order, slip.business, slip.products);
+  }
+  return pdf.output("blob");
+}
+
+/** Draws the packing slip on the PDF's current (letter) page */
+function drawSlip(pdf: Pdf, autoTable: AutoTable, order: SalesOrder, business: Business, products: Product[]) {
   const text = slipText(order, business);
   const left = 54;
   const right = 558;
@@ -138,5 +161,4 @@ export async function downloadPackingSlip(order: SalesOrder, business: Business,
     pdf.setTextColor(i === 0 ? 17 : 85);
     pdf.text(line, 306, y + 17 + i * 14, { align: "center" });
   });
-  pdf.save(`packing-slip-${order.number.replace(/[^\w-]+/g, "")}.pdf`);
 }
