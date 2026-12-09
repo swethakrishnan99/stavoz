@@ -24,6 +24,7 @@ import type { DeletedProduct, ShippingLabel,
   SalesOrder,
   Summary,
   TeamMember,
+  ShopifyStep,
 } from "../types";
 
 export interface Inventory {
@@ -59,6 +60,8 @@ export interface Inventory {
   /** The parcel arrived */
   markDelivered: (id: string) => void;
   markPaid: (id: string) => void;
+  /** Records how telling Shopify went: a line in the order's history, and a Try again if it didn't */
+  noteShopify: (id: string, update: { step: ShopifyStep; ok: boolean; what: string; error?: string }) => void;
   markLabelVoided: (id: string) => void;
   cancelSale: (id: string) => void;
   /** Puts returned items back in stock as "Customer return" */

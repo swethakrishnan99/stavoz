@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { AlertTriangle, Ban, Printer, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, Store, Truck, Undo2 } from "lucide-react";
+import { AlertTriangle, Ban, Printer, Banknote, Check, CircleDollarSign, CircleCheck, ExternalLink, FileText, MapPin, Package, PackageCheck, Plus, Route, RotateCcw, RotateCw, Store, Truck, Undo2 } from "lucide-react";
 import { History, Steps } from "./Timeline";
 import Button from "./Button";
 import PageHeader from "./PageHeader";
@@ -19,7 +19,7 @@ import { voidLabel } from "../lib/shippingApi";
 import { printLabel } from "../lib/labelPrint";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import type { SalesOrder, SalesStatus } from "../types";
+import type { SalesOrder, SalesStatus, ShopifyStep } from "../types";
 
 type Tab = "all" | SalesStatus | "delivered";
 const TABS: Tab[] = ["all", "toPack", "packed", "shipped", "delivered", "cancelled"];
@@ -37,17 +37,21 @@ const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
 /** An order from Shopify: Stavoz tells Shopify when it's packed for pickup, picked up, shipped or paid */
 const fromShopify = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId;
 const shopifyPickup = (o: SalesOrder) => fromShopify(o) && o.shipping?.kind === "pickup";
-const SHOPIFY_SAYS: Record<"ready" | "pickedUp" | "shipped" | "paid", string> = {
+const SHOPIFY_SAYS: Record<ShopifyStep, string> = {
   ready: "Shopify marked it ready for pickup and let the customer know.",
   pickedUp: "It's fulfilled in Shopify too.",
   shipped: "It's fulfilled in Shopify too, and Shopify emailed the customer.",
+  delivered: "It's marked delivered in Shopify too.",
   paid: "It's marked paid in Shopify too.",
 };
+/** How each update reads in the order's history */
+const STEP_SENT: Record<ShopifyStep, string> = { ready: "ready for pickup", pickedUp: "picked up", shipped: "shipped", delivered: "delivered", paid: "paid" };
+type Shipped = { carrier: string; tracking: string; url?: string; notify?: boolean; testLabel?: boolean };
 const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink";
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales() {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, markLabelVoided, cloud } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, noteShopify, markLabelVoided, cloud, mode } = useInventory();
   const [voiding, setVoiding] = useState<string | null>(null);
   const [labelBusy, setLabelBusy] = useState("");
   const auth = useAuth();
@@ -93,19 +97,51 @@ export default function Sales() {
   const held = [...reserved.values()].filter((q) => q > 0).length;
 
   /** Done in Stavoz: Shopify follows (packed for pickup and shipped also email the customer) */
-  async function tellShopify(o: SalesOrder, step: "ready" | "pickedUp" | "shipped" | "paid", message: string, shipped?: { carrier: string; tracking: string; url?: string; notify?: boolean; testLabel?: boolean }) {
+  /**
+   * Tells Shopify what just happened, and records how it went on the order (its history, and a Try again
+   * when it didn't work). Nothing is skipped without saying why.
+   */
+  async function tellShopify(o: SalesOrder, step: ShopifyStep, message: string, shipped?: Shipped) {
     setNotice(message);
     setProblem("");
-    if (!fromShopify(o) || (step === "ready" && !shopifyPickup(o)) || !cloud.businessId) return;
+    if (!fromShopify(o) || (step === "ready" && !shopifyPickup(o)) || (step === "delivered" && o.shipping?.kind === "pickup")) return;
+    if (mode !== "own") return; // the demo's orders aren't in a real store
+    const sent = `${STEP_SENT[step]}${shipped?.carrier ? ` · ${shipped.carrier}` : ""}${shipped?.tracking ? ` · ${shipped.tracking}` : ""}`;
+    const fail = (why: string) => {
+      noteShopify(o.id, { step, ok: false, what: `Shopify not updated (${sent}): ${why}`, error: why });
+      setProblem(`Order ${o.number}: Shopify wasn't updated. ${why}`);
+    };
+    if (!cloud.businessId) return fail("This business isn't saved to your account yet, so Stavoz can't reach Shopify.");
+    const token = await auth.accessToken().catch(() => null);
+    if (!token) return fail("You're signed out. Sign in, then use Try again.");
     try {
-      const token = await auth.accessToken();
-      if (!token) return;
-      const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token, shipped);
-      if (r.done) setNotice(`${message} ${SHOPIFY_SAYS[step]}`);
-      else if (r.skipped) setNotice(`${message} Shopify wasn't told: a test label's tracking only goes to Shopify test orders.`);
+      const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token, shipped, o.number);
+      if (r.skipped) {
+        noteShopify(o.id, { step, ok: true, what: `Not sent to Shopify (${sent}): a test label's tracking only goes to Shopify test orders` });
+        setNotice(`${message} Shopify wasn't told: a test label's tracking only goes to Shopify test orders.`);
+      } else if (r.already) {
+        noteShopify(o.id, { step, ok: true, what: `Sent to Shopify: ${sent}. It already had it.` });
+      } else {
+        noteShopify(o.id, { step, ok: true, what: `Sent to Shopify: ${sent}. ${r.fulfilledFirst ? "Fulfilled first, then updated." : "Updated."}` });
+        setNotice(`${message} ${SHOPIFY_SAYS[step]}`);
+      }
     } catch (e) {
-      setProblem(`Order ${o.number}: Shopify wasn't updated. ${(e as Error).message}`);
+      const text = (e as Error).message;
+      fail(/failed to fetch|network|load failed/i.test(text) ? "No internet connection. Use Try again when you're back online." : text);
     }
+  }
+
+  /** For Delivered: the tracking to fulfil with, if Shopify never heard the order shipped */
+  const deliveredInfo = (o: SalesOrder): Shipped => ({ carrier: o.carrier ?? "", tracking: o.tracking ?? "", ...(o.trackingUrl && { url: o.trackingUrl }), notify: false, ...(o.label?.test && { testLabel: true }) });
+
+  /** Sends the last update again, with what the order says now (its carrier and tracking) */
+  function retryShopify(o: SalesOrder) {
+    const step = o.shopify!.step;
+    const shipped: Shipped | undefined =
+      step === "shipped" || step === "delivered"
+        ? { carrier: o.carrier ?? "", tracking: o.tracking ?? "", ...(o.trackingUrl && { url: o.trackingUrl }), ...(o.label?.test && { testLabel: true }) }
+        : undefined;
+    void tellShopify(o, step, `Order ${o.number}: trying Shopify again.`, shipped);
   }
 
   /** Opens a bought label again, to print it */
@@ -257,6 +293,17 @@ export default function Sales() {
           </div>
         )}
         {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
+        {o.shopify && !o.shopify.ok && (
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3 rounded-xl bg-warning-100 text-warning text-sm">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-[200px]">
+              <span className="font-semibold">Shopify not updated ({STEP_SENT[o.shopify.step]}).</span> {o.shopify.error}
+            </span>
+            <Button className="text-sm px-3.5 min-h-10" onClick={() => retryShopify(o)}>
+              <RotateCw className="w-4 h-4" /> Try again
+            </Button>
+          </div>
+        )}
         <History events={saleTimeline(o)} />
 
         {cancelling === o.id ? (
@@ -310,7 +357,7 @@ export default function Sales() {
               </Button>
             )}
             {o.status === "shipped" && !o.deliveredAt && (
-              <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
+              <Button variant="primary" className="text-sm px-3.5" onClick={() => (markDelivered(o.id), tellShopify(o, "delivered", `Order ${o.number} is marked delivered.`, deliveredInfo(o)))}>
                 <PackageCheck className="w-4 h-4" /> Mark delivered
               </Button>
             )}
@@ -371,7 +418,7 @@ export default function Sales() {
       );
     if (o.status === "shipped" && !o.deliveredAt)
       return (
-        <Button className={small} onClick={() => (markDelivered(o.id), setNotice(`Order ${o.number} is marked delivered.`))}>
+        <Button className={small} onClick={() => (markDelivered(o.id), tellShopify(o, "delivered", `Order ${o.number} is marked delivered.`, deliveredInfo(o)))}>
           Mark delivered
         </Button>
       );
@@ -408,6 +455,11 @@ export default function Sales() {
             <span className="flex flex-wrap items-center gap-2">
               {o.customer}
               <span className="hidden lg:inline text-[12px] font-semibold px-2 py-0.5 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
+              {o.shopify && !o.shopify.ok && (
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-0.5 rounded-full bg-warning-100 text-warning whitespace-nowrap">
+                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> Shopify not updated
+                </span>
+              )}
             </span>
           </td>
           <td className="hidden xl:table-cell px-3 py-3">

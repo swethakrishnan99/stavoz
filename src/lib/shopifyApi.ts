@@ -1,5 +1,6 @@
 // Talks to Stavoz's own server (worker/shopify.ts) about the business's Shopify store.
 import type { ShopifyItem } from "./shopifyImport";
+import type { ShopifyStep } from "../types";
 
 export interface ShopifyStatus {
   configured: boolean;
@@ -12,10 +13,11 @@ export interface ShopifyStatus {
   lastPushAt?: string | null;
   matched?: number;
   unmatched?: { name: string; sku?: string; at: string }[];
+  missingAccess?: string[]; // permissions a newer Stavoz asks for that the store hasn't approved (reconnect to approve)
   ordersRefused?: boolean; // Shopify won't send orders: the app lacks protected customer data access
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil", body: Record<string, string>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil" | "log", body: Record<string, string | boolean>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -56,13 +58,21 @@ export async function embeddedLinkCode(idToken: string): Promise<string> {
   return data.code;
 }
 /** Tells Shopify what happened to an order: ready for pickup (Shopify emails the customer), picked up, shipped (with tracking), or paid */
-export const shopifyFulfil = (businessId: string, orderId: string, step: "ready" | "pickedUp" | "shipped" | "paid", token: string, shipped: { carrier?: string; tracking?: string; url?: string; notify?: boolean; testLabel?: boolean } = {}) =>
-  call<{ ok: true; done: number; skipped?: string }>(
+export const shopifyFulfil = (
+  businessId: string,
+  orderId: string,
+  step: ShopifyStep,
+  token: string,
+  shipped: { carrier?: string; tracking?: string; url?: string; notify?: boolean; testLabel?: boolean } = {},
+  number?: string
+) =>
+  call<{ ok: true; done: number; skipped?: string; already?: boolean; fulfilledFirst?: boolean }>(
     "fulfil",
     {
       businessId,
       orderId,
       step,
+      ...(number && { number }),
       ...(shipped.carrier && { carrier: shipped.carrier }),
       ...(shipped.tracking && { tracking: shipped.tracking }),
       ...(shipped.url && { url: shipped.url }),
@@ -71,6 +81,18 @@ export const shopifyFulfil = (businessId: string, orderId: string, step: "ready"
     },
     token
   );
+/** One line of the Shopify activity record */
+export interface ShopifyLogEntry {
+  at: string;
+  direction: "out" | "in";
+  kind: string;
+  order_name: string | null;
+  what: string;
+  ok: boolean;
+  answer: string | null;
+}
+export const shopifyLog = (businessId: string, token: string, problems = false) => call<{ entries: ShopifyLogEntry[]; missing?: boolean }>("log", { businessId, ...(problems && { problems: true }) }, token);
+
 export const shopifyPush = (businessId: string, token: string) => call<{ ok: true; sent: number; matched: number }>("push", { businessId }, token);
 
 /** What came back from Shopify's permission page (?shopify=… on /settings) */

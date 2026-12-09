@@ -550,11 +550,13 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
   const conn = { business_id: BIZ, shop: "stavoz-test.myshopify.com", shop_name: "Test", time_zone: "America/Toronto", access_token: "tok", refresh_token: "r", expires_at: later, location_id: "gid://shopify/Location/1", unmatched: [], pushed: {}, matched: 1, last_order_at: null, last_push_at: null, connected_at: later };
   const run = async (step: string, shopify: (query: string) => unknown, extra: Record<string, string> = {}) => {
     const sent: { query: string; variables: Record<string, unknown> }[] = [];
+    const logs: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/rest/v1/rpc/my_role")) return new Response(JSON.stringify("Staff"));
+        if (url.includes("shopify_log")) return (logs.push(JSON.parse(String(init!.body))), new Response(null, { status: 201 }));
         if (url.includes("shopify_connections")) return new Response(JSON.stringify([conn]));
         if (url.includes("/graphql.json")) {
           const body = JSON.parse(String(init!.body));
@@ -565,7 +567,7 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
       })
     );
     const res = await handleShopify(new Request("https://stavoz.app/api/shopify/fulfil", { method: "POST", headers: { Authorization: "Bearer user" }, body: JSON.stringify({ businessId: BIZ, orderId: "5814793224359", step, ...extra }) }), env);
-    return { res, data: (await res.json()) as Record<string, unknown>, sent };
+    return { res, data: (await res.json()) as Record<string, unknown>, sent, logs };
   };
   const orders = {
     data: {
@@ -625,7 +627,48 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     const { data, sent } = await run("paid", () => ({ data: { orderMarkAsPaid: { userErrors: [] } } }));
     expect(data).toEqual({ ok: true, done: 1 });
     expect(sent[0].variables).toEqual({ input: { id: "gid://shopify/Order/5814793224359" } });
-    expect((await run("paid", () => ({ data: { orderMarkAsPaid: { userErrors: [{ message: "Order is already fully paid" }] } } }))).data).toEqual({ ok: true, done: 0 });
+    expect((await run("paid", () => ({ data: { orderMarkAsPaid: { userErrors: [{ message: "Order is already fully paid" }] } } }))).data).toEqual({ ok: true, done: 0, already: true });
+  });
+
+  it("says why when Shopify has nothing to fulfil, instead of skipping quietly, and records it", async () => {
+    const held = { data: { order: { displayFulfillmentStatus: "UNFULFILLED", fulfillments: [], fulfillmentOrders: { nodes: [{ id: "gid://shopify/FulfillmentOrder/7", status: "ON_HOLD", deliveryMethod: { methodType: "SHIPPING" } }] } } } };
+    const { res, data, logs } = await run("shipped", () => held, { number: "#1006", carrier: "Canada Post", tracking: "7023" });
+    expect(res.status).toBe(409);
+    expect(String(data.error)).toContain("on hold");
+    expect(logs[0]).toMatchObject({ business_id: BIZ, direction: "out", kind: "shipped", order_name: "#1006", what: "Shipped · Canada Post · 7023", ok: false });
+    const done = { data: { order: { displayFulfillmentStatus: "FULFILLED", fulfillments: [{ id: "f", status: "SUCCESS" }], fulfillmentOrders: { nodes: [{ id: "x", status: "CLOSED" }] } } } };
+    const again = await run("shipped", () => done);
+    expect(again.data).toEqual({ ok: true, done: 0, already: true });
+    expect(again.logs[0]).toMatchObject({ ok: true, answer: "It was already fulfilled in Shopify" });
+  });
+
+  it("marks a shipped order delivered", async () => {
+    const shipped = { data: { order: { test: true, displayFulfillmentStatus: "FULFILLED", fulfillments: [{ id: "gid://shopify/Fulfillment/9", status: "SUCCESS" }], fulfillmentOrders: { nodes: [{ id: "x", status: "CLOSED" }] } } } };
+    const { data, sent } = await run("delivered", (q) => (q.includes("fulfillmentOrders") ? shipped : { data: { fulfillmentEventCreate: { userErrors: [] } } }));
+    expect(data).toEqual({ ok: true, done: 1, fulfilledFirst: false });
+    expect(sent[1].variables).toEqual({ fulfillmentEvent: { fulfillmentId: "gid://shopify/Fulfillment/9", status: "DELIVERED", happenedAt: "2027-05-01T00:00:00.000Z" } });
+  });
+
+  it("fulfils first, with the tracking, when Shopify never heard it shipped, then marks it delivered", async () => {
+    let fulfilled = false;
+    const look = () => ({
+      data: {
+        order: {
+          test: true,
+          displayFulfillmentStatus: fulfilled ? "FULFILLED" : "UNFULFILLED",
+          fulfillments: fulfilled ? [{ id: "gid://shopify/Fulfillment/3", status: "SUCCESS" }] : [],
+          fulfillmentOrders: { nodes: [{ id: "gid://shopify/FulfillmentOrder/7", status: fulfilled ? "CLOSED" : "OPEN", deliveryMethod: { methodType: "SHIPPING" } }] },
+        },
+      },
+    });
+    const { data, sent } = await run(
+      "delivered",
+      (q) => (q.includes("fulfillmentOrders") ? look() : q.includes("fulfillmentCreate") ? ((fulfilled = true), { data: { fulfillmentCreate: { userErrors: [] } } }) : { data: { fulfillmentEventCreate: { userErrors: [] } } }),
+      { carrier: "Canada Post", tracking: "7023", testLabel: "yes" }
+    );
+    expect(data).toEqual({ ok: true, done: 1, fulfilledFirst: true });
+    expect(sent[1].variables).toEqual({ fulfillment: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/7" }], trackingInfo: { company: "Canada Post", number: "7023" }, notifyCustomer: false } });
+    expect(sent[3].variables).toMatchObject({ fulfillmentEvent: { fulfillmentId: "gid://shopify/Fulfillment/3", status: "DELIVERED" } });
   });
 
   it("asks to reconnect when the store hasn't allowed it yet", async () => {
@@ -762,6 +805,20 @@ describe("telling the owner when Shopify won't send orders", () => {
   it("doesn't ask Shopify again once orders are coming in", async () => {
     const { data, calls } = await status({ webhooks: 3, orders: 1 }, 1);
     expect(data.ordersRefused).toBe(false);
-    expect(calls.some((c) => c.url.includes("/graphql.json"))).toBe(false);
+    expect(calls.some((c) => c.url.includes("/graphql.json") && /webhook/i.test(String((c.body as { query?: string })?.query)))).toBe(false);
+  });
+});
+
+describe("what the store has approved", () => {
+  it("lists the access Stavoz asks for that the store hasn't granted", async () => {
+    const { missingScopes, SCOPES } = await import("./shopify");
+    expect(missingScopes([...SCOPES])).toEqual([]);
+    expect(missingScopes(SCOPES.filter((s) => s !== "write_fulfillments"))).toEqual(["write_fulfillments"]);
+    // Shopify lists a write scope without its read
+    expect(missingScopes(SCOPES.filter((s) => s !== "read_inventory"))).toEqual([]);
+  });
+
+  it("doesn't record Delivered twice when Shopify sends back the one Stavoz just gave it", () => {
+    expect(withDeliveryUpdate({ deliveredAt: "2027-05-01T10:00", events: [] }, { order_id: 1, status: "delivered", happened_at: "2027-05-01T15:00:00Z" }, "America/Toronto")).toBeNull();
   });
 });

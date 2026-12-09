@@ -25,7 +25,7 @@ import { useAuth } from "./authContext";
 import useShopifyAutoSend from "./useShopifyAutoSend";
 import useCloudSync from "./useCloudSync";
 import type { SyncedState } from "../lib/cloud/records";
-import type { DeletedProduct, ShippingLabel,
+import type { DeletedProduct, ShippingLabel, ShopifyStep,
   Alerts,
   BackupData,
   Batch,
@@ -612,6 +612,14 @@ export default function InventoryProvider({ children }: { children: ReactNode })
     [sales, stepSale]
   );
 
+  const noteShopify = useCallback(
+    (id: string, { step, ok, what, error }: { step: ShopifyStep; ok: boolean; what: string; error?: string }) => {
+      const at = nowStamp();
+      setSales((list) => list.map((o) => (o.id === id ? withEvent({ ...o, shopify: { step, ok, at, ...(error && { error }) } }, what, at, "Shopify") : o)));
+    },
+    [setSales]
+  );
+
   /** Cancels an order that hasn't shipped; the stock it held is free again */
   const cancelSale = useCallback(
     (id: string) => {
@@ -847,6 +855,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       returnSale,
       markDelivered,
       markPaid,
+      noteShopify,
       markLabelVoided,
       recordMovement,
       undoMovement,
@@ -889,7 +898,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, noteShopify, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return (
