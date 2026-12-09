@@ -43,7 +43,6 @@ export const DEFAULT_ALERTS: Alerts = { lowStock: true, dailySummary: true, expi
 export const suggestedOrder = (item: Pick<ReorderItem, "reorder" | "left">) => Math.max(1, item.reorder * 2 - item.left);
 
 // The product the scanner "finds" when it is opened without one
-export const DEFAULT_SCAN_ID = "ING-0012";
 
 export const REASONS = ["Supplier delivery", "Made in-house", "Used in production", "Sold", "Customer return", "Damaged or expired", "Stock count correction"];
 
