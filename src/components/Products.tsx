@@ -20,6 +20,9 @@ import { useInventory } from "../state/inventoryContext";
 import { shortDate } from "../lib/dates";
 import type { Navigate } from "../types";
 
+/** Status filter value for Recently deleted */
+const DELETED = "deleted";
+
 
 interface ProductsProps {
   newProductId: string | null; // highlighted after adding
@@ -39,7 +42,6 @@ interface ProductsProps {
 
 export default function Products({ newProductId, onAddProduct, onNavigate, onReceive, onDelete, onDeleteMany, initialQuery = "", initialLocation = ALL_LOCATIONS, initialStatus = "all" }: ProductsProps) {
   const { products, locations, locationNames, orders, business, can, rawProduct, updateProduct, trash } = useInventory();
-  const [showDeleted, setShowDeleted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saved, setSaved] = useState(""); // the product just edited, highlighted for a moment
@@ -73,8 +75,11 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
     setPage(1);
   };
 
+  // Status → Recently deleted shows the deleted products in place of the table
+  const showingDeleted = status === DELETED;
   const rows = keepVariantsTogether(products).filter(
     (p) =>
+      !showingDeleted &&
       (cat === ALL_CATEGORIES || p.cat === cat) &&
       (loc === ALL_LOCATIONS || p.loc === loc) &&
       matchesStatus(p.status, status, !!orders[p.id]) &&
@@ -231,6 +236,12 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                 {label}
               </option>
             ))}
+            {(trash.length > 0 || showingDeleted) && (
+              <>
+                <option disabled>──────────</option>
+                <option value={DELETED}>Recently deleted ({trash.length})</option>
+              </>
+            )}
           </select>
         </label>
         {customFields.length > 0 && (
@@ -280,7 +291,8 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
         )}
       </div>
 
-      {selectable && chosen.length > 0 && (
+      {showingDeleted && <RecentlyDeleted onBack={() => filterSetter(setStatus)("all")} />}
+      {!showingDeleted && selectable && chosen.length > 0 && (
         <div role="region" aria-label="Ticked products" className="sticky top-2 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl bg-navy text-white text-sm">
           <span className="font-semibold">{chosen.length} ticked</span>
           {chosen.length < rows.length && (
@@ -300,7 +312,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
         </div>
       )}
 
-      <div className="bg-white border border-line rounded-[14px] overflow-hidden">
+      <div hidden={showingDeleted} className="bg-white border border-line rounded-[14px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
@@ -421,15 +433,6 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
           note={filtered ? ` (${total} products in total)` : ""}
         />
       </div>
-      {trash.length > 0 && (
-        <p className="text-sm">
-          <button type="button" onClick={() => setShowDeleted(true)} className="inline-flex items-center gap-1.5 font-semibold text-navy-700 hover:underline cursor-pointer">
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
-            Recently deleted ({trash.length})
-          </button>
-        </p>
-      )}
-      {showDeleted && <RecentlyDeleted onClose={() => setShowDeleted(false)} />}
       {importing && (
         <ImportProducts
           onClose={() => setImporting(false)}
@@ -518,7 +521,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                 .join(", ")}
               {chosen.length > 5 && ` and ${chosen.length - 5} more`}.
             </p>
-            <p className="text-muted">They move to Recently deleted, at the bottom of this page, for 30 days. Their stock history stays, and you'll see an Undo button right after.</p>
+            <p className="text-muted">They move to Recently deleted (in the Status filter) for 30 days. Their stock history stays, and you'll see an Undo button right after.</p>
           </div>
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft">
             <Button onClick={() => setConfirmMany(false)}>Cancel</Button>
@@ -538,7 +541,7 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
       {deletingProduct && (
         <Modal title={`Delete ${deletingProduct.name}?`} subtitle="You can undo this straight after" onClose={() => setDeletingId(null)} maxWidth="sm:max-w-md">
           <p className="px-5 py-5 text-[15px]">
-            It moves to Recently deleted, at the bottom of this page, for 30 days. Its stock history stays, and you'll see an Undo button right after.
+            It moves to Recently deleted (in the Status filter) for 30 days. Its stock history stays, and you'll see an Undo button right after.
           </p>
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft">
             <Button onClick={() => setDeletingId(null)}>Cancel</Button>
