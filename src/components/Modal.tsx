@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Accessible dialog: Esc or clicking outside closes it, focus moves inside. A bottom sheet on phones. */
@@ -37,7 +38,9 @@ export default function Modal({ title, subtitle, onClose, children, maxWidth = "
     };
   }, []);
 
-  return (
+  // Drawn straight on the page, not inside the card that opened it: a card's slide-in animation would
+  // otherwise trap the pop-up inside the card (clipped, and placed relative to the card)
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-navy/50 flex items-end sm:items-center justify-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -67,6 +70,7 @@ export default function Modal({ title, subtitle, onClose, children, maxWidth = "
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
