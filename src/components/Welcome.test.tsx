@@ -112,4 +112,28 @@ describe("scanning without a camera", () => {
     expect(screen.getByText("Ready: Unsalted butter, 454 g")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save and scan next" })).toBeInTheDocument();
   });
+
+  it("offers to add a product for a code nobody has, with the code filled in", async () => {
+    renderApp(<App />, { route: "/scan" });
+    await userEvent.click(screen.getByRole("button", { name: "Type a code instead" }));
+    await userEvent.type(screen.getByLabelText("Barcode or SKU"), "0 77777 12345 6{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Add as new product" }));
+    const form = screen.getByRole("dialog");
+    expect(within(form).getByDisplayValue("0 77777 12345 6")).toBeInTheDocument();
+  });
+
+  it("types an amount, saves, lists what was saved with Undo, and remembers Stock in / out", async () => {
+    localStorage.removeItem("stavoz.scanMode");
+    renderApp(<App />, { route: "/scan?id=ING-0031" });
+    await userEvent.click(screen.getByRole("button", { name: "Stock out" }));
+    const amount = screen.getByLabelText("How many");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "3");
+    await userEvent.click(screen.getByRole("button", { name: "Save and scan next" }));
+    expect(screen.getByText("Saved while scanning (1)")).toBeInTheDocument();
+    expect(screen.getByText(/Took out 3/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("Undone")).toBeInTheDocument();
+    expect(localStorage.getItem("stavoz.scanMode")).toBe("out");
+  });
 });

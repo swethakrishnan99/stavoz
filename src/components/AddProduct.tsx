@@ -69,12 +69,13 @@ interface AddProductProps {
   onSave?: (id: string, changes: Partial<Product>) => void;
   onDelete?: (id: string) => void;
   onClose: () => void;
+  barcode?: string; // a new product for a code that was just scanned
 }
 
 /** The category picker's "+ New category…" choice */
 const NEW_CATEGORY = "__new_category__";
 
-export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }: AddProductProps) {
+export default function AddProduct({ product, onAdd, onSave, onDelete, onClose, barcode: scanned }: AddProductProps) {
   const { products, movements, orders, locationNames, business, setBusiness, suppliers } = useInventory();
   const plan = usePlan();
   const categories = business.categories;
@@ -84,7 +85,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(!!product);
+  const [moreOpen, setMoreOpen] = useState(!!product || !!scanned);
   const [photo, setPhoto] = useState(product?.photo ?? "");
   const [photoError, setPhotoError] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -110,7 +111,7 @@ export default function AddProduct({ product, onAdd, onSave, onDelete, onClose }
           name: "",
           cat: categories[0] ?? "Products",
           sku: "",
-          barcode: "",
+          barcode: scanned ?? "",
           loc: locationNames[0],
           unit: "",
           qty: "",

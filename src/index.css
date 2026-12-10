@@ -241,3 +241,14 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Scanner: the camera frame lights up green when a product is found */
+@keyframes scan-found {
+  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+  20% { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0.95); }
+  100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+}
+.scan-found { animation: scan-found 0.7s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .scan-found { animation-duration: 0.01s; }
+}

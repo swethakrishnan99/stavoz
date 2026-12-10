@@ -185,10 +185,10 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   const recordMovement = useCallback(
     (productId: string, { mode: kind, qty, reason, note }: MovementInput) => {
       const product = rawProducts.find((p) => p.id === productId);
-      if (!product) return;
+      if (!product) return [];
       if (product.bundle) {
         // Selling a bundle takes each of its items out; a bundle has no stock of its own to add or count
-        if (kind !== "out") return;
+        if (kind !== "out") return [];
         const after = new Map<string, number>();
         const moves = product.bundle.flatMap((l) => {
           const item = rawProducts.find((p) => p.id === l.productId);
@@ -199,17 +199,19 @@ export default function InventoryProvider({ children }: { children: ReactNode })
         });
         setProducts((list) => list.map((p) => (after.has(p.id) ? { ...p, qty: after.get(p.id)! } : p)));
         setMovements((list) => [...moves, ...list]);
-        return;
+        return moves.map((m) => m.id);
       }
       const after = newOnHand(product.qty, kind, qty);
       setProducts((list) => list.map((p) => (p.id === productId ? { ...p, qty: after } : p)));
-      setMovements((list) => [makeMovement(product, { kind, qty, reason, note, before: product.qty }), ...list]);
+      const made = makeMovement(product, { kind, qty, reason, note, before: product.qty });
+      setMovements((list) => [made, ...list]);
       if (kind === "count") {
         setLocationInfo((list) => list.map((l) => (l.name === product.loc ? { ...l, lastCount: todayISO() } : l)));
       }
       if (alerts.lowStock && crossedReorder(product.qty, after, product.reorder)) {
         notifyDevice(after === 0 ? `${product.name} is out of stock` : `${product.name} is running low`, `${after} ${product.unit} left · reorder at ${product.reorder}`);
       }
+      return [made.id];
     },
     [rawProducts, setProducts, setMovements, setLocationInfo, makeMovement, alerts.lowStock]
   );

@@ -22,9 +22,9 @@ function cameraError(err: unknown): string {
 
 /**
  * Shows the back camera in `videoRef` and calls `onDetected` with each new code it reads
- * (the same code isn't reported twice in a row within 2 seconds).
+ * (the same code isn't reported twice in a row within `repeatAfter` ms, 2 seconds unless set).
  */
-export function useBarcodeCamera(videoRef: RefObject<HTMLVideoElement | null>, onDetected: (code: string) => void, enabled = true) {
+export function useBarcodeCamera(videoRef: RefObject<HTMLVideoElement | null>, onDetected: (code: string) => void, enabled = true, repeatAfter = 2000) {
   const [state, setState] = useState<CameraState>("starting");
   const [error, setError] = useState("");
   const [torch, setTorchState] = useState<{ supported: boolean; on: boolean }>({ supported: false, on: false });
@@ -44,7 +44,7 @@ export function useBarcodeCamera(videoRef: RefObject<HTMLVideoElement | null>, o
 
     const report = (code: string) => {
       const now = Date.now();
-      if (code === last.code && now - last.at < 2000) return;
+      if (code === last.code && now - last.at < repeatAfter) return;
       last = { code, at: now };
       callback.current(code);
     };
@@ -108,7 +108,7 @@ export function useBarcodeCamera(videoRef: RefObject<HTMLVideoElement | null>, o
       trackRef.current = null;
       if (video) video.srcObject = null;
     };
-  }, [videoRef, enabled]);
+  }, [videoRef, enabled, repeatAfter]);
 
   const setTorch = async (on: boolean) => {
     try {
