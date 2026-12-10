@@ -35,6 +35,8 @@ const EMPTY: Record<Tab, string> = {
 /** Which tab an order is in: shipped orders move to Delivered when they arrive */
 const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
 /** An order from Shopify: Stavoz tells Shopify when it's packed for pickup, picked up, shipped or paid */
+/** Taken off the items by discount codes or automatic discounts */
+const discountOf = (o: SalesOrder) => o.lines.reduce((n, l) => n + (l.listPrice && l.listPrice > l.price ? (l.listPrice - l.price) * l.qty : 0), 0);
 const fromShopify = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId;
 const shopifyPickup = (o: SalesOrder) => fromShopify(o) && o.shipping?.kind === "pickup";
 const SHOPIFY_SAYS: Record<ShopifyStep, string> = {
@@ -230,6 +232,7 @@ export default function Sales() {
                   <span className="font-semibold">{l.qty} ×</span> {l.name}
                   {!l.productId && <span className="text-warning font-semibold"> · not in Stavoz</span>}
                   {l.returned ? <span className="text-muted"> · {l.returned} returned</span> : null}
+                  {l.refunded ? <span className="text-muted"> · {l.refunded} refunded</span> : null}
                 </span>
                 {location && (
                   <span className="mt-1.5 flex">
@@ -243,13 +246,42 @@ export default function Sales() {
                   </span>
                 )}
               </span>
-              <span className="text-muted whitespace-nowrap">{money(l.qty * l.price)}</span>
+              <span className="text-muted whitespace-nowrap text-right">
+                {l.listPrice && l.listPrice > l.price ? (
+                  <>
+                    <s className="block text-[12px]">
+                      <span className="sr-only">Before the discount: </span>
+                      {money(l.qty * l.listPrice)}
+                    </s>
+                    {money(l.qty * l.price)}
+                  </>
+                ) : (
+                  money(l.qty * l.price)
+                )}
+              </span>
             </li>
           ))}
+          {discountOf(o) > 0 && (
+            <li className="flex justify-between gap-3 py-2 text-muted">
+              <span>Discount</span>
+              <span>−{money(discountOf(o))}</span>
+            </li>
+          )}
           <li className="flex justify-between gap-3 pt-2 font-semibold">
             <span>Total</span>
             <span>{money(orderTotal(o))}</span>
           </li>
+          {!!o.payment?.refunded && (
+            <li className="flex justify-between gap-3 pt-1.5 text-danger font-semibold">
+              <span>Refunded in {o.channel}</span>
+              <span>−{money(o.payment.refunded)}</span>
+            </li>
+          )}
+          {o.customerPaid !== undefined && Math.abs(o.customerPaid - orderTotal(o)) >= 0.01 && (
+            <li className="pt-1.5 text-[13px] text-muted">
+              The customer paid {money(o.customerPaid)} in {o.channel}, with shipping and tax.
+            </li>
+          )}
         </ul>
 
         {o.note && <p className="text-sm px-3 py-2 rounded-lg bg-table-head">{o.note}</p>}

@@ -119,8 +119,11 @@ export interface SalesLine {
   productId: string;
   name: string; // product name when ordered
   qty: number;
-  price: number; // per unit, CAD
+  price: number; // per unit, CAD, after any discount
+  listPrice?: number; // per unit before the discount, when there was one
+  uid?: string; // the line's id in the store it came from (to match refunds)
   returned?: number; // how many came back
+  refunded?: number; // how many the store refunded
 }
 
 /** A customer order to pack and ship. Its stock is held (reserved) until it ships. */
@@ -149,7 +152,9 @@ export interface SalesOrder {
   shipTo?: Address; // the address in parts, for shipping labels
   test?: boolean; // a test order from the store (placed with a test payment)
   label?: ShippingLabel; // bought in Stavoz
-  payment?: { method?: string; paid: boolean }; // e.g. { method: "Cash on delivery", paid: false }
+  payment?: { method?: string; paid: boolean; refunded?: number }; // e.g. { method: "Cash on delivery", paid: false }; refunded: money given back in the store
+  customerPaid?: number; // the store's total: items after discounts, plus shipping and tax
+  refunds?: string[]; // the store's refunds already recorded
   shopify?: ShopifyUpdate; // the last time Stavoz told Shopify something about this order, and how it went
 }
 
