@@ -67,6 +67,8 @@ export interface Inventory {
   /** Puts returned items back in stock as "Customer return" */
   returnSale: (id: string, back: { productId: string; qty: number }[], note?: string) => void;
 
+  /** Adds a line to every product's history on one purchase order (e.g. "Emailed to orders@…") */
+  notePo: (po: number, what: string) => void;
   /** Returns the new movements' ids (none when nothing was recorded) */
   recordMovement: (productId: string, input: MovementInput) => string[];
   undoMovement: (movementId: string) => boolean;

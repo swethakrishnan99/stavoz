@@ -22,9 +22,11 @@ export function poDocument(orders: Record<string, PurchaseOrder>, po: number): P
   return { po, supplier: lines[0].supplier, due: lines[0].due, lines, total: lines.reduce((n, o) => n + o.total, 0) };
 }
 
-/** The email to send the supplier, as a mailto: link (opens the person's email app) */
-export function poEmailLink(doc: PoDocument, business: Business, supplier?: Supplier) {
-  const body = [
+export const poSubject = (doc: PoDocument, business: Business) => `Purchase order #${doc.po} from ${business.name}`;
+
+/** The email's words: the items and when they're needed, signed by the person sending */
+export function poMessage(doc: PoDocument, business: Business, supplier?: Supplier, signer?: string, withPdf = false) {
+  return [
     `Hello${supplier ? ` ${supplier.name}` : ""},`,
     "",
     `Please supply the following for purchase order #${doc.po}, needed by ${shortDate(doc.due)}:`,
@@ -32,16 +34,20 @@ export function poEmailLink(doc: PoDocument, business: Business, supplier?: Supp
     ...doc.lines.map((l) => `- ${orderQty(l)} · ${l.item}${l.note ? ` (${l.note})` : ""}`),
     "",
     `Estimated total: ${money(doc.total)}`,
+    ...(withPdf ? ["", "The purchase order is attached as a PDF."] : []),
     "",
     "Thank you,",
-    business.name,
+    signer && signer !== business.name ? `${signer} · ${business.name}` : business.name,
   ].join("\n");
-  const subject = `Purchase order #${doc.po} from ${business.name}`;
-  return `mailto:${encodeURIComponent(supplier?.email ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-/** Saves the purchase order as a PDF */
-export async function downloadPoPdf(doc: PoDocument, business: Business, supplier?: Supplier) {
+/** The email to send the supplier, as a mailto: link (opens the person's email app) */
+export function poEmailLink(doc: PoDocument, business: Business, supplier?: Supplier) {
+  return `mailto:${encodeURIComponent(supplier?.email ?? "")}?subject=${encodeURIComponent(poSubject(doc, business))}&body=${encodeURIComponent(poMessage(doc, business, supplier))}`;
+}
+
+/** The purchase order as a PDF document */
+async function poPdf(doc: PoDocument, business: Business, supplier?: Supplier) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter" });
   pdf.setFont("helvetica", "bold");
@@ -59,5 +65,15 @@ export async function downloadPoPdf(doc: PoDocument, business: Business, supplie
     footStyles: { fillColor: [238, 240, 245], textColor: [15, 30, 61] },
     columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
   });
-  pdf.save(`PO-${doc.po}.pdf`);
+  return pdf;
+}
+
+/** Saves the purchase order as a PDF */
+export async function downloadPoPdf(doc: PoDocument, business: Business, supplier?: Supplier) {
+  (await poPdf(doc, business, supplier)).save(`PO-${doc.po}.pdf`);
+}
+
+/** The PDF in base64, to attach to an email */
+export async function poPdfBase64(doc: PoDocument, business: Business, supplier?: Supplier) {
+  return (await poPdf(doc, business, supplier)).output("datauristring").split(",")[1];
 }

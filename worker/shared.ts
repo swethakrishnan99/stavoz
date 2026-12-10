@@ -37,6 +37,10 @@ export interface Env {
   STRIPE_PRICE_YEARLY?: string;
   /** "on" once Stripe Tax is set up (head office address, registrations): Checkout then adds sales tax */
   STRIPE_TAX?: string;
+  /** secret: Resend → API Keys (sending access), for emailing purchase orders to suppliers (worker/email.ts) */
+  RESEND_API_KEY?: string;
+  /** The address purchase orders come from, on a domain verified in Resend (default orders@stavoz.app) */
+  EMAIL_FROM?: string;
   /** Sends alert emails (wrangler.jsonc "send_email"), to ALERT_EMAIL_TO */
   ALERT_EMAIL?: { send(message: unknown): Promise<void> };
   /** Where alerts go: a verified address in Cloudflare Email Routing (your own inbox) */

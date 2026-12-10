@@ -1,6 +1,7 @@
 // Stavoz on Cloudflare: the app's files are served directly; only /api/* runs this code.
 import { handleSquare } from "./square";
 import { handleShopify, pruneShopifyLog, pushAll } from "./shopify";
+import { handleEmail, pruneEmailLog } from "./email";
 import { handleQuickBooks, syncAll } from "./quickbooks";
 import { handleShipping } from "./shipping";
 import { handleErrors, logServerError, pruneErrors } from "./errors";
@@ -32,6 +33,7 @@ export default {
       if (pathname.startsWith("/api/shopify/")) return await handleShopify(request, env, ctx);
       if (pathname.startsWith("/api/quickbooks/")) return await handleQuickBooks(request, env, ctx);
       if (pathname.startsWith("/api/shipping/")) return await handleShipping(request, env);
+      if (pathname.startsWith("/api/email/")) return await handleEmail(request, env);
       if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       return env.ASSETS.fetch(request);
     } catch (e) {
@@ -44,6 +46,6 @@ export default {
   async scheduled(event: { scheduledTime?: number }, env: Env, ctx: Ctx) {
     ctx.waitUntil(pushAll(env));
     const now = new Date(event.scheduledTime ?? Date.now());
-    if (now.getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env), pruneShopifyLog(env), pruneQuestions(env), checkErrors(env, now)]));
+    if (now.getUTCMinutes() < 10) ctx.waitUntil(Promise.all([syncAll(env), pruneErrors(env), pruneShopifyLog(env), pruneEmailLog(env), pruneQuestions(env), checkErrors(env, now)]));
   },
 };
