@@ -69,7 +69,8 @@ export interface Inventory {
 
   /** Adds a line to every product's history on one purchase order (e.g. "Emailed to orders@…") */
   notePo: (po: number, what: string) => void;
-  recordMovement: (productId: string, input: MovementInput) => void;
+  /** Returns the new movements' ids (none when nothing was recorded) */
+  recordMovement: (productId: string, input: MovementInput) => string[];
   undoMovement: (movementId: string) => boolean;
   transferStock: (productId: string, toLocation: string, qty: number) => string | null; // id of the entry the stock went to
   addProduct: (product: Product) => void;
