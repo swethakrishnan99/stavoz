@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import PublicPage from "./PublicPage";
 import { SUPPORT_EMAIL } from "../lib/site";
 
-const UPDATED = "December 7, 2026";
+const UPDATED = "December 9, 2026";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -51,6 +51,13 @@ export default function Privacy() {
           <p>
             <strong>Customer orders</strong> you enter or that come in from a store include the customer's name, and for orders to ship, their
             address and tracking details. You decide what to enter; we keep it only to show it to your team.
+          </p>
+          <p>
+            <strong>Emailing purchase orders.</strong> When you use Email supplier, Stavoz sends the purchase order (your message and its PDF)
+            to the supplier's email you saved, through <strong>Resend</strong>, from orders@stavoz.app with your business's name. The
+            supplier's reply goes to your business email, or to yours if the business has none, and never through Stavoz. We keep a record
+            of when a purchase order was emailed and to which address for 90 days, to limit how many emails go out a day; we don't keep a
+            copy of the email.
           </p>
           <p>
             <strong>Paying for Pro.</strong> Card payments are handled by <strong>Stripe</strong>, and payments inside the Shopify admin by{" "}
@@ -114,7 +121,7 @@ export default function Privacy() {
         <Part title="Who helps us run Stavoz">
           <p>
             <strong>Supabase</strong> stores accounts and business data and sends account emails. <strong>Cloudflare</strong> delivers the
-            website, runs our server and answers Ask Stavoz questions with its AI. <strong>Stripe</strong> takes card payments for Pro. They process data only to provide these services to us, and their servers may be outside Canada, so
+            website, runs our server and answers Ask Stavoz questions with its AI. <strong>Stripe</strong> takes card payments for Pro. <strong>Resend</strong> delivers the purchase orders you email to suppliers. They process data only to provide these services to us, and their servers may be outside Canada, so
             your data may be stored or processed in other countries, such as the United States.
           </p>
           <p>Your business data is only visible to people you add to your team. Row-level security in our database enforces this.</p>

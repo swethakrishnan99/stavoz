@@ -453,6 +453,14 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   );
 
   /** The supplier has sent it: when, how, and the tracking number (and maybe a new expected date) */
+  const notePo = useCallback(
+    (po: number, what: string) => {
+      const at = nowStamp();
+      setOrders((all) => Object.fromEntries(Object.entries(all).map(([id, o]) => [id, o.po === po ? withEvent(o, what, at, who) : o])));
+    },
+    [setOrders, who]
+  );
+
   const markShipped = useCallback(
     (productId: string, { carrier, tracking, due }: { carrier: string; tracking: string; due?: string }) => {
       const at = nowStamp();
@@ -856,6 +864,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       markDelivered,
       markPaid,
       noteShopify,
+      notePo,
       markLabelVoided,
       recordMovement,
       undoMovement,
@@ -898,7 +907,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, noteShopify, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, noteShopify, notePo, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return (

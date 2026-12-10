@@ -460,3 +460,19 @@ create table if not exists public.shopify_log (
 create index if not exists shopify_log_business_at on public.shopify_log (business_id, at desc);
 alter table public.shopify_log enable row level security;
 revoke all on public.shopify_log from anon, authenticated, public;
+
+-- ── Emails sent for a business ─────────────────────────────────────────────────────────────
+
+-- Purchase orders Stavoz emailed to suppliers (worker/email.ts): for the daily limit, and to answer
+-- "did it go?". Only the server reads and writes it; kept 90 days.
+create table if not exists public.email_log (
+  id bigint generated always as identity primary key,
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  at timestamptz not null default now(),
+  kind text not null,            -- po
+  ref text,                      -- the PO number
+  to_address text not null
+);
+create index if not exists email_log_business_at on public.email_log (business_id, at desc);
+alter table public.email_log enable row level security;
+revoke all on public.email_log from anon, authenticated, public;
