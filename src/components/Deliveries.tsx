@@ -84,29 +84,36 @@ export default function Deliveries() {
     const onTime = closedDay ? closedDay <= o.due : null;
     return (
       <section key={`${o.po}-${o.productId}-${o.closedAt ?? ""}`} aria-label={`PO #${o.po}, ${o.item}`} className={`flex flex-col gap-4 ${framed ? "bg-card border border-line rounded-[18px] p-5" : ""}`}>
-        <div className="box-head mb-0! flex items-start gap-3">
-          <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold">
-              PO #{o.po} <span className="font-normal text-muted">· {o.item}</span>
-            </h2>
-            <p className="text-[13px] text-muted">
-              {orderQty(o)} · {money(o.total)} · from {o.supplier}
-            </p>
+        {framed ? (
+          <div className="box-head mb-0! flex items-start gap-3">
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-bold">
+                PO #{o.po} <span className="font-normal text-muted">· {o.item}</span>
+              </h2>
+              <p className="text-[13px] text-muted">
+                {orderQty(o)} · {money(o.total)} · from {o.supplier}
+              </p>
+            </div>
+            {o.outcome ? (
+              <span className={`text-[13px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${o.outcome === "received" ? "bg-success-100 text-success" : "bg-cream text-muted border border-line"}`}>
+                {o.outcome === "received" ? "Received" : "Cancelled"}
+              </span>
+            ) : (
+              <span
+                className={`text-[13px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                  lateBy > 0 ? "bg-danger-100 text-danger" : daysToGo(o, today) <= 1 ? "bg-success-100 text-success" : "bg-white text-navy-700 border border-line"
+                }`}
+              >
+                {arrivalText(o, today)}
+              </span>
+            )}
           </div>
-          {o.outcome ? (
-            <span className={`text-[13px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${o.outcome === "received" ? "bg-success-100 text-success" : "bg-cream text-muted border border-line"}`}>
-              {o.outcome === "received" ? "Received" : "Cancelled"}
-            </span>
-          ) : (
-            <span
-              className={`text-[13px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                lateBy > 0 ? "bg-danger-100 text-danger" : daysToGo(o, today) <= 1 ? "bg-success-100 text-success" : "bg-white text-navy-700 border border-line"
-              }`}
-            >
-              {arrivalText(o, today)}
-            </span>
-          )}
-        </div>
+        ) : (
+          // Opened from a list row: the row already names the PO, product and arrival; only what it may hide
+          <p className="xl:hidden text-[13px] text-muted">
+            {orderQty(o)} · {money(o.total)} · from {o.supplier}
+          </p>
+        )}
 
         {o.outcome !== "cancelled" && <Steps steps={steps(o)} />}
 
@@ -181,7 +188,8 @@ export default function Deliveries() {
           <td className="hidden xl:table-cell px-3 py-3 text-right font-semibold whitespace-nowrap">{money(o.total)}</td>
           <td className="hidden lg:table-cell px-3 py-3">{o.outcome === "cancelled" ? null : <StepDots steps={steps(o)} />}</td>
           <td className="px-3 py-2 pr-5 text-right" onClick={(e) => e.stopPropagation()}>
-            {!o.outcome && (
+            {/* Opened: the card underneath has this button, so it isn't shown twice */}
+            {!o.outcome && !isOpen && (
               <Button variant="primary" className="text-sm px-3 min-h-10 whitespace-nowrap" disabled={!products.some((p) => p.id === o.productId)} onClick={() => setReceiving(o.productId)}>
                 Receive
               </Button>

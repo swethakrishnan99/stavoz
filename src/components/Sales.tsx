@@ -545,7 +545,8 @@ export default function Sales() {
           <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">{money(orderTotal(o))}</td>
           <td className="hidden lg:table-cell px-3 py-3">{o.status === "cancelled" ? <span className="text-[13px] font-semibold text-muted">Cancelled</span> : <StepDots steps={saleSteps(o)} />}</td>
           <td className="px-3 py-2 pr-4 text-right" onClick={stop}>
-            {nextStep(o)}
+            {/* Opened: the card underneath has this button, so it isn't shown twice */}
+            {!open && nextStep(o)}
           </td>
         </tr>
         {open && (
