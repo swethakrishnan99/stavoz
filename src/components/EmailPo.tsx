@@ -69,8 +69,9 @@ export default function EmailPo({ doc, supplier, replyTo, onClose }: { doc: PoDo
 
   return (
     <Modal title={`Email PO #${doc.po}`} subtitle={`${doc.supplier} · needed by ${shortDate(doc.due)}`} onClose={onClose}>
-      <form onSubmit={send}>
-        <div className="px-5 py-5 flex flex-col gap-4">
+      <form onSubmit={send} className="flex flex-col min-h-0">
+        {/* The fields scroll on a short screen; the buttons stay at the bottom of the window */}
+        <div className="overflow-y-auto min-h-0 px-5 py-5 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5 text-sm font-semibold">
             To
             <p className={`${field.replace("bg-white", "bg-table-head")} h-11 flex items-center font-normal`}>{supplier.email}</p>
@@ -81,7 +82,7 @@ export default function EmailPo({ doc, supplier, replyTo, onClose }: { doc: PoDo
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Message
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={12} maxLength={8000} className={`${field} py-2.5 font-normal leading-relaxed`} />
+            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={10} maxLength={8000} className={`${field} py-2.5 font-normal leading-relaxed`} />
           </label>
           <span className="self-start inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-line text-sm font-semibold">
             <FileText className="w-4 h-4 text-accent" aria-hidden="true" />
@@ -109,7 +110,7 @@ export default function EmailPo({ doc, supplier, replyTo, onClose }: { doc: PoDo
             </p>
           )}
         </div>
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-5 py-4 border-t border-line-soft pb-[max(16px,env(safe-area-inset-bottom))]">
           <Button type="button" onClick={onClose}>
             Cancel
           </Button>
