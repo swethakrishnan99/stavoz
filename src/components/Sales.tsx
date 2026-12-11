@@ -35,6 +35,10 @@ const EMPTY: Record<Tab, string> = {
 /** Which tab an order is in: shipped orders move to Delivered when they arrive */
 const tabOf = (o: SalesOrder): Tab => (isDelivered(o) ? "delivered" : o.status);
 /** An order from Shopify: Stavoz tells Shopify when it's packed for pickup, picked up, shipped or paid */
+/** Where the order goes, for an opened list row: the address it ships to, or where it's picked up */
+const where = (o: SalesOrder) =>
+  o.shipping?.kind === "pickup" ? (o.shipping.place ? `Picked up at ${o.shipping.place}` : "") : o.address ? `Ships to ${o.address}` : "";
+
 /** Taken off the items by discount codes or automatic discounts */
 const discountOf = (o: SalesOrder) => o.lines.reduce((n, l) => n + (l.listPrice && l.listPrice > l.price ? (l.listPrice - l.price) * l.qty : 0), 0);
 const fromShopify = (o: SalesOrder) => o.channel === "Shopify" && !!o.externalId;
@@ -187,36 +191,63 @@ export default function Sales() {
     const sorted = packing && new Set(picks.flatMap((p) => (p.location ? [p.location] : []))).size > 1; // worth saying when there's more than one place
     return (
       <section key={o.id} aria-label={`Order ${o.number}`} className={`flex flex-col gap-4 ${framed ? "bg-card border border-line rounded-[18px] p-5" : ""}`}>
-        <div className="box-head mb-0! flex items-start gap-3">
-          <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold">
-              Order {o.number} <span className="font-normal text-muted">· {o.customer}</span>
-            </h2>
-            <p className="text-[13px] text-muted">
-              {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
-              {o.address && o.shipping?.kind !== "pickup" ? ` · ${o.address}` : o.shipping ? "" : " · Pickup"}
-            </p>
-            {(o.shipping || o.payment) && (
-              <p className="mt-2 flex flex-wrap gap-2">
-                {o.shipping && (
-                  <span className={chip}>
-                    {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
-                    {o.shipping.name}
-                    {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
-                  </span>
-                )}
-                {o.payment && (o.payment.method || o.payment.paid) && (
-                  <span className={chip}>
-                    {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
-                    {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
-                    {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
-                  </span>
-                )}
+        {framed ? (
+          <div className="box-head mb-0! flex items-start gap-3">
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-bold">
+                Order {o.number} <span className="font-normal text-muted">· {o.customer}</span>
+              </h2>
+              <p className="text-[13px] text-muted">
+                {dayLabel(o.at.slice(0, 10))}, {clockTime(o.at)}
+                {o.address && o.shipping?.kind !== "pickup" ? ` · ${o.address}` : o.shipping ? "" : " · Pickup"}
               </p>
-            )}
+              {(o.shipping || o.payment) && (
+                <p className="mt-2 flex flex-wrap gap-2">
+                  {o.shipping && (
+                    <span className={chip}>
+                      {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
+                      {o.shipping.name}
+                      {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
+                    </span>
+                  )}
+                  {o.payment && (o.payment.method || o.payment.paid) && (
+                    <span className={chip}>
+                      {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
+                      {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
+                      {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
+                    </span>
+                  )}
+                </p>
+              )}
+            </div>
+            <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
           </div>
-          <span className="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
-        </div>
+        ) : (
+          // Opened from a list row: the row above already says which order it is, so only what it doesn't show
+          (where(o) || o.shipping || o.payment) && (
+            <div className="flex flex-col gap-2">
+              {where(o) && <p className="text-[13px] text-muted">{where(o)}</p>}
+              {(o.shipping || o.payment) && (
+                <p className="xl:hidden flex flex-wrap gap-2">
+                  {o.shipping && (
+                    <span className={chip}>
+                      {o.shipping.kind === "pickup" ? <Store className="w-4 h-4 text-muted" aria-hidden="true" /> : <Package className="w-4 h-4 text-muted" aria-hidden="true" />}
+                      {o.shipping.name}
+                      {o.shipping.place && <span className="font-normal text-muted">· {o.shipping.place}</span>}
+                    </span>
+                  )}
+                  {o.payment && (o.payment.method || o.payment.paid) && (
+                    <span className={chip}>
+                      {o.payment.paid ? <CircleCheck className="w-4 h-4 text-success" aria-hidden="true" /> : <Banknote className="w-4 h-4 text-muted" aria-hidden="true" />}
+                      {o.payment.paid ? (o.payment.method ? `Paid · ${o.payment.method}` : "Paid") : o.payment.method}
+                      {!o.payment.paid && <span className="font-normal text-muted">· not paid yet</span>}
+                    </span>
+                  )}
+                </p>
+              )}
+            </div>
+          )
+        )}
 
         {sorted && (
           <p className="-mb-2 flex items-center gap-1.5 text-[13px] text-muted">
