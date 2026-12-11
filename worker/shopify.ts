@@ -970,6 +970,16 @@ const FULFILLMENT_ORDERS = `query($id: ID!) { order(id: $id) { test displayFulfi
 const READY_FOR_PICKUP = `mutation($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { message } } }`;
 const FULFIL = `mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id } userErrors { message } } }`;
 const MARK_PAID = `mutation($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { userErrors { message } } }`;
+const DEV_STORE = `{ shop { plan { partnerDevelopment } } }`;
+
+/** A Shopify development store (for building and testing apps): nobody can really buy there, so every order is a test */
+async function devStore(shop: string, token: string): Promise<boolean> {
+  try {
+    return !!(await gql<{ shop: { plan: { partnerDevelopment: boolean } } }>(shop, token, DEV_STORE)).shop.plan.partnerDevelopment;
+  } catch {
+    return false;
+  }
+}
 const DELIVERED = `mutation($fulfillmentEvent: FulfillmentEventInput!) { fulfillmentEventCreate(fulfillmentEvent: $fulfillmentEvent) { userErrors { message } } }`;
 
 /** Stavoz's carrier names as Shopify knows them (Shopify makes the tracking link for the ones it knows) */
@@ -1029,8 +1039,9 @@ export function nothingToFulfil(order: { displayFulfillmentStatus?: string; fulf
  * ready: a pickup order is packed (Shopify marks it Ready for pickup and emails the customer).
  * pickedUp: the customer has it (Shopify marks it fulfilled, without another email).
  * shipped: it left with a carrier (Shopify marks it fulfilled and emails the customer, with tracking if given).
- *   A free sample label from an EasyPost test key (testLabel) only goes to Shopify test orders: a real
- *   customer never gets its made-up tracking.
+ *   Shipped in Stavoz is always fulfilled in Shopify. A free sample label from an EasyPost test key
+ *   (testLabel) sends its tracking only to test orders (a test payment, or any order on a development
+ *   store); on a real order it's fulfilled without the made-up tracking and without emailing the customer.
  * delivered: the customer has the parcel (Shopify shows Delivered). If Shopify never heard it shipped,
  *   it's fulfilled first, with the tracking.
  * paid: the money came in, like cash on delivery (Shopify marks it paid).
@@ -1055,7 +1066,7 @@ async function fulfil(env: Env, request: Request) {
   const what = `${STEP_WORDS[step]}${carrier ? ` · ${carrier}` : ""}${tracking ? ` · ${tracking}` : ""}${testLabel === "yes" ? " · test label" : ""}`;
   const log = (ok: boolean, answer: string) => logShopify(env, businessId, { direction: "out", kind: step, order: number, what, ok, answer });
   const refused = async (message: string) => (await log(false, message), json({ error: message }, 409));
-  const answered = async (body: { done: number; already?: boolean; skipped?: string; fulfilledFirst?: boolean }, answer: string) => (await log(true, answer), json({ ok: true, ...body }));
+  const answered = async (body: { done: number; already?: boolean; skipped?: string; fulfilledFirst?: boolean; withoutTracking?: boolean }, answer: string) => (await log(true, answer), json({ ok: true, ...body }));
   const token = await freshToken(env, conn);
   try {
     if (step === "paid") {
@@ -1067,8 +1078,8 @@ async function fulfil(env: Env, request: Request) {
     type Order = { test?: boolean; displayFulfillmentStatus?: string; fulfillments: { id: string; status: string }[]; fulfillmentOrders: { nodes: { id: string; status: string; deliveryMethod?: { methodType: string } | null }[] } };
     const look = async () => (await gql<{ order: Order | null }>(conn.shop, token, FULFILLMENT_ORDERS, { id: `gid://shopify/Order/${orderId}` })).order;
     let order = await look();
-    if ((step === "shipped" || step === "delivered") && testLabel === "yes" && !order?.test)
-      return answered({ done: 0, skipped: "real order" }, "Not sent: a test label's tracking only goes to Shopify test orders");
+    // A test label on a real order: fulfil it all the same, just without the made-up tracking or an email
+    const sampleOnReal = (step === "shipped" || step === "delivered") && testLabel === "yes" && !order?.test && !(await devStore(conn.shop, token));
     const open = (order?.fulfillmentOrders.nodes ?? []).filter((f) => f.status === "OPEN" || f.status === "IN_PROGRESS");
 
     // Fulfils what's still open; returns Shopify's complaint, if any
@@ -1077,10 +1088,10 @@ async function fulfil(env: Env, request: Request) {
         await gql<{ fulfillmentCreate: { userErrors: { message: string }[] } }>(conn.shop, token, FULFIL, {
           fulfillment: {
             lineItemsByFulfillmentOrder: targets.map((f) => ({ fulfillmentOrderId: f.id })),
-            ...((step === "shipped" || step === "delivered") && carrier && !/own delivery/i.test(carrier) && {
+            ...((step === "shipped" || step === "delivered") && !sampleOnReal && carrier && !/own delivery/i.test(carrier) && {
                 trackingInfo: { company: SHOPIFY_CARRIERS[carrier] ?? carrier, ...(tracking.trim() && { number: tracking.trim() }), ...(/^https:\/\//.test(url) && { url }) },
               }),
-            notifyCustomer: tell,
+            notifyCustomer: tell && !sampleOnReal,
           },
         })
       ).fulfillmentCreate.userErrors;
@@ -1102,7 +1113,10 @@ async function fulfil(env: Env, request: Request) {
           .fulfillmentEventCreate.userErrors;
         if (errors.length) return refused(/access|scope|permission/i.test(errors[0].message) ? DELIVERED_RECONNECT : `Shopify said: ${errors[0].message}`);
       }
-      return answered({ done: shipments.length, fulfilledFirst }, fulfilledFirst ? "Fulfilled with the tracking, then marked delivered in Shopify" : "Marked delivered in Shopify");
+      return answered(
+        { done: shipments.length, fulfilledFirst, ...(sampleOnReal && fulfilledFirst && { withoutTracking: true }) },
+        fulfilledFirst ? `Fulfilled ${sampleOnReal ? "(without the test label's tracking)" : "with the tracking"}, then marked delivered in Shopify` : "Marked delivered in Shopify"
+      );
     }
 
     const targets = step === "ready" ? open.filter((f) => f.deliveryMethod?.methodType === "PICK_UP") : open;
@@ -1117,6 +1131,7 @@ async function fulfil(env: Env, request: Request) {
             .fulfillmentOrderLineItemsPreparedForPickup.userErrors
         : await fulfilOpen(targets, step === "shipped" && notify !== "no");
     if (errors.length) return refused(complaint(errors));
+    if (sampleOnReal) return answered({ done: targets.length, withoutTracking: true }, "Fulfilled in Shopify without the test label's made-up tracking, and without emailing the customer (not a test order)");
     return answered({ done: targets.length }, step === "ready" ? "Set Ready for pickup in Shopify" : step === "pickedUp" ? "Fulfilled in Shopify" : `Fulfilled in Shopify${tracking ? " with tracking" : ""}${notify !== "no" ? ", customer emailed" : ""}`);
   } catch (e) {
     // Connected before Stavoz asked for this access: Shopify refuses until the owner allows it

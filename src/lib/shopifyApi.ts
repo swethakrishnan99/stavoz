@@ -66,7 +66,7 @@ export const shopifyFulfil = (
   shipped: { carrier?: string; tracking?: string; url?: string; notify?: boolean; testLabel?: boolean } = {},
   number?: string
 ) =>
-  call<{ ok: true; done: number; skipped?: string; already?: boolean; fulfilledFirst?: boolean }>(
+  call<{ ok: true; done: number; already?: boolean; fulfilledFirst?: boolean; withoutTracking?: boolean }>(
     "fulfil",
     {
       businessId,

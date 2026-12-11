@@ -132,7 +132,7 @@ export default function BuyLabel({
             </span>
             <p className="font-semibold">Label ready to print</p>
             <p className="font-mono text-[15px] px-3 py-1 rounded-lg bg-table-head">{bought.tracking}</p>
-            {bought.test && <p className="text-sm font-semibold text-warning">Test label from your EasyPost test key: it's free and can't be shipped. Only a Shopify test order gets its tracking.</p>}
+            {bought.test && <p className="text-sm font-semibold text-warning">Test label from your EasyPost test key: it's free and can't be shipped. Its tracking goes to Shopify only for test orders and development stores.</p>}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="primary" disabled={busy === "print"} onClick={() => print(false)}>

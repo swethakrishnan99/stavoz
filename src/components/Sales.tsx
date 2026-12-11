@@ -122,9 +122,10 @@ export default function Sales() {
     if (!token) return fail("You're signed out. Sign in, then use Try again.");
     try {
       const r = await shopifyFulfil(cloud.businessId, o.externalId!, step, token, shipped, o.number);
-      if (r.skipped) {
-        noteShopify(o.id, { step, ok: true, what: `Not sent to Shopify (${sent}): a test label's tracking only goes to Shopify test orders` });
-        setNotice(`${message} Shopify wasn't told: a test label's tracking only goes to Shopify test orders.`);
+      if (r.withoutTracking) {
+        // A free test label on a real order: fulfilled all the same, but its made-up tracking isn't sent
+        noteShopify(o.id, { step, ok: true, what: `Sent to Shopify: ${STEP_SENT[step]}. Fulfilled, without the test label's tracking (not a test order).` });
+        setNotice(`${message} It's fulfilled in Shopify. The test label's tracking wasn't sent and the customer wasn't emailed: a test label can't really be posted, so buy a real one to ship it.`);
       } else if (r.already) {
         noteShopify(o.id, { step, ok: true, what: `Sent to Shopify: ${sent}. It already had it.` });
       } else {

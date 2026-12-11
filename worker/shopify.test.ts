@@ -612,15 +612,23 @@ describe("telling Shopify a pickup order is ready, or picked up", () => {
     expect(quiet.sent[1].variables).toMatchObject({ fulfillment: { notifyCustomer: false } });
   });
 
-  it("sends a test label's tracking to a Shopify test order, never to a real one", async () => {
+  it("always fulfils a shipped order; a test label's tracking goes only to test orders and development stores", async () => {
     const orderWith = (test: boolean) => ({ data: { order: { test, fulfillmentOrders: { nodes: [{ id: "gid://shopify/FulfillmentOrder/7", status: "OPEN", deliveryMethod: { methodType: "SHIPPING" } }] } } } });
     const created = { data: { fulfillmentCreate: { userErrors: [] } } };
-    const testOrder = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(true) : created), { carrier: "Canada Post", tracking: "EZ123", url: "https://track.easypost.com/x", testLabel: "yes" });
+    const store = (dev: boolean) => ({ data: { shop: { plan: { partnerDevelopment: dev } } } });
+    const label = { carrier: "Canada Post", tracking: "EZ123", url: "https://track.easypost.com/x", testLabel: "yes" };
+    // A test payment: tracking and email as normal
+    const testOrder = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(true) : created), label);
     expect(testOrder.data).toEqual({ ok: true, done: 1 });
-    expect(testOrder.sent[1].variables).toMatchObject({ fulfillment: { trackingInfo: { company: "Canada Post", number: "EZ123", url: "https://track.easypost.com/x" } } });
-    const realOrder = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(false) : created), { carrier: "Canada Post", tracking: "EZ123", testLabel: "yes" });
-    expect(realOrder.data).toEqual({ ok: true, done: 0, skipped: "real order" });
-    expect(realOrder.sent).toHaveLength(1);
+    expect(testOrder.sent[1].variables).toMatchObject({ fulfillment: { trackingInfo: { company: "Canada Post", number: "EZ123", url: "https://track.easypost.com/x" }, notifyCustomer: true } });
+    // Cash on delivery on a development store: a test too
+    const dev = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(false) : q.includes("partnerDevelopment") ? store(true) : created), label);
+    expect(dev.data).toEqual({ ok: true, done: 1 });
+    expect(dev.sent[2].variables).toMatchObject({ fulfillment: { trackingInfo: { number: "EZ123" }, notifyCustomer: true } });
+    // A real order on a real store: still fulfilled, without the made-up tracking or an email
+    const real = await run("shipped", (q) => (q.includes("fulfillmentOrders") ? orderWith(false) : q.includes("partnerDevelopment") ? store(false) : created), label);
+    expect(real.data).toEqual({ ok: true, done: 1, withoutTracking: true });
+    expect(real.sent[2].variables).toEqual({ fulfillment: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: "gid://shopify/FulfillmentOrder/7" }], notifyCustomer: false } });
   });
 
   it("marks the order paid in Shopify, and is fine if it already was", async () => {
