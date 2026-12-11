@@ -60,6 +60,6 @@ Don't just check that the order appears. Run through the whole day-to-day:
 
 ## Testing with Stavoz
 
-If [Stavoz](/) is connected to your store, test orders show up in **Orders** like real ones: card orders as *Paid*, cash on delivery as *not paid yet* with a **Mark paid** button. Pack and ship them in Stavoz and watch Shopify follow. You can even try buying a shipping label for free with an EasyPost test key: sample labels update Shopify **test** orders only, never real ones. See [how EasyPost works](/blog/easypost-shipping-labels-small-business/).
+If [Stavoz](/) is connected to your store, test orders show up in **Orders** like real ones: card orders as *Paid*, cash on delivery as *not paid yet* with a **Mark paid** button. Pack and ship them in Stavoz and watch Shopify follow. You can even try buying a shipping label for free with an EasyPost test key: the order is fulfilled in Shopify with the sample tracking on test orders and on any order in a development store. On a real order it's still fulfilled, but the made-up tracking isn't sent and the customer isn't emailed. See [how EasyPost works](/blog/easypost-shipping-labels-small-business/).
 
 Setting up the connection first? Read [how to connect Shopify to an inventory app](/blog/connect-shopify-inventory-app/).
