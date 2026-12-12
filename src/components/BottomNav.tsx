@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut, ShoppingBag, Sparkles, Truck } from "lucide-react";
+import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MessagesSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { useSignOut } from "../lib/useSignOut";
 import Modal from "./Modal";
+import { useTeamChat } from "../state/teamChatContext";
 
 // Phone tab bar (the installable web app). "More" holds the rest of the computer sidebar.
 const TABS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] = [
@@ -17,6 +18,7 @@ const TABS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] 
 ];
 
 const MORE: { key: Screen; label: string; hint: string; icon: LucideIcon }[] = [
+  { key: "messages", label: "Messages", hint: "Chat with your team", icon: MessagesSquare },
   { key: "assistant", label: "Ask Stavoz", hint: "Questions about your stock, answered by AI", icon: Sparkles },
   { key: "sales", label: "Orders", hint: "Customer orders to pack and ship", icon: ShoppingBag },
   { key: "deliveries", label: "Deliveries", hint: "Supplier orders on their way to you", icon: Truck },
@@ -31,6 +33,7 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
   const { signOut, dialog: signOutDialog } = useSignOut();
   const routerNavigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const unread = useTeamChat()?.unread ?? 0;
   const tabs = TABS.filter((t) => t.key !== "reports" || can("viewReports"));
   const moreActive = MORE.some((m) => m.key === active);
   const tabClass = (on: boolean) =>
@@ -58,7 +61,10 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
           );
         })}
         <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={tabClass(moreActive || open)}>
-          <MoreHorizontal className="w-[22px] h-[22px]" />
+          <span className="relative">
+            <MoreHorizontal className="w-[22px] h-[22px]" />
+            {unread > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-white text-[11px] font-bold flex items-center justify-center" aria-label={`${unread} unread messages`}>{unread}</span>}
+          </span>
           More
         </button>
       </nav>
@@ -81,6 +87,7 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
                   <span className="block font-semibold text-[16px]">{label}</span>
                   <span className="block text-[13px] text-muted">{hint}</span>
                 </span>
+                {key === "messages" && unread > 0 && <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-accent text-white text-[12px] font-bold flex items-center justify-center">{unread}</span>}
                 <ChevronRight className="w-5 h-5 text-muted" aria-hidden="true" />
               </button>
             ))}

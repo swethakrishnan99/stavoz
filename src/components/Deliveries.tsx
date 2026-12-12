@@ -1,3 +1,4 @@
+import RecordChat from "./RecordChat";
 import { Fragment, useState } from "react";
 import { CalendarClock, Check, ExternalLink, PackageCheck, Truck } from "lucide-react";
 import { History, Steps } from "./Timeline";
@@ -138,6 +139,7 @@ export default function Deliveries() {
         </div>
 
         <History events={timeline(o)} />
+        <RecordChat conv={`po:${o.po}`} title={`PO #${o.po} · ${o.supplier}`} what="delivery" />
 
         {!o.outcome && (
           <div className="mt-auto flex flex-wrap items-center gap-2">

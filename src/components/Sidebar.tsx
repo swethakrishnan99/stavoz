@@ -1,8 +1,9 @@
 import { isEmbedded } from "../lib/embedded";
 import { usePlan } from "../state/planContext";
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MonitorDown } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MonitorDown, MessagesSquare } from "lucide-react";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useNavigate } from "react-router";
+import { useTeamChat } from "../state/teamChatContext";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -16,6 +17,7 @@ const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[]
   { key: "sales", label: "Orders", icon: ShoppingBag },
   { key: "deliveries", label: "Deliveries", icon: Truck },
   { key: "movements", label: "Stock movements", icon: ArrowLeftRight },
+  { key: "messages", label: "Messages", icon: MessagesSquare },
   { key: "locations", label: "Locations", icon: MapPin },
   { key: "reports", label: "Reports", icon: BarChart3 },
   { key: "assistant", label: "Ask Stavoz", icon: Sparkles },
@@ -28,6 +30,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const { signOut, dialog: signOutDialog } = useSignOut();
   const plan = usePlan();
   const routerNavigate = useNavigate();
+  const unread = useTeamChat()?.unread ?? 0;
   const { how, install } = useInstallPrompt();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
@@ -52,6 +55,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
             >
               <Icon className="w-[18px] h-[18px]" />
               {label}
+              {key === "messages" && unread > 0 && <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-accent text-white text-[12px] font-bold flex items-center justify-center">{unread}</span>}
             </button>
           );
         })}

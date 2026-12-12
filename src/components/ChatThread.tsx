@@ -1,7 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, CheckCheck, Clock, SendHorizontal } from "lucide-react";
-import type { ChatMsg } from "../lib/supportChat";
 
+/** A message as the thread shows it (support chat and team Messages) */
+export interface ThreadMsg {
+  id: number;
+  from: string;
+  name: string;
+  text: string;
+  at: number;
+  cid?: string;
+  pending?: boolean;
+}
+
+/** A suggestion while typing @name or #order */
+export interface Suggestion {
+  key: string;
+  label: ReactNode;
+  insert: string;
+}
+
+const NAME_TONES = ["text-accent", "text-navy-700", "text-success", "text-[#7A4CB0]", "text-warning"];
 const dayOf = (at: number) => new Date(at).toDateString();
 const timeOf = (at: number) => new Date(at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\./g, "");
 function dayLabel(at: number, now = Date.now()) {
@@ -10,8 +28,9 @@ function dayLabel(at: number, now = Date.now()) {
 }
 
 interface Props {
-  msgs: ChatMsg[];
-  me: "owner" | "agent";
+  msgs: ThreadMsg[];
+  /** Whose messages go on the right */
+  me: string;
   /** The last message id the other side has read (blue ticks up to here) */
   otherRead: number;
   typing: boolean;
@@ -19,16 +38,46 @@ interface Props {
   onSend: (text: string) => void;
   onTyping: () => void;
   placeholder: string;
-  empty?: React.ReactNode;
+  empty?: ReactNode;
   disabled?: boolean;
+  /** Show who wrote each message (group chats) */
+  names?: boolean;
+  /** How a message's text shows (links for #orders, highlighted @names) */
+  renderText?: (text: string, mine: boolean, id?: number) => ReactNode;
+  /** Under the last message I sent: "Seen by …" */
+  seen?: string;
+  /** Suggestions for the word being typed, when it starts with @ or # */
+  suggest?: (word: string) => Suggestion[];
 }
 
 /** Messages like a chat app (mine on the right, with ticks), and the box to write in. Enter sends. */
-export default function ChatThread({ msgs, me, otherRead, typing, typingName, onSend, onTyping, placeholder, empty, disabled }: Props) {
+export default function ChatThread({ msgs, me, otherRead, typing, typingName, onSend, onTyping, placeholder, empty, disabled, names, renderText, seen, suggest }: Props) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
+  const [caret, setCaret] = useState(0);
+  const word = /(?:^|\s)([@#][^\s@#]*)$/.exec(text.slice(0, caret))?.[1] ?? "";
+  const options = word && suggest ? suggest(word).slice(0, 6) : [];
+
+  function pick(o: Suggestion) {
+    const start = caret - word.length;
+    const next = `${text.slice(0, start)}${o.insert} ${text.slice(caret)}`;
+    setText(next);
+    const at = start + o.insert.length + 1;
+    setCaret(at);
+    pendingCaret.current = at;
+  }
+  // After picking a suggestion, the cursor goes after it in the same paint as the new text
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null || !box.current) return;
+    pendingCaret.current = null;
+    box.current.focus();
+    box.current.setSelectionRange(at, at);
+  }, [text]);
+  const lastMine = [...msgs].reverse().find((m) => m.from === me && !m.pending)?.id;
 
   // Stay at the newest message
   useLayoutEffect(() => {
@@ -59,30 +108,44 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
         {msgs.map((m, i) => {
           const mine = m.from === me;
           const newDay = i === 0 || dayOf(msgs[i - 1].at) !== dayOf(m.at);
-          const seen = !m.pending && m.id <= otherRead;
+          const wasSeen = !m.pending && m.id <= otherRead;
           return (
             <div key={m.cid ?? m.id} className="flex flex-col">
               {newDay && <span className="self-center my-2 px-3 py-0.5 rounded-full bg-white border border-line text-[12px] font-semibold text-muted">{dayLabel(m.at)}</span>}
               <div className={`max-w-[82%] px-3 py-2 rounded-2xl text-[15px] leading-snug whitespace-pre-wrap break-words shadow-[0_1px_1px_rgba(0,0,0,.06)] ${mine ? "self-end bg-navy text-white rounded-br-md" : "self-start bg-white text-ink border border-line rounded-bl-md"}`}>
-                {!mine && me === "owner" && m.name && i > 0 && msgs[i - 1].from !== m.from && <span className="block text-[12px] font-bold text-accent">{m.name}</span>}
-                {m.text}
+                {!mine && m.name && (names ? i === 0 || msgs[i - 1].from !== m.from || newDay : i > 0 && msgs[i - 1].from !== m.from) && (
+                  <span className={`block text-[12px] font-bold ${names ? NAME_TONES[[...m.from].reduce((n, c) => n + c.charCodeAt(0), 0) % NAME_TONES.length] : "text-accent"}`}>{m.name}</span>
+                )}
+                {renderText ? renderText(m.text, mine, m.id) : m.text}
                 <span className={`float-right ml-2 mt-1 -mb-0.5 inline-flex items-center gap-0.5 text-[11px] ${mine ? "text-navy-text" : "text-muted"}`}>
                   {timeOf(m.at)}
                   {mine &&
                     (m.pending ? (
                       <Clock className="w-3.5 h-3.5" aria-label="Sending" />
-                    ) : seen ? (
+                    ) : wasSeen ? (
                       <CheckCheck className="w-4 h-4 text-[#7FB2FF]" aria-label="Seen" />
                     ) : (
                       <Check className="w-4 h-4" aria-label="Sent" />
                     ))}
                 </span>
               </div>
+              {seen && mine && m.id === lastMine && <span className="self-end mt-0.5 text-[12px] text-muted">{seen}</span>}
             </div>
           );
         })}
         {typing && <span className="self-start mt-1 px-3 py-1.5 rounded-2xl bg-white border border-line text-[13px] text-muted italic">{typingName} is typing…</span>}
       </div>
+      {options.length > 0 && (
+        <ul role="listbox" aria-label="Suggestions" className="border-t border-line bg-white max-h-56 overflow-y-auto">
+          {options.map((o) => (
+            <li key={o.key}>
+              <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)} className="w-full text-left px-4 py-2.5 text-[15px] hover:bg-cream cursor-pointer">
+                {o.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form
         className="flex items-end gap-2 px-3 py-2.5 border-t border-line bg-white"
         onSubmit={(e) => {
@@ -98,8 +161,10 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
           aria-label="Message"
           placeholder={placeholder}
           disabled={disabled}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onChange={(e) => {
             setText(e.target.value);
+            setCaret(e.target.selectionStart ?? e.target.value.length);
             if (Date.now() - lastTyped.current > 3000) {
               lastTyped.current = Date.now();
               onTyping();
@@ -108,7 +173,8 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send();
+              if (options.length) pick(options[0]);
+              else send();
             }
           }}
           className="flex-1 resize-none rounded-[20px] border border-line bg-page px-4 py-2.5 text-[15px] leading-snug max-h-[132px] focus:outline-none focus:border-navy"

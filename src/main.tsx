@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App'
 import InventoryProvider from './state/InventoryProvider'
+import TeamChatProvider from './state/TeamChatProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import AuthProvider from './state/AuthProvider'
 import { installErrorReporting } from './lib/errorReport'
@@ -76,7 +77,9 @@ if (!serverAddress) createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <AuthProvider>
           <InventoryProvider>
-            <App />
+            <TeamChatProvider>
+              <App />
+            </TeamChatProvider>
           </InventoryProvider>
         </AuthProvider>
       </BrowserRouter>

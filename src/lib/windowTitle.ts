@@ -16,6 +16,7 @@ const NAMES: Record<Screen, string> = {
   sales: "Orders",
   deliveries: "Deliveries",
   assistant: "Ask Stavoz",
+  messages: "Messages",
 };
 
 /** "Products · Stavoz", or just "Stavoz"-named screens as they are; `productName` for one product's page */
