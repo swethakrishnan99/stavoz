@@ -77,8 +77,14 @@ Shop owner's browser ──┐                       ┌── Support inbox (/s
 ## Setting it up
 
 - Nothing to install. The Durable Object is in `wrangler.jsonc` and works on the Workers Free plan.
+- **Signing in to Stavoz Support** is separate from shop accounts (`worker/admin.ts`): type your email and
+  Stavoz emails a 6-digit code (Resend). It works for 10 minutes, at most one a minute, and 5 wrong tries block
+  it. The session lasts 30 days on that device and stops working as soon as the email is removed from
+  `SUPPORT_AGENTS`. It's signed with a key made from `SUPABASE_SERVICE_KEY`, so nothing new to set up. The
+  admin dashboard will use the same login.
 - **Install Stavoz Support:** open stavoz.app/support on your phone and sign in. Then choose Add to Home
   Screen (iPhone: Share → Add to Home Screen) and tap Notify me.
-- **Support agents:** set `SUPPORT_AGENTS` (emails, comma-separated) as a variable in Cloudflare. Without
-  it, the inbox is for `ALERT_EMAIL_TO`. It must be the email you sign in to Stavoz with.
+- **Support agents:** set `SUPPORT_AGENTS` (emails, comma-separated) in Cloudflare as a **Secret**, not Text:
+  the `vars` in `wrangler.jsonc` replace Text variables on every deploy. Without
+  it, the inbox is for `ALERT_EMAIL_TO`. It can be any email; it doesn't need a Stavoz shop account.
 - **Emails** use the existing `RESEND_API_KEY` (to owners) and `ALERT_EMAIL` (to support).

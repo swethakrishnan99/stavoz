@@ -17,6 +17,7 @@ import { sendAlert } from "./alerts";
 import { headerText } from "./email";
 import { db, json, roleOf, type Env } from "./shared";
 import { makeVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from "./webpush";
+import { LoginStore, staffFromSession } from "./admin";
 
 export const KEEP_DAYS = 30;
 const DAY = 86_400_000;
@@ -320,6 +321,7 @@ declare const WebSocketRequestResponsePair: { new (request: string, response: st
 
 export class SupportChat {
   private core: ChatCore;
+  private logins: LoginStore;
 
   constructor(
     private ctx: DurableState,
@@ -340,6 +342,7 @@ export class SupportChat {
       count: (tag) => ctx.getWebSockets(tag).length,
     };
     this.core = new ChatCore(sql, hub);
+    this.logins = new LoginStore(sql);
     // The app pings every 25 seconds to keep the connection alive; answered without waking the object
     if (typeof WebSocketRequestResponsePair !== "undefined") ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -358,6 +361,13 @@ export class SupportChat {
   }
 
   async fetch(request: Request): Promise<Response> {
+    // Staff sign-in codes (worker/admin.ts)
+    const op = request.headers.get("X-Login");
+    if (op) {
+      const { email, hash } = (await request.json()) as { email: string; hash: string };
+      const result = op === "start" ? this.logins.start(email, hash, Date.now()) : this.logins.check(email, hash, Date.now());
+      return Response.json({ result });
+    }
     const who = JSON.parse(request.headers.get("X-Who") ?? "null") as Who | null;
     if (!who || request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const pair = new WebSocketPair();
@@ -464,23 +474,20 @@ async function businessInfo(env: Env, businessId: string) {
 export async function handleSupport(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (!env.SUPPORT) return json({ error: "Chat isn't set up on the server yet." }, 503);
-  if (url.pathname === "/api/support/agent" && request.method === "POST") {
-    // Whether the signed-in person is support (shows the inbox link)
-    const token = request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
-    const user = token ? await userOf(env, token) : null;
-    return json({ agent: !!user?.email && agentsOf(env).includes(user.email.toLowerCase()) });
-  }
   if (request.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket" }, 426);
   // Browsers can't add headers to a WebSocket: the sign-in token comes as the first "protocol"
   const protocols = (request.headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map((s) => s.trim());
   const token = protocols.find((p) => p.startsWith("t."))?.slice(2) ?? "";
-  const user = token ? await userOf(env, token) : null;
-  if (!user) return json({ error: "Sign in to chat." }, 401);
+  // Stavoz Support signs in with its own staff login (worker/admin.ts), sent as "s.<session>"
+  const session = protocols.find((p) => p.startsWith("s."))?.slice(2) ?? "";
   let who: Who;
   if (url.pathname === "/api/support/inbox") {
-    if (!user.email || !agentsOf(env).includes(user.email.toLowerCase())) return json({ error: "Not allowed" }, 403);
-    who = { role: "agent", name: "Stavoz support", email: user.email };
+    const staff = session ? await staffFromSession(env, session) : null;
+    if (!staff) return json({ error: "Sign in to Stavoz Support." }, 401);
+    who = { role: "agent", name: "Stavoz support", email: staff.email };
   } else if (url.pathname === "/api/support/chat") {
+    const user = token ? await userOf(env, token) : null;
+    if (!user) return json({ error: "Sign in to chat." }, 401);
     const businessId = url.searchParams.get("b") ?? "";
     const asked = new Request(request.url, { headers: { Authorization: `Bearer ${token}` } });
     if (!(await roleOf(env, asked, businessId))) return json({ error: "Not allowed" }, 403);

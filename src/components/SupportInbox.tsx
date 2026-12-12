@@ -3,8 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { ArrowLeft, Bell, BellRing, LogOut, Search } from "lucide-react";
 import LogoMark from "./Logo";
 import ChatThread from "./ChatThread";
-import { useAuth } from "../state/authContext";
-import { useIsAgent } from "../lib/useIsAgent";
+import { staffSession } from "../lib/staffSession";
 import { ChatSocket, canPush, chatTime, chatUrl, mergeMsgs, newCid, subscribePush, type ChatMsg, type ChatStatus, type ConvSummary, type ServerData } from "../lib/supportChat";
 
 const initials = (name: string) =>
@@ -23,8 +22,6 @@ const tintOf = (id: string) => TINTS[[...id].reduce((n, c) => n + c.charCodeAt(0
  * Only the support agents get in (SUPPORT_AGENTS on the server). Notifications are turned on here.
  */
 export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) {
-  const auth = useAuth();
-  const agent = useIsAgent();
   const location = useLocation();
   const navigate = useNavigate();
   const selected = new URLSearchParams(location.search).get("c");
@@ -80,16 +77,14 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
   }, [readChat]);
 
   useEffect(() => {
-    if (agent !== true) return;
-    const s = new ChatSocket(chatUrl("/api/support/inbox"), () => auth.accessToken(), onData, setStatus);
+    const s = new ChatSocket(chatUrl("/api/support/inbox"), async () => staffSession.get(), onData, setStatus, "s.");
     socket.current = s;
     s.start();
     return () => {
       s.stop();
       socket.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent, onData]);
+  }, [onData]);
 
   // Opening a chat loads its history (again after reconnecting)
   useEffect(() => {
@@ -135,8 +130,6 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
   }
 
   const open = (id: string | null) => navigate(id ? `/support?c=${encodeURIComponent(id)}` : "/support");
-
-  if (agent !== true) return null; // src/support.tsx shows sign-in and "not for you" screens
 
   return (
     <main className="flex h-dvh bg-white">

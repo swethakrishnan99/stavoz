@@ -13,6 +13,7 @@ import { checkErrors, health } from "./alerts";
 import { handleQuestion, pruneQuestions } from "./questions";
 import { handleSupport } from "./support";
 import { handleTeam } from "./team";
+import { handleStaff } from "./admin";
 
 // The live support chat's Durable Object class (wrangler.jsonc "durable_objects")
 export { SupportChat } from "./support";
@@ -42,6 +43,7 @@ export default {
       if (pathname.startsWith("/api/email/")) return await handleEmail(request, env);
       if (pathname.startsWith("/api/support/")) return await handleSupport(request, env);
       if (pathname.startsWith("/api/team/")) return await handleTeam(request, env);
+      if (pathname.startsWith("/api/staff/")) return await handleStaff(request, env);
       if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       return env.ASSETS.fetch(request);
     } catch (e) {

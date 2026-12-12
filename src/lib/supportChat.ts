@@ -63,7 +63,9 @@ export class ChatSocket {
     private url: string,
     private token: () => Promise<string | null>,
     private onData: (data: ServerData) => void,
-    private onStatus: (status: ChatStatus) => void
+    private onStatus: (status: ChatStatus) => void,
+    /** How the sign-in travels: "t." a shop account's token, "s." a staff session */
+    private prefix = "t."
   ) {}
 
   start() {
@@ -109,7 +111,7 @@ export class ChatSocket {
     if (this.stopped) return;
     if (!token) return this.retry();
     // Browsers can't add headers to a WebSocket, so the sign-in token goes as a "protocol"
-    const ws = new WebSocket(this.url, ["stavoz", `t.${token}`]);
+    const ws = new WebSocket(this.url, ["stavoz", `${this.prefix}${token}`]);
     this.ws = ws;
     ws.onopen = () => {
       this.wait = 1000;
