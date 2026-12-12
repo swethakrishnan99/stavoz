@@ -48,10 +48,12 @@ interface Props {
   seen?: string;
   /** Suggestions for the word being typed, when it starts with @ or # */
   suggest?: (word: string) => Suggestion[];
+  /** Full-screen on a phone: keep the message box clear of the iPhone's home bar */
+  safeBottom?: boolean;
 }
 
 /** Messages like a chat app (mine on the right, with ticks), and the box to write in. Enter sends. */
-export default function ChatThread({ msgs, me, otherRead, typing, typingName, onSend, onTyping, placeholder, empty, disabled, names, renderText, seen, suggest }: Props) {
+export default function ChatThread({ msgs, me, otherRead, typing, typingName, onSend, onTyping, placeholder, empty, disabled, names, renderText, seen, suggest, safeBottom }: Props) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -103,7 +105,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
 
   return (
     <div className="flex flex-col min-h-0 flex-1">
-      <div ref={list} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-1.5 bg-cream" aria-live="polite">
+      <div ref={list} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-1.5 bg-cream" aria-live="polite">
         {msgs.length === 0 && empty}
         {msgs.map((m, i) => {
           const mine = m.from === me;
@@ -147,7 +149,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
         </ul>
       )}
       <form
-        className="flex items-end gap-2 px-3 py-2.5 border-t border-line bg-white"
+        className={`shrink-0 flex items-end gap-2 px-3 pt-2.5 border-t border-line bg-white ${safeBottom ? "pb-[max(10px,env(safe-area-inset-bottom))]" : "pb-2.5"}`}
         onSubmit={(e) => {
           e.preventDefault();
           send();

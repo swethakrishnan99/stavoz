@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { Bell, MessageCircle, Minus } from "lucide-react";
 import ChatThread from "./ChatThread";
+import { useScreenBox } from "../lib/useScreenBox";
 import LogoMark from "./Logo";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
@@ -35,6 +36,9 @@ export default function SupportChat() {
   const [vapid, setVapid] = useState<string | null>(null);
   const [notify, setNotify] = useState<NotificationPermission | "unsupported">(() => (canPush() ? Notification.permission : "unsupported"));
   const socket = useRef<ChatSocket | null>(null);
+  // On a phone the chat fills the screen: its top bar and message box stay put, even with the keyboard open
+  const screen = useScreenBox();
+  const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches;
 
   // Opened from a notification or email (?chat=1)
   const [search, setSearch] = useState(location.search);
@@ -133,9 +137,10 @@ export default function SupportChat() {
         <section
           role="dialog"
           aria-label="Chat with Stavoz support"
+          style={phone ? { height: screen.height, transform: `translateY(${screen.top}px)`, bottom: "auto" } : undefined}
           className="fixed z-50 inset-0 md:inset-auto md:right-6 md:bottom-6 md:w-[380px] md:h-[min(600px,calc(100vh-48px))] flex flex-col bg-white md:rounded-2xl md:border md:border-line shadow-[0_24px_60px_-12px_rgba(15,30,61,.45)] overflow-hidden"
         >
-          <header className="flex items-center gap-3 px-4 py-3 bg-navy text-white pt-[max(12px,env(safe-area-inset-top))]">
+          <header className="shrink-0 flex items-center gap-3 px-4 py-3 bg-navy text-white pt-[max(12px,env(safe-area-inset-top))]">
             <span className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><LogoMark className="w-7 h-7" /></span>
             <span className="flex-1 min-w-0">
               <span className="block font-bold">Stavoz support</span>
@@ -181,6 +186,7 @@ export default function SupportChat() {
                 onSend={send}
                 onTyping={() => socket.current?.send({ t: "typing" })}
                 placeholder="Write a message"
+                safeBottom
                 empty={
                   <div className="self-start max-w-[85%] px-3 py-2 rounded-2xl rounded-bl-md bg-white text-[15px]">
                     Hi! Ask us anything about Stavoz: orders, stock, Shopify, your plan. We usually reply within a day.
