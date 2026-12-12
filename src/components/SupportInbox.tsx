@@ -162,7 +162,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
           </div>
           <label className="mt-3 flex items-center gap-2 rounded-[10px] bg-white/10 px-3 h-10">
             <Search className="w-4 h-4 text-navy-text" aria-hidden="true" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="flex-1 bg-transparent text-[15px] text-white placeholder:text-navy-text focus:outline-none" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="flex-1 min-w-0 bg-transparent text-[16px] text-white placeholder:text-navy-text focus:outline-none" />
           </label>
         </header>
         <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain">

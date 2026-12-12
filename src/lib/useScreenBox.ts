@@ -13,6 +13,8 @@ function read(): Box {
   // iPhone: with the keyboard open the page can shrink too (so it didn't look open) and the chat was left above
   // the screen, all blank; after the keyboard closed, iPhone sometimes leaves the view moved down a little, and
   // the chat's top bar was cut off under the clock.
+  // Zoomed in or out (a pinch): the visible part is no longer the screen, so fill the screen as normal
+  if (Math.abs(v.scale - 1) > 0.01) return { height: window.innerHeight, top: 0 };
   return { height: Math.round(v.height), top: Math.max(0, Math.round(v.offsetTop)) };
 }
 

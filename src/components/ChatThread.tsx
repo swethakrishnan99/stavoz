@@ -197,7 +197,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
               else send();
             }
           }}
-          className="flex-1 resize-none rounded-[20px] border border-line bg-page px-4 py-2.5 text-[15px] leading-snug max-h-[132px] focus:outline-none focus:border-navy"
+          className="flex-1 resize-none rounded-[20px] border border-line bg-page px-4 py-2.5 text-[16px] leading-snug max-h-[132px] focus:outline-none focus:border-navy"
         />
         <button type="submit" aria-label="Send" disabled={!text.trim() || disabled} className="shrink-0 w-11 h-11 rounded-full bg-accent hover:bg-accent-800 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer">
           <SendHorizontal className="w-5 h-5" />
