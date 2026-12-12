@@ -137,7 +137,7 @@ export default function SupportChat() {
         <section
           role="dialog"
           aria-label="Chat with Stavoz support"
-          style={phone ? { height: screen.height, transform: `translateY(${screen.top}px)`, bottom: "auto" } : undefined}
+          style={phone ? { height: screen.height, top: screen.top, bottom: "auto" } : undefined}
           className="fixed z-50 inset-0 md:inset-auto md:right-6 md:bottom-6 md:w-[380px] md:h-[min(600px,calc(100vh-48px))] flex flex-col bg-white md:rounded-2xl md:border md:border-line shadow-[0_24px_60px_-12px_rgba(15,30,61,.45)] overflow-hidden"
         >
           <header className="shrink-0 flex items-center gap-3 px-4 py-3 bg-navy text-white pt-[max(12px,env(safe-area-inset-top))]">

@@ -134,7 +134,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
   const open = (id: string | null) => navigate(id ? `/support?c=${encodeURIComponent(id)}` : "/support");
 
   return (
-    <main style={{ height: screen.height, transform: `translateY(${screen.top}px)` }} className="fixed inset-x-0 top-0 flex bg-white overflow-hidden">
+    <main style={{ height: screen.height, top: screen.top }} className="fixed inset-x-0 flex bg-white overflow-hidden">
       {/* The chats */}
       <section aria-label="Chats" className={`${selected ? "hidden lg:flex" : "flex"} flex-col w-full lg:w-[380px] lg:shrink-0 lg:border-r border-line min-h-0`}>
         <header className="shrink-0 bg-navy text-white px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3">
