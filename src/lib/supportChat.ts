@@ -103,7 +103,9 @@ export class ChatSocket {
   private async connect() {
     if (this.stopped || this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState === WebSocket.OPEN) return;
     this.onStatus("connecting");
-    const token = await this.token().catch(() => null);
+    const token = await Promise.resolve()
+      .then(() => this.token())
+      .catch(() => null);
     if (this.stopped) return;
     if (!token) return this.retry();
     // Browsers can't add headers to a WebSocket, so the sign-in token goes as a "protocol"

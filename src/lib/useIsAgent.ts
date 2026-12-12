@@ -12,7 +12,9 @@ export function useIsAgent(): boolean | null {
     if (!id || cache.has(id)) return;
     let live = true;
     void (async () => {
-      const token = await auth.accessToken().catch(() => null);
+      const token = await Promise.resolve()
+        .then(() => auth.accessToken())
+        .catch(() => null);
       const res = token ? await fetch("/api/support/agent", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => null) : null;
       const yes = !!res?.ok && !!((await res.json().catch(() => ({}))) as { agent?: boolean }).agent;
       cache.set(id, yes);
