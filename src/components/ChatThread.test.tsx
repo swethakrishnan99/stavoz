@@ -31,4 +31,27 @@ describe("a chat thread", () => {
     expect(onSend).toHaveBeenCalledWith("Line one\nline two");
     expect(box).toHaveValue("");
   });
+
+  it("leaves names out of a one-to-one chat, and cuts long messages with Show more", async () => {
+    const at = new Date(2026, 11, 12, 13, 26).getTime();
+    const pasted = ["Dashboard", ...Array.from({ length: 20 }, (_, i) => `Line ${i}`)].join("\n");
+    render(
+      <ChatThread
+        msgs={[
+          { id: 1, from: "agent", name: "Stavoz support", text: "Give me 10 minutes", at },
+          { id: 2, from: "owner", name: "Swetha Krishnan", text: pasted, at },
+        ]}
+        me="agent"
+        otherRead={0}
+        typing={false}
+        typingName=""
+        onSend={() => {}}
+        onTyping={() => {}}
+        placeholder="Write a reply"
+      />
+    );
+    expect(screen.queryByText("Swetha Krishnan")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
 });

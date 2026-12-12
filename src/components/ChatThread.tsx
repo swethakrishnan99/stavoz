@@ -22,6 +22,9 @@ export interface Suggestion {
 const NAME_TONES = ["text-accent", "text-navy-700", "text-success", "text-[#7A4CB0]", "text-warning"];
 const dayOf = (at: number) => new Date(at).toDateString();
 const timeOf = (at: number) => new Date(at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\./g, "");
+/** Long messages (a pasted screen, a log) are cut to this many lines with "Show more" */
+const LONG_LINES = 8;
+const isLong = (text: string) => text.split("\n").length > LONG_LINES + 2 || text.length > 600;
 function dayLabel(at: number, now = Date.now()) {
   const days = Math.round((new Date(new Date(now).toDateString()).getTime() - new Date(dayOf(at)).getTime()) / 86_400_000);
   return days === 0 ? "Today" : days === 1 ? "Yesterday" : new Date(at).toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric" });
@@ -59,6 +62,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
   const box = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
   const [caret, setCaret] = useState(0);
+  const [opened, setOpened] = useState<Set<string | number>>(() => new Set());
   const word = /(?:^|\s)([@#][^\s@#]*)$/.exec(text.slice(0, caret))?.[1] ?? "";
   const options = word && suggest ? suggest(word).slice(0, 6) : [];
 
@@ -115,10 +119,24 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
             <div key={m.cid ?? m.id} className="flex flex-col">
               {newDay && <span className="self-center my-2 px-3 py-0.5 rounded-full bg-white border border-line text-[12px] font-semibold text-muted">{dayLabel(m.at)}</span>}
               <div className={`max-w-[82%] px-3 py-2 rounded-2xl text-[15px] leading-snug whitespace-pre-wrap break-words shadow-[0_1px_1px_rgba(0,0,0,.06)] ${mine ? "self-end bg-navy text-white rounded-br-md" : "self-start bg-white text-ink border border-line rounded-bl-md"}`}>
-                {!mine && m.name && (names ? i === 0 || msgs[i - 1].from !== m.from || newDay : i > 0 && msgs[i - 1].from !== m.from) && (
-                  <span className={`block text-[12px] font-bold ${names ? NAME_TONES[[...m.from].reduce((n, c) => n + c.charCodeAt(0), 0) % NAME_TONES.length] : "text-accent"}`}>{m.name}</span>
+                {/* Names only in group chats, on the first of a run; a one-to-one chat already says who it is at the top */}
+                {names && !mine && m.name && (i === 0 || msgs[i - 1].from !== m.from || newDay) && (
+                  <span className={`block text-[12px] font-bold ${NAME_TONES[[...m.from].reduce((n, c) => n + c.charCodeAt(0), 0) % NAME_TONES.length]}`}>{m.name}</span>
                 )}
-                {renderText ? renderText(m.text, mine, m.id) : m.text}
+                {isLong(m.text) && !opened.has(m.cid ?? m.id) ? (
+                  <>
+                    <span className="block overflow-hidden" style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: LONG_LINES }}>
+                      {renderText ? renderText(m.text, mine, m.id) : m.text}
+                    </span>
+                    <button type="button" onClick={() => setOpened((prev) => new Set(prev).add(m.cid ?? m.id))} className={`mt-1 text-[14px] font-bold cursor-pointer ${mine ? "text-[#7FB2FF]" : "text-accent"}`}>
+                      Show more
+                    </button>
+                  </>
+                ) : renderText ? (
+                  renderText(m.text, mine, m.id)
+                ) : (
+                  m.text
+                )}
                 <span className={`float-right ml-2 mt-1 -mb-0.5 inline-flex items-center gap-0.5 text-[11px] ${mine ? "text-navy-text" : "text-muted"}`}>
                   {timeOf(m.at)}
                   {mine &&
