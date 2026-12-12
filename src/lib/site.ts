@@ -1,10 +1,13 @@
 // Stavoz runs at two addresses from the same build:
 //   stavoz.app       — the home page and real businesses (sign in, cloud sync)
 //   demo.stavoz.app  — only the demo bakery, with no sign-in
+//   admin.stavoz.app — Stavoz Support, for Stavoz staff (index.html sends it to support.html)
 // Each address keeps its own browser storage, so the demo and a real business never mix.
 
 export const MAIN_ORIGIN = "https://stavoz.app";
 export const DEMO_ORIGIN = "https://demo.stavoz.app";
+/** Stavoz Support, the staff app (support.html) */
+export const STAFF_APP = "https://admin.stavoz.app/support";
 
 /** Where questions go (forwarded to the owner by Cloudflare Email Routing) */
 export const SUPPORT_EMAIL = "hello@stavoz.app";

@@ -29,6 +29,8 @@ export const EMAIL_SUPPORT_AFTER = 10 * 60_000;
 export const EMAIL_OWNER_AFTER = 2 * 60_000;
 export const MAX_TEXT = 2000;
 const APP = "https://stavoz.app";
+/** The staff app (Stavoz Support) */
+export const STAFF_APP = "https://admin.stavoz.app/support";
 const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 
 // ── Who's connected ─────────────────────────────────────────────────────────────────────────────
@@ -273,7 +275,7 @@ export class ChatCore {
             to: "support",
             conv: c.id,
             subject: `New message from ${c.business}`,
-            text: `${c.person} (${c.business}, ${c.plan}) wrote:\n\n${toSupport.map((m) => m.text).join("\n\n")}\n\nReply in the support inbox: ${APP}/support?c=${encodeURIComponent(c.id)}`,
+            text: `${c.person} (${c.business}, ${c.plan}) wrote:\n\n${toSupport.map((m) => m.text).join("\n\n")}\n\nReply in Stavoz Support: ${STAFF_APP}?c=${encodeURIComponent(c.id)}`,
           });
           this.sql(`UPDATE convs SET agent_emailed = ? WHERE id = ?`, toSupport.at(-1)!.id, c.id);
         } else later(toSupport[0].at + EMAIL_SUPPORT_AFTER);
