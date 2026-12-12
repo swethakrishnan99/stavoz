@@ -220,6 +220,8 @@ describe("account and sync", () => {
     // start a business of her own first
     await userEvent.click(await screen.findByRole("button", { name: /Set up my business/ }));
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: /Just me/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
     // signed in, so it goes to the cloud straight away
     await waitFor(() => expect(screen.getByText("Synced")).toBeInTheDocument(), { timeout: 4000 });

@@ -9,16 +9,26 @@ describe("first run", () => {
     expect(screen.getByRole("heading", { name: "Know what's on your shelves. Reorder before you run out." })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Start free" }));
-    await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter your business name.");
 
     await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
     await userEvent.click(screen.getByRole("radio", { name: /Shop or boutique/ }));
     await userEvent.click(screen.getByRole("button", { name: "Remove Back room" }));
     await userEvent.type(screen.getByLabelText("Another location"), "Garage{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 2: just me keeps the menu simple, without Messages
+    expect(screen.getByRole("heading", { name: "Who'll use Stavoz?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start using Stavoz" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /Me and my team/ }));
+    expect(screen.getByText("Free, no extra charge")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Just me/ }));
+    expect(screen.getByText(/Turn on Team Messages in Settings anytime/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Start using Stavoz" }));
 
     expect(screen.getByRole("heading", { name: "Welcome to Rosie's Gifts" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Messages" })).not.toBeInTheDocument();
     expect(screen.queryByText(/demo bakery/)).not.toBeInTheDocument();
 
     // The first product uses the shop's own categories and locations
@@ -135,5 +145,17 @@ describe("scanning without a camera", () => {
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByText("Undone")).toBeInTheDocument();
     expect(localStorage.getItem("stavoz.scanMode")).toBe("out");
+  });
+
+  it("turns on Team Messages for a team, with a step to invite them", async () => {
+    renderApp(<App />, { mode: null });
+    await userEvent.click(screen.getByRole("button", { name: "Start free" }));
+    await userEvent.type(screen.getByLabelText("Business name"), "Rosie's Gifts");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: /Me and my team/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Invite your team" }));
+    expect(screen.getByRole("heading", { name: "Team" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Use Team Messages/ })).toBeChecked();
+    expect(screen.getAllByRole("button", { name: "Messages" }).length).toBeGreaterThan(0);
   });
 });

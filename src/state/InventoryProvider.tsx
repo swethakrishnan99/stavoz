@@ -60,6 +60,8 @@ export interface NewBusiness {
   ownerEmail: string;
   templateId: string;
   locations: string[];
+  /** "Me and my team" at setup: Team Messages is on from the start */
+  withTeam?: boolean;
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Someone";
@@ -825,7 +827,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       loadAll(
         {
           mode: "own",
-          business: { ...DEFAULT_BUSINESS, name: b.businessName.trim() || "My business", type: template.id, categories: template.categories, customFields: template.fields ?? [] },
+          business: { ...DEFAULT_BUSINESS, name: b.businessName.trim() || "My business", type: template.id, categories: template.categories, customFields: template.fields ?? [], ...(b.withTeam && { teamMessages: "on" as const }) },
           products: [],
           movements: [],
           orders: {},

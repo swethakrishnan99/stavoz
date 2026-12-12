@@ -5,6 +5,7 @@ import Button from "./Button";
 import PageHeader from "./PageHeader";
 import Toggle from "./Toggle";
 import InviteMember from "./InviteMember";
+import { useTeamMessages } from "../lib/teamMessages";
 import { useStartSetup } from "../lib/useStartSetup";
 import { shrinkLogo } from "../lib/photo";
 import { todayISO } from "../lib/dates";
@@ -527,6 +528,28 @@ function TeamCard() {
   );
 }
 
+/** Team Messages on or off: off for a one-person shop, on by itself when someone joins, free on every plan */
+function TeamMessagesCard() {
+  const { on, automatic, set } = useTeamMessages();
+  const { business } = useInventory();
+  const hint = on
+    ? automatic
+      ? "On because your team has more than one person. Messages is in your menu."
+      : "On. Messages is in your menu."
+    : business.teamMessages === "off"
+      ? "Off. Messages stays out of your menu, even with a team."
+      : "Off while it's just you. It turns on by itself when someone joins your team.";
+  return (
+    <Card id="team-messages-h" title="Team Messages">
+      <p className="mt-2 mb-1 flex flex-wrap items-center gap-2 text-[14px] text-muted">
+        Chat with your staff, and leave notes on orders, deliveries and products.
+        <span className="px-2.5 py-0.5 rounded-full bg-success-100 text-success text-[12px] font-bold">Free, no extra charge</span>
+      </p>
+      <Toggle label="Use Team Messages" hint={hint} checked={on} onChange={set} />
+    </Card>
+  );
+}
+
 function DataCard() {
   const { mode, business, exportBackup, restoreBackup, startOver, cloud } = useInventory();
   const startSetup = useStartSetup();
@@ -717,6 +740,7 @@ export default function Settings({ tab: asked = "business" }: { tab?: SettingsTa
             {!isEmbedded() && <AccountCard />}
             {!isEmbedded() && <YouCard />}
             {can("manageTeam") && <TeamCard />}
+            {can("manageTeam") && !isEmbedded() && <TeamMessagesCard />}
             {can("manageData") && <DataCard />}
           </>
         )}

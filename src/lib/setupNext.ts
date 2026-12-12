@@ -25,3 +25,11 @@ export function forgetSetupNext() {
     // nothing saved
   }
 }
+
+// Where to go once setup is done ("Invite your team" opens the Team card). Setup's page (/start) sends you there
+// as soon as the business exists; going straight there from the button would race that.
+let afterSetup: string | null = null;
+export const setAfterSetup = (path: string | null) => {
+  afterSetup = path;
+};
+export const pageAfterSetup = () => afterSetup ?? "/dashboard";
