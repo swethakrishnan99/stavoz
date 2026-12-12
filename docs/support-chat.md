@@ -1,7 +1,8 @@
 # Live support chat (WebSockets)
 
 Shop owners chat with Stavoz support from the "Chat with us" button in Stavoz. Support answers from
-**Stavoz Support**, a separate app at `/support` that has only the chats. It has its own page
+**Stavoz Support**, a separate app at **admin.stavoz.app** (served as `/support`; on stavoz.app that
+address isn't used and opens the home page) that has only the chats. It has its own page
 (`support.html`, `src/support.tsx`) and its own installable manifest (`public/support.webmanifest`), so it
 gets its own icon on a phone. It uses the same sign-in as Stavoz.
 
@@ -82,7 +83,11 @@ Shop owner's browser ──┐                       ┌── Support inbox (/s
   it. The session lasts 30 days on that device and stops working as soon as the email is removed from
   `SUPPORT_AGENTS`. It's signed with a key made from `SUPABASE_SERVICE_KEY`, so nothing new to set up. The
   admin dashboard will use the same login.
-- **Install Stavoz Support:** open stavoz.app/support on your phone and sign in. Then choose Add to Home
+- **admin.stavoz.app:** in Cloudflare, Workers → stavoz → Settings → Domains & Routes → Add → Custom domain →
+  `admin.stavoz.app`. Same Worker, no extra cost. Its home page opens the staff app (a small script in
+  `index.html`). For an extra lock before the admin dashboard, put Cloudflare Access (Zero Trust, free for
+  small teams) in front of it.
+- **Install Stavoz Support:** open admin.stavoz.app on your phone and sign in. Then choose Add to Home
   Screen (iPhone: Share → Add to Home Screen) and tap Notify me.
 - **Support agents:** set `SUPPORT_AGENTS` (emails, comma-separated) in Cloudflare as a **Secret**, not Text:
   the `vars` in `wrangler.jsonc` replace Text variables on every deploy. Without
