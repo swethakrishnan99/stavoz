@@ -1,4 +1,4 @@
-import { availableQty, nextOrderNumber, orderTotal, reservedByProduct, returnable, shortItems, stockForLines, withReturns } from "./sales";
+import { availableQty, nextOrderNumber, orderTotal, reservedByProduct, returnPreset, returnSummary, returnable, returnsToDo, shortItems, stockForLines, withReturns } from "./sales";
 import type { Product, SalesOrder } from "../types";
 
 const product = (id: string, qty: number, extra: Partial<Product> = {}): Product => ({ id, name: id, initial: "", tint: "", cat: "", loc: "", qty, unit: "pcs", reorder: 0, unitCost: 1, ...extra });
@@ -54,5 +54,32 @@ describe("customer orders", () => {
     const lines = withReturns(o.lines, [{ productId: "A", qty: 2 }]);
     expect(lines[0].returned).toBe(2);
     expect(returnable({ ...o, lines: withReturns(lines, [{ productId: "A", qty: 5 }]) }).map((l) => l.productId)).toEqual(["B"]);
+  });
+});
+
+describe("returns customers ask for in the store", () => {
+  const ret = (id: string, status: "requested" | "approved" | "declined" | "closed", checked?: "restocked" | "keptOut") => ({
+    id,
+    status,
+    at: "2026-12-11T19:00",
+    lines: [
+      { productId: "A", name: "A", qty: 3, reason: "Damaged" },
+      { productId: "", name: "Gift card", qty: 1, reason: "Damaged" },
+    ],
+    ...(checked && { checked }),
+  });
+
+  it("lists the ones waiting for an answer, and the ones to check when they arrive", () => {
+    const shipped = { ...order("S1", "shipped", [["A", 4]]), returns: [ret("r1", "requested"), ret("r2", "approved"), ret("r3", "closed", "keptOut"), ret("r4", "declined")] };
+    expect(returnsToDo([shipped, order("S2", "shipped", [["B", 1]])]).map((t) => [t.ret.id, t.kind])).toEqual([
+      ["r1", "answer"],
+      ["r2", "check"],
+    ]);
+    expect(returnSummary(ret("r1", "requested"))).toBe("A ×3, Gift card ×1 · Damaged");
+  });
+
+  it("puts back what the return lists, but no more than can still come back", () => {
+    const shipped = { ...order("S1", "shipped", [["A", 4]]), lines: [{ productId: "A", name: "A", qty: 4, price: 5, returned: 2 }] };
+    expect(returnPreset(shipped, ret("r1", "approved"))).toEqual({ A: 2 });
   });
 });

@@ -1,8 +1,9 @@
-import { CalendarClock, ChevronRight, PackageX, TriangleAlert, Truck } from "lucide-react";
+import { CalendarClock, ChevronRight, PackageX, TriangleAlert, Truck, Undo2 } from "lucide-react";
 import Modal from "./Modal";
 import { useInventory } from "../state/inventoryContext";
 import { shortDate, todayISO } from "../lib/dates";
 import { currentAlerts, type AlertKind } from "../lib/alerts";
+import { returnSummary, returnsToDo } from "../lib/sales";
 import type { LucideIcon } from "lucide-react";
 
 interface RowProps {
@@ -43,15 +44,27 @@ const LOOK: Record<AlertKind, { icon: LucideIcon; tone: string }> = {
 };
 
 /** What needs attention (stock, late orders, best-before dates), then orders on the way. */
-export default function Notifications({ onOpenProduct, onClose }: { onOpenProduct: (id: string) => void; onClose: () => void }) {
-  const { products, orders, batches, alerts } = useInventory();
+export default function Notifications({ onOpenProduct, onOpenOrder, onClose }: { onOpenProduct: (id: string) => void; onOpenOrder: (number: string) => void; onClose: () => void }) {
+  const { products, orders, batches, alerts, sales } = useInventory();
   const attention = currentAlerts(products, orders, batches, alerts, todayISO());
+  const returns = returnsToDo(sales);
+  const need = attention.length + returns.length;
   const late = new Set(attention.filter((a) => a.kind === "overdue").map((a) => a.productId));
   const onTheWay = Object.values(orders).filter((o) => !late.has(o.productId));
 
   return (
-    <Modal title="Alerts" subtitle={attention.length ? `${attention.length} need attention` : "Nothing needs attention"} onClose={onClose}>
+    <Modal title="Alerts" subtitle={need ? `${need} need attention` : "Nothing needs attention"} onClose={onClose}>
       <ul className="overflow-y-auto pb-[max(12px,env(safe-area-inset-bottom))]">
+        {returns.map(({ order, ret, kind }) => (
+          <Row
+            key={`return-${ret.id}`}
+            icon={Undo2}
+            tone={kind === "answer" ? "bg-warning-100 text-warning" : "bg-[#E6F1FB] text-[#0C447C]"}
+            title={`${kind === "answer" ? "Return requested" : "Return to check"} · Order ${order.number}`}
+            detail={kind === "answer" ? returnSummary(ret) : `${returnSummary(ret)} · check it when it arrives`}
+            onClick={() => onOpenOrder(order.number)}
+          />
+        ))}
         {attention.map((a) => (
           <Row key={a.key} icon={LOOK[a.kind].icon} tone={LOOK[a.kind].tone} title={a.title} detail={a.detail} onClick={() => onOpenProduct(a.productId)} />
         ))}
@@ -65,7 +78,7 @@ export default function Notifications({ onOpenProduct, onClose }: { onOpenProduc
             onClick={() => onOpenProduct(o.productId)}
           />
         ))}
-        {attention.length === 0 && onTheWay.length === 0 && (
+        {need === 0 && onTheWay.length === 0 && (
           <li className="px-5 py-8 text-center text-sm text-muted border-t border-line-soft">
             Everything is above its reorder point and nothing is about to expire. Nice work.
           </li>

@@ -156,6 +156,22 @@ export interface SalesOrder {
   customerPaid?: number; // the store's total: items after discounts, plus shipping and tax
   refunds?: string[]; // the store's refunds already recorded
   shopify?: ShopifyUpdate; // the last time Stavoz told Shopify something about this order, and how it went
+  returns?: SaleReturn[]; // returns the customer asked for in the store, oldest first
+}
+
+/** Where a return is: asked for, approved (the customer sends it back), declined, closed (done) or cancelled */
+export type ReturnStatus = "requested" | "approved" | "declined" | "closed" | "cancelled";
+
+/** A return the customer asked for in the store (Shopify), with what they're sending back and why */
+export interface SaleReturn {
+  id: string; // the store's return id
+  name?: string; // the store's name for it, like "#1011-R1"
+  status: ReturnStatus;
+  at: string; // local timestamp when the customer asked
+  lines: { uid?: string; productId: string; name: string; qty: number; reason?: string; note?: string }[];
+  declineNote?: string; // what the customer was told when it was declined
+  /** The shop checked what came back: put back in stock, or kept out (damaged, not resellable) */
+  checked?: "restocked" | "keptOut";
 }
 
 /** What Stavoz tells Shopify about an order */

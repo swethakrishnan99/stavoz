@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { isDemoSite, isMainSite } from "../lib/site";
 import { planBatch, round3 } from "../lib/recipes";
 import { planVariants } from "../lib/variants";
 import { bundleAvailable, bundleCost } from "../lib/bundles";
-import { isOpen, reservedByProduct, sampleSales, stockForLines, withReturns } from "../lib/sales";
+import { isOpen, reservedByProduct, sampleSales, stockForLines, returnSummary, withReturns } from "../lib/sales";
 import { sampleDeliveries, stillToCome, withEvent } from "../lib/deliveries";
 import { InventoryContext, type Inventory } from "./inventoryContext";
 import usePersistentState, { hasSavedData } from "./usePersistentState";
@@ -641,16 +641,60 @@ export default function InventoryProvider({ children }: { children: ReactNode })
 
   /** Puts returned items from a shipped order back on hand as "Customer return" */
   const returnSale = useCallback(
-    (id: string, back: { productId: string; qty: number }[], note = "") => {
+    (id: string, back: { productId: string; qty: number }[], note = "", returnId?: string) => {
       const order = sales.find((o) => o.id === id);
       const lines = back.filter((b) => b.qty > 0);
       if (!order || order.status !== "shipped" || !lines.length) return;
       moveForLines(lines, "in", "Customer return", [`Order ${order.number} · ${order.channel}`, note.trim()].filter(Boolean).join(" · "));
       const count = lines.reduce((n, l) => n + l.qty, 0);
-      stepSale(id, { lines: withReturns(order.lines, lines) }, `${count} ${count === 1 ? "item" : "items"} returned${note.trim() ? ` · ${note.trim()}` : ""}`);
+      stepSale(
+        id,
+        {
+          lines: withReturns(order.lines, lines),
+          ...(returnId && { returns: order.returns?.map((r) => (r.id === returnId ? { ...r, checked: "restocked" as const } : r)) }),
+        },
+        `${count} ${count === 1 ? "item" : "items"} ${returnId ? "checked and put back in stock" : "returned"}${note.trim() ? ` · ${note.trim()}` : ""}`
+      );
     },
     [sales, moveForLines, stepSale]
   );
+
+  const answerReturn = useCallback(
+    (id: string, returnId: string, status: "approved" | "declined", note = "") => {
+      const order = sales.find((o) => o.id === id);
+      if (!order?.returns?.some((r) => r.id === returnId)) return;
+      stepSale(
+        id,
+        { returns: order.returns.map((r) => (r.id === returnId ? { ...r, status, ...(status === "declined" && note.trim() && { declineNote: note.trim() }) } : r)) },
+        status === "approved" ? "Return approved" : `Return declined${note.trim() ? ` · ${note.trim()}` : ""}`
+      );
+    },
+    [sales, stepSale]
+  );
+
+  const keepReturnOut = useCallback(
+    (id: string, returnId: string, note = "") => {
+      const order = sales.find((o) => o.id === id);
+      if (!order?.returns?.some((r) => r.id === returnId)) return;
+      stepSale(id, { returns: order.returns.map((r) => (r.id === returnId ? { ...r, checked: "keptOut" as const } : r)) }, `Returned items checked, not put back in stock${note.trim() ? ` · ${note.trim()}` : ""}`);
+    },
+    [sales, stepSale]
+  );
+
+  // A return request that just came in from the store: a notification on this device (not the ones already here)
+  const seenReturns = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const asked = sales.flatMap((o) => (o.returns ?? []).filter((r) => r.status === "requested").map((r) => ({ o, r })));
+    if (!seenReturns.current) {
+      seenReturns.current = new Set(asked.map((a) => a.r.id));
+      return;
+    }
+    for (const { o, r } of asked) {
+      if (seenReturns.current.has(r.id)) continue;
+      seenReturns.current.add(r.id);
+      notifyDevice(`Return requested · Order ${o.number}`, returnSummary(r));
+    }
+  }, [sales]);
 
   /**
    * Removes a product to Recently deleted, where it stays 30 days. Its past movements stay in Stock
@@ -863,6 +907,8 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       shipSale,
       cancelSale,
       returnSale,
+      answerReturn,
+      keepReturnOut,
       markDelivered,
       markPaid,
       noteShopify,
@@ -909,7 +955,7 @@ export default function InventoryProvider({ children }: { children: ReactNode })
       restoreBackup,
       cloud,
     }),
-    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, markDelivered, markPaid, noteShopify, notePo, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
+    [mode, products, rawProducts, movements, orders, forecasts, nextPo, business, locationInfo, team, currentUser, can, suppliers, batches, alerts, sales, reserved, addSale, packSale, unpackSale, shipSale, cancelSale, returnSale, answerReturn, keepReturnOut, markDelivered, markPaid, noteShopify, notePo, markLabelVoided, recordMovement, undoMovement, transferStock, addProduct, updateProduct, makeBatches, addVariants, importProducts, deleteProduct, restoreProduct, trash, restoreDeleted, deleteForever, placeOrder, placeOrders, receiveOrder, cancelOrder, pastOrders, markShipped, changeDue, addLocation, updateLocation, removeLocation, inviteMember, setMemberRole, removeMember, setMe, setBusiness, saveSupplier, removeSupplier, addBatch, removeBatch, setAlerts, loadDemo, startOver, startOwnBusiness, exportBackup, restoreBackup, cloud]
   );
 
   return (

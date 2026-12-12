@@ -10,11 +10,11 @@ import { syncShopifyPlan } from "./billing";
 import { b64, db, enc, json, localStamp, makeState, matchProduct, MANAGE, norm, digits, readState, roleOf, same, type Env, type SoldLine, type StavozProduct } from "./shared";
 
 export const SHOPIFY_API = "2026-10";
-export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders", "write_fulfillments"];
-const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "REFUNDS_CREATE", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
+export const SCOPES = ["read_orders", "read_products", "read_inventory", "write_inventory", "read_locations", "read_merchant_managed_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_orders", "write_fulfillments", "write_returns"];
+const TOPICS = ["ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "FULFILLMENT_EVENTS_CREATE", "REFUNDS_CREATE", "RETURNS_REQUEST", "RETURNS_APPROVE", "RETURNS_DECLINE", "RETURNS_CANCEL", "RETURNS_CLOSE", "RETURNS_REOPEN", "APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE"];
 const KEEP_UNMATCHED = 20;
 /** Raise when TOPICS changes: stores connected earlier are asked for the new webhooks on the next stock send */
-const WEBHOOKS_VERSION = 5; // 5: refunds
+const WEBHOOKS_VERSION = 6; // 5: refunds; 6: returns
 
 export const shopifyConfigured = (env: Env) => !!(env.SUPABASE_SERVICE_KEY && env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET);
 
@@ -233,6 +233,7 @@ type RefundableSale = {
   events?: SaleEvent[];
   payment?: { method?: string; paid: boolean; refunded?: number };
   refunds?: string[];
+  returns?: ReturnRecord[];
 };
 
 /**
@@ -248,6 +249,8 @@ export function refundChanges<T extends RefundableSale>(sale: T, refund: Shopify
   const lines = sale.lines.map((l) => ({ ...l }));
   const back: { productId: string; qty: number }[] = [];
   let count = 0;
+  // Items on a return the customer asked for: the shop checks them when they arrive and decides then
+  const onReturn = (uid?: string) => !!uid && (sale.returns ?? []).some((x) => x.status !== "declined" && x.status !== "cancelled" && x.lines.some((l) => l.uid === uid));
   for (const r of refund.refund_line_items ?? []) {
     if (!(r.quantity > 0)) continue;
     const name = r.line_item?.title ? (variantOf(r.line_item.variant_title) ? `${r.line_item.title}, ${variantOf(r.line_item.variant_title)}` : r.line_item.title) : "";
@@ -259,7 +262,7 @@ export function refundChanges<T extends RefundableSale>(sale: T, refund: Shopify
     if (sale.status === "cancelled") continue;
     if (open) {
       line.qty = Math.max(0, line.qty - r.quantity); // it won't ship, so it holds no stock
-    } else if (r.restock_type !== "no_restock" && line.productId) {
+    } else if (r.restock_type !== "no_restock" && line.productId && !onReturn(line.uid)) {
       const qty = Math.min(r.quantity, line.qty - (line.returned ?? 0)); // already returned in Stavoz: not twice
       if (qty > 0) {
         line.returned = (line.returned ?? 0) + qty;
@@ -1143,6 +1146,165 @@ async function fulfil(env: Env, request: Request) {
 
 const DELIVERED_RECONNECT = "Shopify hasn't allowed Stavoz to mark orders delivered yet. In Settings, Connected apps tab, Shopify: click Disconnect Shopify, then Connect Shopify again and approve.";
 
+// ── Returns customers ask for in Shopify ──────────────────────────────────────────────────────
+// A return request shows on the order in Stavoz (with what's coming back and why), where the shop can
+// approve or decline it. When the parcel arrives the shop checks it and decides what goes back in stock.
+
+export type ReturnStatus = "requested" | "approved" | "declined" | "closed" | "cancelled";
+
+/** The same as SaleReturn in the app */
+export interface ReturnRecord {
+  id: string;
+  name?: string;
+  status: ReturnStatus;
+  at: string;
+  lines: { uid?: string; productId: string; name: string; qty: number; reason?: string; note?: string }[];
+  declineNote?: string;
+  checked?: "restocked" | "keptOut";
+}
+
+export interface ShopifyReturnNode {
+  id: string;
+  name?: string | null;
+  status: string; // REQUESTED, OPEN, DECLINED, CLOSED, CANCELED
+  createdAt?: string | null;
+  order?: { legacyResourceId?: string | null } | null;
+  decline?: { note?: string | null } | null;
+  returnLineItems: {
+    nodes: {
+      quantity?: number;
+      customerNote?: string | null;
+      returnReasonNote?: string | null;
+      returnReasonDefinition?: { name?: string | null } | null;
+      fulfillmentLineItem?: { lineItem?: { id: string; title?: string | null; variantTitle?: string | null } | null } | null;
+    }[];
+  };
+}
+
+const RETURN_STATUS: Record<string, ReturnStatus> = { REQUESTED: "requested", OPEN: "approved", DECLINED: "declined", CLOSED: "closed", CANCELED: "cancelled" };
+export const RETURN_WORDS: Record<ReturnStatus, string> = { requested: "Return requested", approved: "Return approved", declined: "Return declined", closed: "Return closed", cancelled: "Return cancelled" };
+
+/** A return in Stavoz's words, its items matched to the order's lines; null for a status Stavoz doesn't know */
+export function returnFrom(node: ShopifyReturnNode, lines: SaleLine[], at: string): ReturnRecord | null {
+  const status = RETURN_STATUS[node.status];
+  if (!status) return null;
+  const declineNote = node.decline?.note?.trim();
+  return {
+    id: node.id,
+    ...(node.name && { name: node.name }),
+    status,
+    at,
+    lines: node.returnLineItems.nodes.flatMap((n) => {
+      const li = n.fulfillmentLineItem?.lineItem;
+      const qty = Number(n.quantity) || 0;
+      if (!li || qty <= 0) return [];
+      const uid = li.id.split("/").pop() ?? li.id;
+      const title = li.title ? (variantOf(li.variantTitle) ? `${li.title}, ${variantOf(li.variantTitle)}` : li.title) : "";
+      const line = lines.find((l) => l.uid === uid) ?? lines.find((l) => !l.uid && (l.name === title || l.name === li.title));
+      const reason = n.returnReasonDefinition?.name?.trim();
+      const note = [...new Set([n.returnReasonNote, n.customerNote].map((x) => x?.trim()).filter((x): x is string => !!x))].join(" · ");
+      return [{ uid, productId: line?.productId ?? "", name: line?.name || title || "Item", qty, ...(reason && { reason }), ...(note && { note }) }];
+    }),
+    ...(declineNote && { declineNote }),
+  };
+}
+
+/** How a return reads in the order's history */
+export function returnWords(ret: ReturnRecord) {
+  if (ret.status !== "requested") return RETURN_WORDS[ret.status];
+  const count = ret.lines.reduce((n, l) => n + l.qty, 0);
+  const reasons = [...new Set(ret.lines.flatMap((l) => (l.reason ? [l.reason] : [])))];
+  return [RETURN_WORDS.requested, `${count} ${count === 1 ? "item" : "items"}`, ...reasons].join(" · ");
+}
+
+/** The order with the return added or brought up to date, and a line in its history; null when nothing changed */
+export function withReturn<T extends { returns?: ReturnRecord[]; events?: SaleEvent[] }>(sale: T, ret: ReturnRecord, at: string): T | null {
+  const list = sale.returns ?? [];
+  const old = list.find((r) => r.id === ret.id);
+  // Shopify repeats webhooks, and a change made in Stavoz comes back from Shopify too: recorded already
+  if (old && old.status === ret.status) return null;
+  const merged: ReturnRecord = { ...ret, at: old?.at ?? ret.at, ...(old?.checked && { checked: old.checked }) };
+  return {
+    ...sale,
+    returns: old ? list.map((r) => (r.id === ret.id ? merged : r)) : [...list, merged],
+    events: [...(sale.events ?? []), { at, what: returnWords(ret), who: "Shopify" }],
+  };
+}
+
+const RETURN_QUERY = `query($id: ID!) { return(id: $id) {
+  id name status createdAt order { legacyResourceId } decline { note }
+  returnLineItems(first: 50) { nodes { quantity customerNote ... on ReturnLineItem { returnReasonNote returnReasonDefinition { name } fulfillmentLineItem { lineItem { id title variantTitle } } } } }
+} }`;
+
+/** returns/* webhooks: Shopify sends the return's id; its items and reasons are read from Shopify */
+async function returnUpdate(env: Env, conn: Connection, body: Record<string, unknown>, topic: string) {
+  const gid = typeof body.admin_graphql_api_id === "string" ? body.admin_graphql_api_id : body.id ? `gid://shopify/Return/${body.id}` : "";
+  if (!gid) return { ok: true };
+  let node: ShopifyReturnNode | null;
+  try {
+    node = (await gql<{ return: ShopifyReturnNode | null }>(conn.shop, await freshToken(env, conn), RETURN_QUERY, { id: gid })).return;
+  } catch (e) {
+    const denied = /access denied|access scope|not approved|ACCESS_DENIED|GraphQL 403/i.test(String(e));
+    await logShopify(env, conn.business_id, { direction: "in", kind: topic, what: "Return", ok: false, answer: denied ? RETURNS_RECONNECT : String((e as Error).message ?? e).slice(0, 300) });
+    return { ok: true };
+  }
+  const orderId = node?.order?.legacyResourceId ?? (body.order as { id?: number | string } | undefined)?.id;
+  if (!node || !orderId) return { ok: true };
+  const id = `shopify-${orderId}`;
+  const sale = await recordById<{ number: string; lines: SaleLine[]; returns?: ReturnRecord[]; events?: SaleEvent[] }>(env, conn.business_id, "sales", id);
+  if (!sale) return { ok: true };
+  const ret = returnFrom(node, sale.lines, localStamp(node.createdAt || new Date().toISOString(), conn.time_zone));
+  if (!ret) return { ok: true };
+  const updated = withReturn(sale, ret, localStamp(new Date().toISOString(), conn.time_zone));
+  await logShopify(env, conn.business_id, { direction: "in", kind: topic, order: sale.number, what: returnWords(ret), ok: true });
+  if (!updated) return { ok: true, duplicate: true };
+  await saveRecord(env, conn.business_id, "sales", id, updated);
+  return { ok: true, status: ret.status };
+}
+
+const RETURNS_RECONNECT = "Shopify hasn't allowed Stavoz to see and answer returns yet. In Settings, Connected apps tab, Shopify: click Disconnect Shopify, then Connect Shopify again and approve.";
+const APPROVE_RETURN = `mutation($input: ReturnApproveRequestInput!) { returnApproveRequest(input: $input) { return { id status } userErrors { message } } }`;
+const DECLINE_RETURN = `mutation($input: ReturnDeclineRequestInput!) { returnDeclineRequest(input: $input) { return { id status } userErrors { message } } }`;
+
+/**
+ * POST /api/shopify/return { businessId, returnId, answer: "approve" | "decline", note?, number? } → answers a
+ * return request in Shopify. Shopify emails the customer either way (a decline with the note, if any).
+ */
+async function answerReturn(env: Env, request: Request) {
+  const { businessId, returnId, answer, note = "", number } = (await request.json()) as { businessId: string; returnId: string; answer: string; note?: string; number?: string };
+  if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
+  if (!/^gid:\/\/shopify\/Return\/\d+$/.test(String(returnId)) || (answer !== "approve" && answer !== "decline")) return json({ error: "Not a Shopify return" }, 400);
+  const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
+  if (!conn) return json({ error: "Shopify isn't connected" }, 404);
+  const what = answer === "approve" ? "Return approved" : `Return declined${note.trim() ? ` · ${note.trim().slice(0, 100)}` : ""}`;
+  const log = (ok: boolean, text: string) => logShopify(env, businessId, { direction: "out", kind: `return ${answer}`, order: number, what, ok, answer: text });
+  try {
+    const token = await freshToken(env, conn);
+    const errors =
+      answer === "approve"
+        ? (await gql<{ returnApproveRequest: { userErrors: { message: string }[] } }>(conn.shop, token, APPROVE_RETURN, { input: { id: returnId, notifyCustomer: true } })).returnApproveRequest.userErrors
+        : (
+            await gql<{ returnDeclineRequest: { userErrors: { message: string }[] } }>(conn.shop, token, DECLINE_RETURN, {
+              input: { id: returnId, declineReason: "OTHER", notifyCustomer: true, ...(note.trim() && { declineNote: note.trim().slice(0, 500) }) },
+            })
+          ).returnDeclineRequest.userErrors;
+    if (errors.length) {
+      const message = /access|scope|permission/i.test(errors[0].message) ? RETURNS_RECONNECT : `Shopify said: ${errors[0].message}`;
+      await log(false, message);
+      return json({ error: message }, 409);
+    }
+    await log(true, answer === "approve" ? "Approved in Shopify, customer emailed" : "Declined in Shopify, customer emailed");
+    return json({ ok: true });
+  } catch (e) {
+    if (/access denied|access scope|not approved|ACCESS_DENIED|GraphQL 403/i.test(String(e))) {
+      await log(false, RETURNS_RECONNECT);
+      return json({ error: RETURNS_RECONNECT }, 409);
+    }
+    await log(false, `Couldn't reach Shopify: ${String((e as Error).message ?? e).slice(0, 200)}`);
+    throw e;
+  }
+}
+
 /** POST /api/shopify/disconnect { businessId }: Stavoz stops reading orders and sending stock */
 async function disconnect(env: Env, request: Request) {
   const { businessId } = (await request.json()) as { businessId: string };
@@ -1258,6 +1420,7 @@ async function webhook(env: Env, request: Request, ctx?: { waitUntil(p: Promise<
   }
 
   if (topic === "fulfillment_events/create") return json(await deliveryUpdate(env, conn, body as unknown as FulfillmentEvent));
+  if (topic.startsWith("returns/")) return json(await returnUpdate(env, conn, body, topic));
 
   if (topic === "refunds/create") {
     const refund = body as unknown as ShopifyRefund;
@@ -1357,6 +1520,7 @@ export async function handleShopify(request: Request, env: Env, ctx?: { waitUnti
     if (path === "/api/shopify/location" && request.method === "POST") return await setLocation(env, request);
     if (path === "/api/shopify/fulfil" && request.method === "POST") return await fulfil(env, request);
     if (path === "/api/shopify/log" && request.method === "POST") return await readLog(env, request);
+    if (path === "/api/shopify/return" && request.method === "POST") return await answerReturn(env, request);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     ctx?.waitUntil(logServerError(env, path, e));

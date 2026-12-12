@@ -198,7 +198,7 @@ export default function ShopifyCard() {
               <div>
                 <p className="font-semibold text-warning">Approve Stavoz's new access in Shopify</p>
                 <p className="mt-1">
-                  Stavoz now {state.missingAccess.includes("write_fulfillments") ? "marks orders delivered in Shopify" : "does more with your store"}, and your store hasn't approved that yet. Click
+                  Stavoz now {state.missingAccess.includes("write_returns") ? "shows return requests and lets you approve or decline them" : state.missingAccess.includes("write_fulfillments") ? "marks orders delivered in Shopify" : "does more with your store"}, and your store hasn't approved that yet. Click
                   Disconnect Shopify, then Connect Shopify again and approve. Your orders and settings stay as they are.
                 </p>
               </div>

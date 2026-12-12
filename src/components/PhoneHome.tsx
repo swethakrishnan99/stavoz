@@ -3,6 +3,7 @@ import { useState } from "react";
 import StatusChip from "./StatusChip";
 import Notifications from "./Notifications";
 import { currentAlerts } from "../lib/alerts";
+import { returnsToDo } from "../lib/sales";
 import { todayISO } from "../lib/dates";
 import ProductSearch from "./ProductSearch";
 import { useInventory } from "../state/inventoryContext";
@@ -18,9 +19,9 @@ const SHORTCUTS: { key: Screen; label: string; icon: LucideIcon }[] = [
 
 // Home screen of the installable phone app (shown below the md breakpoint)
 export default function PhoneHome({ onNavigate, onSearch }: { onNavigate: Navigate; onSearch: (query: string) => void }) {
-  const { business, summary, reorderList, recent, orders, products, batches, alerts } = useInventory();
+  const { business, summary, reorderList, recent, orders, products, batches, alerts, sales } = useInventory();
   const [showAlerts, setShowAlerts] = useState(false);
-  const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length;
+  const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length + returnsToDo(sales).length;
   return (
     <main className="md:hidden flex-1 min-w-0 flex flex-col pb-24">
       <header className="bg-navy text-white px-5 pt-7 pb-6 flex flex-col gap-[18px]">
@@ -145,6 +146,10 @@ export default function PhoneHome({ onNavigate, onSearch }: { onNavigate: Naviga
           onOpenProduct={(id) => {
             setShowAlerts(false);
             onNavigate("product", { id });
+          }}
+          onOpenOrder={(number) => {
+            setShowAlerts(false);
+            onNavigate("sales", { query: number });
           }}
         />
       )}
