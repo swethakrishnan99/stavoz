@@ -1,8 +1,8 @@
 # Live support chat (WebSockets)
 
 Shop owners chat with Stavoz support from the "Chat with us" button in Stavoz. Support answers from
-**Stavoz Support**, a separate app at **admin.stavoz.app** (served as `/support`; stavoz.app/support forwards
-there) that has only the chats. It has its own page
+**Stavoz Support**, a separate app at **admin.stavoz.app** (served as `/support`; on stavoz.app that
+address isn't used and opens the home page) that has only the chats. It has its own page
 (`support.html`, `src/support.tsx`) and its own installable manifest (`public/support.webmanifest`), so it
 gets its own icon on a phone. It uses the same sign-in as Stavoz.
 

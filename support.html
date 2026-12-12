@@ -3,8 +3,8 @@
   <head>
     <!-- Stavoz Support (admin.stavoz.app): a separate app (only chats) for the people who answer the support chat -->
     <meta charset="UTF-8" />
-    <!-- The staff app lives at admin.stavoz.app: the old address forwards there -->
-    <script>if (/^(www\.)?stavoz\.app$/.test(location.hostname)) location.replace("https://admin.stavoz.app/support" + location.search + location.hash)</script>
+    <!-- The staff app is only at admin.stavoz.app: on stavoz.app this address isn't used, so it opens the normal home page -->
+    <script>if (/^(www\.)?stavoz\.app$/.test(location.hostname)) location.replace("/")</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#0F1E3D" />
