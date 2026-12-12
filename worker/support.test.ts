@@ -1,7 +1,7 @@
 // @vitest-environment node
 // @ts-expect-error -- Node's built-in SQLite (the same SQL as the Durable Object's); no Node types in this project
 import { DatabaseSync } from "node:sqlite";
-import { ChatCore, EMAIL_OWNER_AFTER, EMAIL_SUPPORT_AFTER, FRESH_AFTER, KEEP_DAYS, agentsOf, handleSupport, type Hub, type Sql, type Who } from "./support";
+import { ChatCore, planLabel, EMAIL_OWNER_AFTER, EMAIL_SUPPORT_AFTER, FRESH_AFTER, KEEP_DAYS, agentsOf, handleSupport, type Hub, type Sql, type Who } from "./support";
 import { encryptPush, fromB64url, makeVapidKeys, toB64url, vapidHeader } from "./webpush";
 import type { Env } from "./shared";
 
@@ -107,6 +107,16 @@ describe("support chat", () => {
     expect(core.pushTargets("agent").map((s) => s.endpoint)).toEqual(["https://push.example/1"]);
     core.dropPush("https://push.example/1");
     expect(core.pushTargets("agent")).toEqual([]);
+  });
+
+  it("shows each shop's real plan: paying, trying, the free beta, or free", () => {
+    const sub = (status: string) => ({ status }) as Parameters<typeof planLabel>[0];
+    const inBeta = Date.UTC(2026, 11, 12);
+    const after = Date.UTC(2027, 5, 1);
+    expect(planLabel(sub("active"), inBeta)).toBe("Pro plan");
+    expect(planLabel(sub("trialing"), after)).toBe("Pro trial");
+    expect(planLabel(null, inBeta)).toBe("Beta (Pro free)");
+    expect(planLabel(sub("cancelled"), after)).toBe("Free plan");
   });
 
   it("knows who answers support", () => {

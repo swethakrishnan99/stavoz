@@ -18,6 +18,7 @@ import { headerText } from "./email";
 import { db, json, roleOf, type Env } from "./shared";
 import { makeVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from "./webpush";
 import { LoginStore, staffFromSession } from "./admin";
+import { inBeta, isProSubscription, subscriptionOf, type Subscription } from "./plan";
 
 export const KEEP_DAYS = 30;
 const DAY = 86_400_000;
@@ -465,11 +466,20 @@ export const agentsOf = (env: Env) =>
     .filter(Boolean);
 
 async function businessInfo(env: Env, businessId: string) {
-  const [settings, plan] = await Promise.all([
-    db(env, `records?business_id=eq.${businessId}&collection=eq.settings&id=eq.business&deleted=eq.false&select=data`).then((r) => (r.ok ? r.json() : [])) as Promise<{ data: { name?: string } }[]>,
-    db(env, `subscriptions?business_id=eq.${businessId}&select=status`).then((r) => (r.ok ? r.json() : [])) as Promise<{ status?: string }[]>,
-  ]).catch(() => [[], []] as [{ data: { name?: string } }[], { status?: string }[]]);
-  return { name: headerText(settings[0]?.data?.name || "A shop", 80), plan: ["active", "trialing"].includes(plan[0]?.status ?? "") ? "Pro plan" : "Free plan" };
+  const [settings, sub] = await Promise.all([
+    db(env, `records?business_id=eq.${businessId}&collection=eq.settings&id=eq.business&deleted=eq.false&select=data`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => []) as Promise<{ data: { name?: string } }[]>,
+    subscriptionOf(env, businessId).catch(() => null),
+  ]);
+  return { name: headerText(settings[0]?.data?.name || "A shop", 80), plan: planLabel(sub) };
+}
+
+/** The plan as support sees it: paying for Pro, trying it, on the free beta, or free */
+export function planLabel(sub: Subscription | null, now = Date.now()) {
+  if (sub?.status === "trialing") return "Pro trial";
+  if (isProSubscription(sub)) return "Pro plan";
+  return inBeta(now) ? "Beta (Pro free)" : "Free plan";
 }
 
 /** Everything under /api/support */
