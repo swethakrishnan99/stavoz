@@ -53,6 +53,8 @@ export interface Env {
   QUICKBOOKS_ENV?: string;
   /** The live support chat's Durable Object (wrangler.jsonc "durable_objects"; worker/support.ts) */
   SUPPORT?: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
+  /** Team Messages: one Durable Object per business (wrangler.jsonc "durable_objects"; worker/team.ts) */
+  TEAM?: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
   /** Who answers the support chat: emails, comma-separated (default ALERT_EMAIL_TO) */
   SUPPORT_AGENTS?: string;
 }

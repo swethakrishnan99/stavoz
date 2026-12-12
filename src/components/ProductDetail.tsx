@@ -1,3 +1,4 @@
+import RecordChat from "./RecordChat";
 import { useState } from "react";
 import { ChevronLeft, Trash2 } from "lucide-react";
 import Button from "./Button";
@@ -300,6 +301,7 @@ export default function ProductDetail({ productId, onNavigate, onReorder, onRece
         )}
 
         <div className="flex-[2_1_480px] min-w-0 flex flex-col gap-4">
+          <RecordChat conv={`product:${p.id}`} title={p.name} what="product" />
           {p.bundle && (
             <BundleCard
               product={{ ...p, bundle: p.bundle }}

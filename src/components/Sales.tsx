@@ -6,6 +6,7 @@ import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
 import ReturnCard from "./ReturnCard";
+import RecordChat from "./RecordChat";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
 import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnPreset, returnable, saleSteps, toCheck, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
@@ -412,6 +413,7 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
           </div>
         )}
         <History events={saleTimeline(o)} />
+        <RecordChat conv={`order:${o.id}`} title={`Order ${o.number.startsWith("#") ? o.number : `#${o.number}`} · ${o.customer}`} what="order" />
 
         {cancelling === o.id ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">

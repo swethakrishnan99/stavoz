@@ -34,6 +34,7 @@ import DemoBanner from "./components/DemoBanner";
 import SyncBanner from "./components/SyncBanner";
 import UpdateBanner from "./components/UpdateBanner";
 import SupportChat from "./components/SupportChat";
+import Messages from "./components/Messages";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
@@ -56,6 +57,7 @@ const PATHS: Partial<Record<Screen, string>> = {
   settings: "/settings",
   scan: "/scan",
   assistant: "/ask",
+  messages: "/messages",
 };
 
 // Which nav item to highlight for the current address
@@ -325,10 +327,11 @@ export default function App() {
         <Route path="/settings/apps" element={<Settings tab="apps" />} />
         <Route path="/settings/plan" element={<Settings tab="plan" />} />
         <Route path="/settings/account" element={<Settings tab="account" />} />
+        <Route path="/messages" element={<Messages />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       </div>
-      <SupportChat />
+      {location.pathname !== "/messages" && <SupportChat />}
       <BottomNav active={screen} onNavigate={navigate} />
       {reordering && (
         <ReorderDialog item={reordering} poNumber={nextPo} onOrder={handleOrder} onClose={() => setReordering(null)} />
