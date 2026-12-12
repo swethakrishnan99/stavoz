@@ -54,7 +54,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
 
   return (
     <div className="flex flex-col min-h-0 flex-1">
-      <div ref={list} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-1.5 bg-[#F3F1EC]" aria-live="polite">
+      <div ref={list} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-1.5 bg-cream" aria-live="polite">
         {msgs.length === 0 && empty}
         {msgs.map((m, i) => {
           const mine = m.from === me;
@@ -62,17 +62,17 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
           const seen = !m.pending && m.id <= otherRead;
           return (
             <div key={m.cid ?? m.id} className="flex flex-col">
-              {newDay && <span className="self-center my-2 px-3 py-0.5 rounded-full bg-white/80 text-[12px] font-semibold text-muted">{dayLabel(m.at)}</span>}
-              <div className={`max-w-[82%] px-3 py-2 rounded-2xl text-[15px] leading-snug whitespace-pre-wrap break-words shadow-[0_1px_1px_rgba(0,0,0,.06)] ${mine ? "self-end bg-[#DCEFE6] text-[#0B2E22] rounded-br-md" : "self-start bg-white text-ink rounded-bl-md"}`}>
-                {!mine && me === "owner" && m.name && i > 0 && msgs[i - 1].from !== m.from && <span className="block text-[12px] font-bold text-[#0F6E56]">{m.name}</span>}
+              {newDay && <span className="self-center my-2 px-3 py-0.5 rounded-full bg-white border border-line text-[12px] font-semibold text-muted">{dayLabel(m.at)}</span>}
+              <div className={`max-w-[82%] px-3 py-2 rounded-2xl text-[15px] leading-snug whitespace-pre-wrap break-words shadow-[0_1px_1px_rgba(0,0,0,.06)] ${mine ? "self-end bg-navy text-white rounded-br-md" : "self-start bg-white text-ink border border-line rounded-bl-md"}`}>
+                {!mine && me === "owner" && m.name && i > 0 && msgs[i - 1].from !== m.from && <span className="block text-[12px] font-bold text-accent">{m.name}</span>}
                 {m.text}
-                <span className={`float-right ml-2 mt-1 -mb-0.5 inline-flex items-center gap-0.5 text-[11px] ${mine ? "text-[#3D6B5A]" : "text-muted"}`}>
+                <span className={`float-right ml-2 mt-1 -mb-0.5 inline-flex items-center gap-0.5 text-[11px] ${mine ? "text-navy-text" : "text-muted"}`}>
                   {timeOf(m.at)}
                   {mine &&
                     (m.pending ? (
                       <Clock className="w-3.5 h-3.5" aria-label="Sending" />
                     ) : seen ? (
-                      <CheckCheck className="w-4 h-4 text-[#1D7BD8]" aria-label="Seen" />
+                      <CheckCheck className="w-4 h-4 text-[#7FB2FF]" aria-label="Seen" />
                     ) : (
                       <Check className="w-4 h-4" aria-label="Sent" />
                     ))}
@@ -81,7 +81,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
             </div>
           );
         })}
-        {typing && <span className="self-start mt-1 px-3 py-1.5 rounded-2xl bg-white text-[13px] text-muted italic">{typingName} is typing…</span>}
+        {typing && <span className="self-start mt-1 px-3 py-1.5 rounded-2xl bg-white border border-line text-[13px] text-muted italic">{typingName} is typing…</span>}
       </div>
       <form
         className="flex items-end gap-2 px-3 py-2.5 border-t border-line bg-white"
@@ -113,7 +113,7 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
           }}
           className="flex-1 resize-none rounded-[20px] border border-line bg-page px-4 py-2.5 text-[15px] leading-snug max-h-[132px] focus:outline-none focus:border-navy"
         />
-        <button type="submit" aria-label="Send" disabled={!text.trim() || disabled} className="shrink-0 w-11 h-11 rounded-full bg-[#0F6E56] text-white flex items-center justify-center disabled:opacity-40 cursor-pointer">
+        <button type="submit" aria-label="Send" disabled={!text.trim() || disabled} className="shrink-0 w-11 h-11 rounded-full bg-accent hover:bg-accent-800 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer">
           <SendHorizontal className="w-5 h-5" />
         </button>
       </form>

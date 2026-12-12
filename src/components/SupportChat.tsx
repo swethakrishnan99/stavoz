@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { Bell, MessageCircle, Minus } from "lucide-react";
 import ChatThread from "./ChatThread";
+import LogoMark from "./Logo";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { isEmbedded } from "../lib/embedded";
@@ -120,11 +121,11 @@ export default function SupportChat() {
             if (unread) readAll();
           }}
           aria-label={unread ? `Chat with us, ${unread} new ${unread === 1 ? "reply" : "replies"}` : "Chat with us"}
-          className="fixed z-40 right-4 bottom-[calc(92px+env(safe-area-inset-bottom))] md:bottom-6 md:right-6 w-14 h-14 rounded-full bg-[#0F6E56] text-white shadow-[0_8px_24px_-6px_rgba(15,30,61,.45)] flex items-center justify-center cursor-pointer hover:bg-[#0B5A46]"
+          className="fixed z-40 right-4 bottom-[calc(92px+env(safe-area-inset-bottom))] md:bottom-6 md:right-6 w-14 h-14 rounded-full bg-navy text-white shadow-[0_8px_24px_-6px_rgba(15,30,61,.45)] flex items-center justify-center cursor-pointer hover:bg-navy-700"
         >
           <MessageCircle className="w-7 h-7" />
           {unread > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#E24B4A] text-white text-[12px] font-bold flex items-center justify-center ring-2 ring-white">{unread > 9 ? "9+" : unread}</span>
+            <span className="absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1.5 rounded-full bg-accent text-white text-[12px] font-bold flex items-center justify-center ring-2 ring-white">{unread > 9 ? "9+" : unread}</span>
           )}
         </button>
       )}
@@ -134,11 +135,11 @@ export default function SupportChat() {
           aria-label="Chat with Stavoz support"
           className="fixed z-50 inset-0 md:inset-auto md:right-6 md:bottom-6 md:w-[380px] md:h-[min(600px,calc(100vh-48px))] flex flex-col bg-white md:rounded-2xl md:border md:border-line shadow-[0_24px_60px_-12px_rgba(15,30,61,.45)] overflow-hidden"
         >
-          <header className="flex items-center gap-3 px-4 py-3 bg-[#0F6E56] text-white pt-[max(12px,env(safe-area-inset-top))]">
-            <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center font-bold">S</span>
+          <header className="flex items-center gap-3 px-4 py-3 bg-navy text-white pt-[max(12px,env(safe-area-inset-top))]">
+            <span className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><LogoMark className="w-7 h-7" /></span>
             <span className="flex-1 min-w-0">
               <span className="block font-bold">Stavoz support</span>
-              <span className="block text-[13px] text-white/85">
+              <span className="block text-[13px] text-navy-text">
                 {!live ? "We answer by email" : status !== "open" ? "Connecting…" : agentOnline ? "Online" : "Usually replies within a day"}
               </span>
             </span>
@@ -149,11 +150,11 @@ export default function SupportChat() {
 
           {!live ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-              <MessageCircle className="w-10 h-10 text-[#0F6E56]" aria-hidden="true" />
+              <MessageCircle className="w-10 h-10 text-navy" aria-hidden="true" />
               <p className="font-bold text-lg">Questions? Email us</p>
               <p className="text-muted text-[15px]">
                 Live chat is for shops with a Stavoz account. Email{" "}
-                <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-[#0F6E56] underline">
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-accent underline">
                   {SUPPORT_EMAIL}
                 </a>{" "}
                 and we'll get back to you.

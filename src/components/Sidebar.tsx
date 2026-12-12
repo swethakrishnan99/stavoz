@@ -1,9 +1,8 @@
 import { isEmbedded } from "../lib/embedded";
 import { usePlan } from "../state/planContext";
-import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MonitorDown, MessagesSquare } from "lucide-react";
+import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MonitorDown } from "lucide-react";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
-import { useLocation, useNavigate } from "react-router";
-import { useIsAgent } from "../lib/useIsAgent";
+import { useNavigate } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -29,8 +28,6 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const { signOut, dialog: signOutDialog } = useSignOut();
   const plan = usePlan();
   const routerNavigate = useNavigate();
-  const location = useLocation();
-  const agent = useIsAgent();
   const { how, install } = useInstallPrompt();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
@@ -42,7 +39,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
 
       <nav aria-label="Main" className="flex flex-col gap-1">
         {NAV_ITEMS.filter((t) => t.key !== "reports" || can("viewReports")).map(({ key, label, icon: Icon, also = [] }) => {
-          const isActive = location.pathname !== "/support" && [key, ...also].includes(active);
+          const isActive = [key, ...also].includes(active);
           return (
             <button
               key={key}
@@ -59,18 +56,6 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
           );
         })}
       </nav>
-
-      {agent && (
-        <button
-          type="button"
-          onClick={() => routerNavigate("/support")}
-          aria-current={location.pathname === "/support" ? "page" : undefined}
-          className={`mt-2 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-left cursor-pointer ${location.pathname === "/support" ? "bg-white/10 text-white font-semibold" : "text-navy-text hover:bg-cream/[.06] hover:text-white"}`}
-        >
-          <MessagesSquare className="w-[18px] h-[18px]" />
-          Support inbox
-        </button>
-      )}
 
       {how === "prompt" && !isEmbedded() && (
         <button type="button" onClick={() => void install()} className="mt-auto mb-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] font-semibold text-white bg-white/10 hover:bg-white/15 cursor-pointer">

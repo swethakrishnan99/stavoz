@@ -1,7 +1,9 @@
 # Live support chat (WebSockets)
 
-Shop owners chat with Stavoz support from the "Chat with us" button. Support answers from a
-WhatsApp-style inbox at `/support`.
+Shop owners chat with Stavoz support from the "Chat with us" button in Stavoz. Support answers from
+**Stavoz Support**, a separate app at `/support` that has only the chats. It has its own page
+(`support.html`, `src/support.tsx`) and its own installable manifest (`public/support.webmanifest`), so it
+gets its own icon on a phone. It uses the same sign-in as Stavoz.
 
 ## How it fits together
 
@@ -75,6 +77,8 @@ Shop owner's browser ──┐                       ┌── Support inbox (/s
 ## Setting it up
 
 - Nothing to install. The Durable Object is in `wrangler.jsonc` and works on the Workers Free plan.
+- **Install Stavoz Support:** open stavoz.app/support on your phone and sign in. Then choose Add to Home
+  Screen (iPhone: Share → Add to Home Screen) and tap Notify me.
 - **Support agents:** set `SUPPORT_AGENTS` (emails, comma-separated) as a variable in Cloudflare. Without
   it, the inbox is for `ALERT_EMAIL_TO`. It must be the email you sign in to Stavoz with.
 - **Emails** use the existing `RESEND_API_KEY` (to owners) and `ALERT_EMAIL` (to support).

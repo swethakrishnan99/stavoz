@@ -1,0 +1,16 @@
+{
+  "id": "/support",
+  "name": "Stavoz Support",
+  "short_name": "Support",
+  "description": "Answer Stavoz support chats",
+  "start_url": "/support",
+  "scope": "/support",
+  "display": "standalone",
+  "theme_color": "#0F1E3D",
+  "background_color": "#0F1E3D",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
