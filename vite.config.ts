@@ -11,6 +11,15 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // Stavoz Support (support.html) is its own installable app: keep only its own manifest there
+    {
+      name: 'support-manifest',
+      enforce: 'post',
+      generateBundle(_options, bundle) {
+        const page = bundle['support.html']
+        if (page && page.type === 'asset') page.source = String(page.source).replace(/\s*<link rel="manifest" href="\/manifest\.webmanifest"[^>]*>/, '')
+      },
+    },
     tailwindcss(),
     // Makes Stavoz installable on phones and computers, and lets it open without internet
     VitePWA({
@@ -42,6 +51,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The support chat's notifications (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // Offline, any app address (/dashboard, /products/…) opens the saved app.
@@ -49,14 +60,15 @@ export default defineConfig({
         // and never the blog, which is plain pages built after the app (scripts/blog.mjs)
         navigateFallback: '/index.html',
         // and never Stavoz inside the Shopify admin (/shopify), which the server sends with its own headers
-        navigateFallbackDenylist: [/^\/api\//, /^\/blog(\/|$)/, /^\/(sitemap\.xml|robots\.txt)$/, /^\/shopify(\/|$)/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/support(\/|$)/, /^\/blog(\/|$)/, /^\/(sitemap\.xml|robots\.txt)$/, /^\/shopify(\/|$)/],
       },
     }),
   ],
   base: '/', // served at the root of https://stavoz.app by Cloudflare Pages
-  // Two pages: the app (index.html), and the same app inside the Shopify admin (shopify.html, at /shopify)
+  // Three pages: the app (index.html), the same app inside the Shopify admin (shopify.html, at /shopify), and
+  // Stavoz Support (support.html, at /support)
   build: {
-    rolldownOptions: { input: { main: 'index.html', shopify: 'shopify.html' } },
+    rolldownOptions: { input: { main: 'index.html', shopify: 'shopify.html', support: 'support.html' } },
   },
   test: {
     environment: 'jsdom',

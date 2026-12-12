@@ -11,6 +11,10 @@ import { handleAccount } from "./account";
 import { handleAssistant } from "./assistant";
 import { checkErrors, health } from "./alerts";
 import { handleQuestion, pruneQuestions } from "./questions";
+import { handleSupport } from "./support";
+
+// The live support chat's Durable Object class (wrangler.jsonc "durable_objects")
+export { SupportChat } from "./support";
 import type { Env } from "./shared";
 
 interface Ctx {
@@ -34,6 +38,7 @@ export default {
       if (pathname.startsWith("/api/quickbooks/")) return await handleQuickBooks(request, env, ctx);
       if (pathname.startsWith("/api/shipping/")) return await handleShipping(request, env);
       if (pathname.startsWith("/api/email/")) return await handleEmail(request, env);
+      if (pathname.startsWith("/api/support/")) return await handleSupport(request, env);
       if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       return env.ASSETS.fetch(request);
     } catch (e) {

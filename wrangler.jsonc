@@ -25,6 +25,10 @@
   // Alert emails to the owner of Stavoz (worker/alerts.ts): sent through Cloudflare Email Routing to the
   // address in the ALERT_EMAIL_TO variable, which must be a verified destination there
   "send_email": [{ "name": "ALERT_EMAIL" }],
+  // The live support chat (worker/support.ts): one Durable Object with its own SQLite database, holding every
+  // conversation and the open WebSocket connections (free on the Workers Free plan)
+  "durable_objects": { "bindings": [{ "name": "SUPPORT", "class_name": "SupportChat" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SupportChat"] }],
   // Workers AI for Ask Stavoz (worker/assistant.ts): uses the free daily allowance
   "ai": { "binding": "AI" },
   // Not secret (the app has these too). The secrets are set in Cloudflare: Worker → Settings → Variables and Secrets:

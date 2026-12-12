@@ -33,6 +33,7 @@ import OrderBySupplier from "./components/OrderBySupplier";
 import DemoBanner from "./components/DemoBanner";
 import SyncBanner from "./components/SyncBanner";
 import UpdateBanner from "./components/UpdateBanner";
+import SupportChat from "./components/SupportChat";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
@@ -327,6 +328,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       </div>
+      <SupportChat />
       <BottomNav active={screen} onNavigate={navigate} />
       {reordering && (
         <ReorderDialog item={reordering} poNumber={nextPo} onOrder={handleOrder} onClose={() => setReordering(null)} />
