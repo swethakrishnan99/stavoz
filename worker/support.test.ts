@@ -118,7 +118,7 @@ describe("support chat", () => {
     vi.stubGlobal("fetch", vi.fn(async (u: string) => (String(u).endsWith("/auth/v1/user") ? new Response(JSON.stringify({ id: "u", email: "alex@example.com" })) : new Response("null"))));
     const ws = (path: string, token?: string) => handleSupport(new Request(`https://stavoz.app${path}`, { headers: { Upgrade: "websocket", ...(token && { "Sec-WebSocket-Protocol": `stavoz, t.${token}` }) } }), env);
     expect((await ws("/api/support/inbox")).status).toBe(401);
-    expect((await ws("/api/support/inbox", "tok")).status).toBe(403); // not support
+    expect((await ws("/api/support/inbox", "tok")).status).toBe(401); // a shop account doesn't open the inbox: it has its own sign-in
     expect((await ws("/api/support/chat?b=6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89", "tok")).status).toBe(403); // not in that business
     vi.unstubAllGlobals();
   });
