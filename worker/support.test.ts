@@ -76,6 +76,7 @@ describe("support chat", () => {
     const toSupport = core.due(T0 + EMAIL_SUPPORT_AFTER).emails;
     expect(toSupport).toEqual([expect.objectContaining({ to: "support", subject: "New message from Maple Street Bakery" })]);
     expect(toSupport[0].text).toContain("Orders missing\n\nSince this morning");
+    expect(toSupport[0].text).toContain("https://admin.stavoz.app/support?c=biz-1");
     expect(core.due(T0 + 20 * MIN).emails).toEqual([]); // not again
 
     const replyAt = T0 + 30 * MIN;
