@@ -4,6 +4,7 @@ import { ArrowLeft, Bell, BellRing, LogOut, Search } from "lucide-react";
 import LogoMark from "./Logo";
 import ChatThread from "./ChatThread";
 import { staffSession } from "../lib/staffSession";
+import { useScreenBox } from "../lib/useScreenBox";
 import { ChatSocket, canPush, chatTime, chatUrl, mergeMsgs, newCid, subscribePush, type ChatMsg, type ChatStatus, type ConvSummary, type ServerData } from "../lib/supportChat";
 
 const initials = (name: string) =>
@@ -38,6 +39,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
   const [notify, setNotify] = useState<NotificationPermission | "unsupported">(() => (canPush() ? Notification.permission : "unsupported"));
   const [search, setSearch] = useState("");
   const socket = useRef<ChatSocket | null>(null);
+  const screen = useScreenBox();
 
   const upsert = (c: ConvSummary) => setConvs((prev) => [c, ...prev.filter((x) => x.id !== c.id)].sort((a, b) => b.lastAt - a.lastAt));
   const patch = (id: string, change: Partial<ConvSummary>) => setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, ...change } : c)));
@@ -132,10 +134,10 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
   const open = (id: string | null) => navigate(id ? `/support?c=${encodeURIComponent(id)}` : "/support");
 
   return (
-    <main className="flex h-dvh bg-white">
+    <main style={{ height: screen.height, transform: `translateY(${screen.top}px)` }} className="fixed inset-x-0 top-0 flex bg-white overflow-hidden">
       {/* The chats */}
       <section aria-label="Chats" className={`${selected ? "hidden lg:flex" : "flex"} flex-col w-full lg:w-[380px] lg:shrink-0 lg:border-r border-line min-h-0`}>
-        <header className="bg-navy text-white px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3">
+        <header className="shrink-0 bg-navy text-white px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3">
           <div className="flex items-center gap-2.5">
             <LogoMark className="w-8 h-8" />
             <h1 className="flex-1 text-[19px] font-bold">
@@ -163,7 +165,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="flex-1 bg-transparent text-[15px] text-white placeholder:text-navy-text focus:outline-none" />
           </label>
         </header>
-        <ul className="flex-1 min-h-0 overflow-y-auto">
+        <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {shown.length === 0 && <li className="px-6 py-10 text-center text-muted">{convs.length ? "No chats match." : "No chats yet. When a shop writes, it shows here."}</li>}
           {shown.map((c) => {
             const isTyping = !!typing[c.id];
@@ -202,7 +204,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
       <section aria-label={current ? `Chat with ${current.business}` : "Chat"} className={`${selected ? "flex" : "hidden lg:flex"} flex-1 min-w-0 flex-col min-h-0`}>
         {current ? (
           <>
-            <header className="flex items-center gap-3 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] bg-navy text-white">
+            <header className="shrink-0 flex items-center gap-3 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] bg-navy text-white">
               <button type="button" onClick={() => open(null)} aria-label="Back to chats" className="lg:hidden w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer">
                 <ArrowLeft className="w-5 h-5" />
               </button>
@@ -223,6 +225,7 @@ export default function SupportInbox({ onSignOut }: { onSignOut?: () => void }) 
               onSend={send}
               onTyping={() => socket.current?.send({ t: "typing", conv: current.id })}
               placeholder="Write a reply"
+              safeBottom
             />
           </>
         ) : (
