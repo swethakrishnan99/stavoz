@@ -91,6 +91,12 @@ function ProductsRoute({ newProductId, onAddProduct, onNavigate, onReceive, onDe
   );
 }
 
+/** Orders; ?q=#1011 (from an alert) searches for that order and opens it */
+function SalesPage() {
+  const [params] = useSearchParams();
+  return <Sales key={params.toString()} initialQuery={params.get("q") ?? ""} />;
+}
+
 type ProductRouteProps = Omit<ComponentProps<typeof ProductDetail>, "productId">;
 
 function ProductRoute(props: ProductRouteProps) {
@@ -308,7 +314,7 @@ export default function App() {
           element={<ProductRoute onNavigate={navigate} onReorder={reorderProduct} onReceive={setReceiving} onDelete={handleDelete} />}
         />
         <Route path="/movements" element={<StockMovements onNavigate={navigate} />} />
-        <Route path="/orders" element={<Sales />} />
+        <Route path="/orders" element={<SalesPage />} />
         <Route path="/deliveries" element={<Deliveries />} />
         <Route path="/ask" element={<Assistant />} />
         <Route path="/locations" element={<Locations onOpenLocation={(loc: string) => navigate("products", { loc })} />} />

@@ -252,10 +252,10 @@ function ShipByHand({ order, onDone, onClose, onShipped, labelsOff }: { order: S
 }
 
 /** Items that came back go on hand again as "Customer return" */
-export function ReturnSale({ order, onDone, onClose }: { order: SalesOrder; onDone: (message: string) => void; onClose: () => void }) {
+export function ReturnSale({ order, preset, returnId, onDone, onClose }: { order: SalesOrder; preset?: Record<string, number>; returnId?: string; onDone: (message: string) => void; onClose: () => void }) {
   const { returnSale } = useInventory();
   const lines = returnable(order);
-  const [back, setBack] = useState<Record<string, number>>({});
+  const [back, setBack] = useState<Record<string, number>>(preset ?? {});
   const [note, setNote] = useState("");
   const count = Object.values(back).reduce((n, q) => n + q, 0);
   const refund = orderTotal({ lines: lines.map((l) => ({ ...l, qty: back[l.productId] ?? 0 })) });
@@ -265,13 +265,14 @@ export function ReturnSale({ order, onDone, onClose }: { order: SalesOrder; onDo
     returnSale(
       order.id,
       Object.entries(back).map(([productId, qty]) => ({ productId, qty })),
-      note
+      note,
+      returnId
     );
     onDone(`${count} ${count === 1 ? "item" : "items"} from order ${order.number} went back in stock.`);
   }
 
   return (
-    <Modal title={`Return from order ${order.number}`} subtitle={order.customer} onClose={onClose} maxWidth="sm:max-w-md">
+    <Modal title={`Return from order ${order.number}`} subtitle={returnId ? "Only what can be sold again. Change the numbers if some of it is damaged." : order.customer} onClose={onClose} maxWidth="sm:max-w-md">
       <form onSubmit={save} className="flex flex-col min-h-0">
         <div className="overflow-y-auto px-5 py-5 flex flex-col gap-5 text-[15px]">
           <div className="flex flex-col gap-3">

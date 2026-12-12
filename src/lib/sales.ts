@@ -4,7 +4,7 @@
 import { round3 } from "./recipes";
 import { addDays } from "./dates";
 import { trackingUrl as carrierUrl } from "./deliveries";
-import type { PoEvent, Product, SalesLine, SalesOrder, SalesStatus } from "../types";
+import type { PoEvent, Product, SaleReturn, SalesLine, SalesOrder, SalesStatus } from "../types";
 
 export const STATUS_LABELS: Record<SalesStatus, string> = {
   toPack: "To pack",
@@ -115,6 +115,35 @@ export function withReturns(lines: SalesLine[], back: { productId: string; qty: 
   });
 }
 
+/** A return that came back from the customer and hasn't been checked yet (put back in stock or kept out) */
+export const toCheck = (r: SaleReturn) => (r.status === "approved" || r.status === "closed") && !r.checked;
+
+/** Returns that need the shop: asked for (approve or decline), or on their way back (check them when they arrive) */
+export type ReturnToDo = { order: SalesOrder; ret: SaleReturn; kind: "answer" | "check" };
+export function returnsToDo(sales: SalesOrder[]): ReturnToDo[] {
+  return sales.flatMap((order) =>
+    (order.returns ?? []).flatMap((ret): ReturnToDo[] => (ret.status === "requested" ? [{ order, ret, kind: "answer" }] : toCheck(ret) ? [{ order, ret, kind: "check" }] : []))
+  );
+}
+
+/** "Betta pellets ×1 · Wrong item": what's coming back and why, in one line */
+export function returnSummary(ret: SaleReturn) {
+  const items = ret.lines.map((l) => `${l.name} ×${l.qty}`).join(", ");
+  const reasons = [...new Set(ret.lines.flatMap((l) => (l.reason ? [l.reason] : [])))];
+  return [items, ...reasons].filter(Boolean).join(" · ");
+}
+
+/** How many of each product to put back for a return: what it lists, no more than can still come back */
+export function returnPreset(order: SalesOrder, ret: SaleReturn): Record<string, number> {
+  const left = new Map(returnable(order).map((l) => [l.productId, l.left]));
+  const out: Record<string, number> = {};
+  for (const l of ret.lines) {
+    if (!l.productId || !left.has(l.productId)) continue;
+    out[l.productId] = Math.min(left.get(l.productId)!, (out[l.productId] ?? 0) + l.qty);
+  }
+  return out;
+}
+
 /** A few orders for the demo bakery, ordered earlier today */
 export function sampleSales(today: string): SalesOrder[] {
   const yesterday = addDays(today, -1);
@@ -200,6 +229,16 @@ export function sampleSales(today: string): SalesOrder[] {
         { at: `${yesterday}T11:15`, what: "Shipped with Canada Post · 7023 4410 8811", who: "Alex" },
         { at: `${today}T07:30`, what: "Out for delivery · Toronto ON", who: "Shopify" },
         { at: `${today}T08:50`, what: "Delivered · Toronto ON", who: "Shopify" },
+        { at: `${today}T10:20`, what: "Return requested · 2 items · Damaged", who: "Shopify" },
+      ],
+      returns: [
+        {
+          id: "gid://shopify/Return/demo-1038",
+          name: "#1038-R1",
+          status: "requested",
+          at: `${today}T10:20`,
+          lines: [{ productId: "BKD-0006", name: "Cinnamon roll", qty: 2, reason: "Damaged", note: "Two were squashed in the box." }],
+        },
       ],
     },
   ];

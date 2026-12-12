@@ -11,6 +11,7 @@ import { useInventory } from "../state/inventoryContext";
 import { addDays, longDate, shortDate, todayISO } from "../lib/dates";
 import { forecastLine } from "../lib/forecast";
 import { currentAlerts, daySummary } from "../lib/alerts";
+import { returnsToDo } from "../lib/sales";
 import type { ReactNode } from "react";
 import type { Navigate, ReorderItem } from "../types";
 import ProNotice from "./ProNotice";
@@ -61,7 +62,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorder, onReceive, onOrderBySupplier }: DashboardProps) {
-  const { products, movements, batches, alerts, summary, reorderList, orderSoonList, forecasts: allForecasts, recent, orders, can, currentUser } = useInventory();
+  const { products, movements, batches, alerts, summary, reorderList, orderSoonList, forecasts: allForecasts, recent, orders, sales, can, currentUser } = useInventory();
   // When to order is Pro
   const { pro } = usePlan();
   const forecasts = pro ? allForecasts : {};
@@ -69,7 +70,7 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
   // Low and out first, then products that will need ordering within a week at the speed they're going
   const reorderRows = [...reorderList, ...(pro ? orderSoonList : [])];
   const [showAlerts, setShowAlerts] = useState(false);
-  const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length;
+  const alertCount = currentAlerts(products, orders, batches, alerts, todayISO()).length + returnsToDo(sales).length;
   const yesterday = daySummary(movements, addDays(todayISO(), -1));
   const toOrder = reorderRows.filter((i) => !orders[i.id]);
   const canOrderMany = can("order") && toOrder.length > 1;
@@ -254,6 +255,10 @@ export default function Dashboard({ onNavigate, onSearch, onAddProduct, onReorde
           onOpenProduct={(id) => {
             setShowAlerts(false);
             onNavigate("product", { id });
+          }}
+          onOpenOrder={(number) => {
+            setShowAlerts(false);
+            onNavigate("sales", { query: number });
           }}
         />
       )}

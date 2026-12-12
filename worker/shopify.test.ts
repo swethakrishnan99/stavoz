@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, refundChanges, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, refundChanges, returnFrom, withReturn, type ReturnRecord, type SaleLine, type ShopifyReturnNode, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -295,6 +295,58 @@ describe("Shopify webhooks and connecting", () => {
     expect(await res.json()).toEqual({ ok: true, delivery: "Delivered" });
     const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))!;
     expect(saved.body).toMatchObject({ data: { status: "shipped", deliveredAt: "2026-11-17T09:05", delivery: "Delivered" } });
+  });
+
+  const returnNode = (status = "REQUESTED"): ShopifyReturnNode => ({
+    id: "gid://shopify/Return/77",
+    name: "#1042-R1",
+    status,
+    createdAt: "2026-11-18T15:30:00Z",
+    order: { legacyResourceId: String(order.id) },
+    returnLineItems: { nodes: [{ quantity: 1, customerNote: "Wrong flavour", returnReasonNote: "", returnReasonDefinition: { name: "Not as described" }, fulfillmentLineItem: { lineItem: { id: "gid://shopify/LineItem/1", title: "Croissant" } } }] },
+  });
+  const withShopify = (calls: { url: string; method: string; body?: unknown }[], sale: unknown, shopify: (body: { query: string; variables: Record<string, unknown> }) => unknown) => {
+    const db = fakeServers(calls, sale);
+    return vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input).includes("/oauth/access_token")) return new Response(JSON.stringify({ access_token: "tok2", refresh_token: "r2", expires_in: 86400 }));
+      if (String(input).startsWith("https://maple-bakery.myshopify.com/")) {
+        const body = JSON.parse(String(init!.body));
+        calls.push({ url: String(input), method: "POST", body });
+        return new Response(JSON.stringify({ data: shopify(body) }));
+      }
+      return db(input, init);
+    });
+  };
+
+  it("shows a return the customer asked for on the order, with what's coming back and why", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const { sale } = salesOrderFrom(order, products, "America/Toronto");
+    vi.stubGlobal("fetch", withShopify(calls, { ...sale, status: "shipped" }, () => ({ return: returnNode() })));
+    const res = await hook("returns/request", { id: 77, admin_graphql_api_id: "gid://shopify/Return/77", status: "requested" });
+    expect(await res.json()).toEqual({ ok: true, status: "requested" });
+    const saved = calls.find((c) => c.method === "PATCH" && c.url.includes("collection=eq.sales"))! as { body: { data: { returns: unknown[]; events: { what: string }[] } } };
+    expect(saved.body.data.returns).toEqual([
+      { id: "gid://shopify/Return/77", name: "#1042-R1", status: "requested", at: "2026-11-18T10:30", lines: [{ uid: "1", productId: "BKD-0020", name: "Pastry gift box", qty: 1, reason: "Not as described", note: "Wrong flavour" }] },
+    ]);
+    expect(saved.body.data.events.at(-1)!.what).toBe("Return requested · 1 item · Not as described");
+  });
+
+  it("approves and declines a return in Shopify, which emails the customer", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const biz = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+    const shopify = withShopify(calls, null, (b) => (b.query.includes("returnApproveRequest") ? { returnApproveRequest: { userErrors: [] } } : { returnDeclineRequest: { userErrors: [] } }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => (String(input).endsWith("/rpc/my_role") ? new Response(JSON.stringify("Owner")) : shopify(input, init)))
+    );
+    const ask = async (body: Record<string, unknown>) =>
+      handleShopify(new Request("https://stavoz.app/api/shopify/return", { method: "POST", body: JSON.stringify({ businessId: biz, ...body }), headers: { Authorization: "Bearer t" } }), env);
+    expect(await (await ask({ returnId: "gid://shopify/Return/77", answer: "approve", number: "#1042" })).json()).toEqual({ ok: true });
+    const sent = () => calls.filter((c) => c.url.includes("/graphql.json")).at(-1)!.body;
+    expect(sent()).toMatchObject({ variables: { input: { id: "gid://shopify/Return/77", notifyCustomer: true } } });
+    expect(await (await ask({ returnId: "gid://shopify/Return/77", answer: "decline", note: "Opened food can't come back" })).json()).toEqual({ ok: true });
+    expect(sent()).toMatchObject({ variables: { input: { id: "gid://shopify/Return/77", declineReason: "OTHER", notifyCustomer: true, declineNote: "Opened food can't come back" } } });
+    expect((await ask({ returnId: "77", answer: "approve" })).status).toBe(400);
   });
 
   it("leaves an order alone that was already shipped from Stavoz", async () => {
@@ -896,5 +948,73 @@ describe("discounts and refunds from Shopify", () => {
     const money = refundChanges(base(), { id: 902, order_id: 1, refund_line_items: [], transactions: [{ amount: "5.00", kind: "refund", status: "success" }] }, products, "2026-12-09T18:00")!;
     expect(money.sale.events.at(-1)!.what).toBe("Refunded $5.00");
     expect(money.sale.lines).toEqual(base().lines);
+  });
+});
+
+describe("returns customers ask for in Shopify", () => {
+  const lines = [
+    { productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75, uid: "11" },
+    { productId: "BKD-0006", name: "Cinnamon roll", qty: 2, price: 4 },
+  ];
+  const node = (status: string, extra: Partial<ShopifyReturnNode> = {}): ShopifyReturnNode => ({
+    id: "gid://shopify/Return/5",
+    status,
+    returnLineItems: {
+      nodes: [
+        { quantity: 2, customerNote: "Stale", returnReasonNote: "Stale", returnReasonDefinition: { name: "Damaged" }, fulfillmentLineItem: { lineItem: { id: "gid://shopify/LineItem/11", title: "Croissant" } } },
+        { quantity: 1, fulfillmentLineItem: { lineItem: { id: "gid://shopify/LineItem/99", title: "Cinnamon roll" } } }, // an older line, matched by name
+        { quantity: 1, fulfillmentLineItem: { lineItem: { id: "gid://shopify/LineItem/98", title: "Gift card" } } },
+        { quantity: 0, fulfillmentLineItem: { lineItem: { id: "gid://shopify/LineItem/11", title: "Croissant" } } },
+      ],
+    },
+    ...extra,
+  });
+
+  it("matches each item to the order's lines and keeps the reason and the customer's words once", () => {
+    expect(returnFrom(node("REQUESTED"), lines, "2026-12-11T19:00")).toEqual({
+      id: "gid://shopify/Return/5",
+      status: "requested",
+      at: "2026-12-11T19:00",
+      lines: [
+        { uid: "11", productId: "BKD-0009", name: "Croissant", qty: 2, reason: "Damaged", note: "Stale" },
+        { uid: "99", productId: "BKD-0006", name: "Cinnamon roll", qty: 1 },
+        { uid: "98", productId: "", name: "Gift card", qty: 1 },
+      ],
+    });
+    expect(returnFrom(node("DECLINED", { decline: { note: " Opened food " } }), lines, "x")).toMatchObject({ status: "declined", declineNote: "Opened food" });
+    expect(returnFrom(node("OPEN"), lines, "x")!.status).toBe("approved");
+    expect(returnFrom(node("SOMETHING_NEW"), lines, "x")).toBeNull();
+  });
+
+  it("adds the return to the order once, follows its status, and keeps the shop's check", () => {
+    const asked = returnFrom(node("REQUESTED"), lines, "2026-12-11T19:00")!;
+    const sale: { lines: typeof lines; events: { at: string; what: string; who?: string }[]; returns?: ReturnRecord[] } = { lines, events: [] };
+    const one = withReturn(sale, asked, "2026-12-11T19:01")!;
+    expect(one.returns).toHaveLength(1);
+    expect(one.events.at(-1)).toEqual({ at: "2026-12-11T19:01", what: "Return requested · 4 items · Damaged", who: "Shopify" });
+    expect(withReturn(one, asked, "2026-12-11T19:02")).toBeNull(); // Shopify repeats webhooks
+    const approved = withReturn(one, { ...asked, status: "approved", at: "later" }, "2026-12-11T19:05")!;
+    expect(approved.returns).toEqual([{ ...asked, status: "approved" }]);
+    expect(approved.events.at(-1)!.what).toBe("Return approved");
+    const checked = { ...approved, returns: [{ ...approved.returns![0], checked: "restocked" as const }] };
+    expect(withReturn(checked, { ...asked, status: "closed" }, "2026-12-12T09:00")!.returns![0]).toMatchObject({ status: "closed", checked: "restocked" });
+  });
+
+  it("leaves items on a return for the shop to check, instead of putting them back with the refund", () => {
+    const sale = {
+      status: "shipped",
+      number: "#1042",
+      customer: "Priya",
+      externalId: "1",
+      lines: [
+        { productId: "BKD-0009", name: "Croissant", qty: 4, price: 3.75, uid: "11" },
+        { productId: "BKD-0006", name: "Cinnamon roll", qty: 2, price: 4, uid: "12" },
+      ] as SaleLine[],
+      returns: [{ id: "r", status: "approved" as const, at: "x", lines: [{ uid: "11", productId: "BKD-0009", name: "Croissant", qty: 2 }] }],
+    };
+    const r = refundChanges(sale, { id: 5, order_id: 1, refund_line_items: [{ line_item_id: 11, quantity: 2, restock_type: "return" }, { line_item_id: 12, quantity: 1, restock_type: "return" }] }, products, "2026-12-12T10:00")!;
+    expect(r.movements.map((m) => [m.productId, m.qty])).toEqual([["BKD-0006", 1]]);
+    expect(r.sale.lines[0]).toMatchObject({ refunded: 2 });
+    expect(r.sale.lines[0].returned).toBeUndefined();
   });
 });

@@ -17,7 +17,7 @@ export interface ShopifyStatus {
   ordersRefused?: boolean; // Shopify won't send orders: the app lacks protected customer data access
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil" | "log", body: Record<string, string | boolean>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil" | "log" | "return", body: Record<string, string | boolean>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -138,3 +138,6 @@ export function shouldRetryLaunch(now = Date.now()) {
   }
   return true;
 }
+/** Approves or declines a return the customer asked for in Shopify; Shopify emails the customer either way */
+export const shopifyAnswerReturn = (businessId: string, returnId: string, answer: "approve" | "decline", token: string, note = "", number?: string) =>
+  call<{ ok: true }>("return", { businessId, returnId, answer, ...(note.trim() && { note: note.trim() }), ...(number && { number }) }, token);

@@ -5,21 +5,22 @@ import Button from "./Button";
 import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
+import ReturnCard from "./ReturnCard";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
-import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnable, saleSteps, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
+import { STATUS_LABELS, isDelivered, isOpen, orderTotal, returnPreset, returnable, saleSteps, toCheck, saleTimeline, saleTrackingUrl, shortItems } from "../lib/sales";
 import { downloadPackingSlip, downloadPackingSlips } from "../lib/packingSlip";
 import { inRange, matches, rangeDays, useView, type DateRange } from "../lib/listView";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import ListTools, { StepDots } from "./ListTools";
 import TablePager from "./TablePager";
 import { pickOrder } from "../lib/pickOrder";
-import { shopifyFulfil } from "../lib/shopifyApi";
+import { shopifyAnswerReturn, shopifyFulfil } from "../lib/shopifyApi";
 import { voidLabel } from "../lib/shippingApi";
 import { printLabel } from "../lib/labelPrint";
 import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
-import type { SalesOrder, SalesStatus, ShopifyStep } from "../types";
+import type { SaleReturn, SalesOrder, SalesStatus, ShopifyStep } from "../types";
 
 type Tab = "all" | SalesStatus | "delivered";
 const TABS: Tab[] = ["all", "toPack", "packed", "shipped", "delivered", "cancelled"];
@@ -56,24 +57,26 @@ type Shipped = { carrier: string; tracking: string; url?: string; notify?: boole
 const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink";
 
 /** Customer orders: pack them, ship them, and take returns */
-export default function Sales() {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, noteShopify, markLabelVoided, cloud, mode } = useInventory();
+export default function Sales({ initialQuery = "" }: { initialQuery?: string }) {
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, noteShopify, markLabelVoided, answerReturn, keepReturnOut, cloud, mode } = useInventory();
   const [voiding, setVoiding] = useState<string | null>(null);
   const [labelBusy, setLabelBusy] = useState("");
   const auth = useAuth();
   const [problem, setProblem] = useState("");
   const [tab, setTab] = useState<Tab>("all");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [range, setRange] = useState<DateRange>("any");
   const [custom, setCustom] = useState<{ from?: string; to?: string }>({});
   const [view, setView] = useView("orders");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[1]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [opened, setOpened] = useState<string | null>(null);
+  // Opened from an alert (?q=#1011): that order, opened up
+  const [opened, setOpened] = useState<string | null>(() => (initialQuery && sales.find((o) => o.number === initialQuery)?.id) || null);
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
-  const [returning, setReturning] = useState<SalesOrder | null>(null);
+  const [returning, setReturning] = useState<{ order: SalesOrder; ret?: SaleReturn } | null>(null);
+  const [answering, setAnswering] = useState("");
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -179,6 +182,32 @@ export default function Sales() {
     } finally {
       setLabelBusy("");
       setVoiding(null);
+    }
+  }
+
+  /** Approves or declines a return request: in Shopify first (it emails the customer), then on the order */
+  async function answer(o: SalesOrder, ret: SaleReturn, status: "approved" | "declined", note = "") {
+    setProblem("");
+    const done = () => {
+      answerReturn(o.id, ret.id, status, note);
+      setNotice(
+        status === "approved"
+          ? `Order ${o.number}: return approved. Shopify emailed the customer. When the items arrive, check them here.`
+          : `Order ${o.number}: return declined. Shopify emailed the customer.`
+      );
+    };
+    if (mode !== "own" || !fromShopify(o)) return done(); // the demo's orders aren't in a real store
+    setAnswering(ret.id);
+    try {
+      const token = await auth.accessToken().catch(() => null);
+      if (!token || !cloud.businessId) throw new Error("Sign in again to continue.");
+      await shopifyAnswerReturn(cloud.businessId, ret.id, status === "approved" ? "approve" : "decline", token, note, o.number);
+      done();
+    } catch (e) {
+      const text = (e as Error).message;
+      setProblem(`Order ${o.number}: the return wasn't ${status === "approved" ? "approved" : "declined"}. ${/failed to fetch|network|load failed/i.test(text) ? "No internet connection. Try again when you're back online." : text}`);
+    } finally {
+      setAnswering("");
     }
   }
 
@@ -357,6 +386,20 @@ export default function Sales() {
           </div>
         )}
         {back > 0 && <p className="text-[13px] text-muted">{back} returned</p>}
+        {(o.returns ?? [])
+          .filter((r) => r.status !== "cancelled")
+          .map((r) => (
+            <ReturnCard
+              key={r.id}
+              order={o}
+              ret={r}
+              busy={answering === r.id}
+              onApprove={() => void answer(o, r, "approved")}
+              onDecline={(note) => void answer(o, r, "declined", note)}
+              onPutBack={() => setReturning({ order: o, ret: r })}
+              onKeepOut={() => (keepReturnOut(o.id, r.id), setNotice(`Order ${o.number}: the returned items stay out of stock.`))}
+            />
+          ))}
         {o.shopify && !o.shopify.ok && (
           <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3 rounded-xl bg-warning-100 text-warning text-sm">
             <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -436,7 +479,7 @@ export default function Sales() {
               </Button>
             )}
             {o.status === "shipped" && returnable(o).length > 0 && (
-              <Button className="text-sm px-3.5" onClick={() => setReturning(o)}>
+              <Button className="text-sm px-3.5" onClick={() => setReturning({ order: o })}>
                 <RotateCcw className="w-4 h-4" /> Return items
               </Button>
             )}
@@ -519,6 +562,17 @@ export default function Sales() {
             <span className="flex flex-wrap items-center gap-2">
               {o.customer}
               <span className="hidden lg:inline text-[12px] font-semibold px-2 py-0.5 rounded-full bg-white text-navy-700 border border-line whitespace-nowrap">{o.channel}</span>
+              {o.returns?.some((r) => r.status === "requested") ? (
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-0.5 rounded-full bg-warning-100 text-warning whitespace-nowrap">
+                  <Undo2 className="w-3.5 h-3.5" aria-hidden="true" /> Return requested
+                </span>
+              ) : (
+                o.returns?.some(toCheck) && (
+                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-0.5 rounded-full bg-[#E6F1FB] text-[#0C447C] whitespace-nowrap">
+                    <Undo2 className="w-3.5 h-3.5" aria-hidden="true" /> Return to check
+                  </span>
+                )
+              )}
               {o.shopify && !o.shopify.ok && (
                 <span className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-0.5 rounded-full bg-warning-100 text-warning whitespace-nowrap">
                   <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> Shopify not updated
@@ -695,7 +749,14 @@ export default function Sales() {
 
       {adding && <NewSale onDone={done} onClose={() => setAdding(false)} />}
       {shipping && <ShipSale order={shipping} onDone={done} onClose={() => setShipping(null)} onShipped={(s) => tellShopify(shipping, "shipped", `Order ${shipping.number} shipped.`, s)} />}
-      {returning && <ReturnSale order={returning} onDone={done} onClose={() => setReturning(null)} />}
+      {returning && (
+        <ReturnSale
+          order={returning.order}
+          {...(returning.ret && { preset: returnPreset(returning.order, returning.ret), returnId: returning.ret.id })}
+          onDone={done}
+          onClose={() => setReturning(null)}
+        />
+      )}
     </main>
   );
 }
