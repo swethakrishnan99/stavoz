@@ -42,6 +42,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The support chat's notifications (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // Offline, any app address (/dashboard, /products/…) opens the saved app.

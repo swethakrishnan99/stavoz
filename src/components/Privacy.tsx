@@ -60,6 +60,11 @@ export default function Privacy() {
             copy of the email.
           </p>
           <p>
+            <strong>Chat with us.</strong> Messages you send to Stavoz support, with your name, email and business name, are kept for 30 days
+            so we can answer and follow up, then deleted. If you turn on notifications, your browser gives us an address to send them to,
+            which we keep until you turn them off. If you've left when we reply, we email you the reply through <strong>Resend</strong>.
+          </p>
+          <p>
             <strong>Paying for Pro.</strong> Card payments are handled by <strong>Stripe</strong>, and payments inside the Shopify admin by{" "}
             <strong>Shopify</strong>. We never see or keep your card number; we keep which plan you're on, when it renews, and Stripe's or
             Shopify's reference for it. If you joined the Pro waiting list before Pro launched, we keep that email address only for that one
