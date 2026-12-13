@@ -35,12 +35,13 @@ import SyncBanner from "./components/SyncBanner";
 import UpdateBanner from "./components/UpdateBanner";
 import SupportChat from "./components/SupportChat";
 import Messages from "./components/Messages";
+import { useTeamMessages } from "./lib/teamMessages";
 import NotAllowed from "./components/NotAllowed";
 import AuthGate from "./components/AuthGate";
 import AuthPage from "./components/AuthPage";
 import { isAuthPath } from "./lib/authPaths";
 import { HOME_TITLE, windowTitle } from "./lib/windowTitle";
-import { forgetSetupNext, setupNextPending } from "./lib/setupNext";
+import { forgetSetupNext, pageAfterSetup, setupNextPending } from "./lib/setupNext";
 import { reorderItem } from "./lib/inventory";
 import { useInventory } from "./state/inventoryContext";
 import { ALL_LOCATIONS } from "./lib/sampleData";
@@ -124,6 +125,7 @@ function ScanRoute() {
 
 export default function App() {
   const { mode, can, business, nextPo, addProduct, placeOrder, products, deleteProduct, restoreProduct, rawProduct, cloud } = useInventory();
+  const teamMessages = useTeamMessages();
   const location = useLocation();
   const auth = useAuth();
   const routerNavigate = useNavigate();
@@ -327,7 +329,8 @@ export default function App() {
         <Route path="/settings/apps" element={<Settings tab="apps" />} />
         <Route path="/settings/plan" element={<Settings tab="plan" />} />
         <Route path="/settings/account" element={<Settings tab="account" />} />
-        <Route path="/messages" element={<Messages />} />
+        <Route path="/messages" element={teamMessages.on ? <Messages /> : <Navigate to="/settings/account" replace />} />
+        <Route path="/start" element={<Navigate to={pageAfterSetup()} replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       </div>

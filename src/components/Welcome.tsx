@@ -7,7 +7,7 @@ import { useInventory } from "../state/inventoryContext";
 import { useAuth } from "../state/authContext";
 import { useNavigate } from "react-router";
 import { useStartSetup } from "../lib/useStartSetup";
-import { forgetSetupNext } from "../lib/setupNext";
+import { forgetSetupNext, setAfterSetup } from "../lib/setupNext";
 import { useSignOut } from "../lib/useSignOut";
 import Button from "./Button";
 
@@ -23,6 +23,7 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
   // Arrived at setup (after signing up, or without an account): nothing left to remember
   useEffect(() => {
     if (startWithSetup) forgetSetupNext();
+    setAfterSetup(null);
   }, [startWithSetup]);
 
   return (
@@ -42,7 +43,8 @@ export default function Welcome({ startWithSetup = false }: { startWithSetup?: b
               <p className="text-muted mt-1">A few questions, then you can add your products. Takes about a minute.</p>
             </div>
             <SetupBusiness
-              onStart={(b) => {
+              onStart={(b, then) => {
+                setAfterSetup(then === "invite" ? "/settings/account" : null); // "Invite your team": the Team card next
                 startOwnBusiness(b);
                 if (signedIn) cloud.uploadWhenReady(); // signed in: it goes to the cloud straight away
               }}

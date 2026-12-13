@@ -4,6 +4,7 @@ import { LayoutGrid, Package, ArrowLeftRight, MapPin, BarChart3, Settings, LogIn
 import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { useNavigate } from "react-router";
 import { useTeamChat } from "../state/teamChatContext";
+import { useNewTeamMessages, useTeamMessages } from "../lib/teamMessages";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -30,7 +31,10 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
   const { signOut, dialog: signOutDialog } = useSignOut();
   const plan = usePlan();
   const routerNavigate = useNavigate();
-  const unread = useTeamChat()?.unread ?? 0;
+  const chat = useTeamChat();
+  const unread = chat?.unread ?? 0;
+  const teamMessages = useTeamMessages();
+  const fresh = useNewTeamMessages(chat);
   const { how, install } = useInstallPrompt();
   const accountButton = "mt-3 -mx-3 flex items-center gap-3 min-h-11 px-3 rounded-[10px] text-[15px] text-navy-text hover:bg-navy-700/60 hover:text-white cursor-pointer";
   return (
@@ -41,7 +45,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
       </button>
 
       <nav aria-label="Main" className="flex flex-col gap-1">
-        {NAV_ITEMS.filter((t) => t.key !== "reports" || can("viewReports")).map(({ key, label, icon: Icon, also = [] }) => {
+        {NAV_ITEMS.filter((t) => (t.key !== "reports" || can("viewReports")) && (t.key !== "messages" || teamMessages.on)).map(({ key, label, icon: Icon, also = [] }) => {
           const isActive = [key, ...also].includes(active);
           return (
             <button
@@ -55,6 +59,7 @@ export default function Sidebar({ active, onNavigate, businessName }: { active: 
             >
               <Icon className="w-[18px] h-[18px]" />
               {label}
+              {key === "messages" && fresh && !unread && <span className="ml-auto px-2 py-0.5 rounded-full bg-accent text-white text-[12px] font-bold">New</span>}
               {key === "messages" && unread > 0 && <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-accent text-white text-[12px] font-bold flex items-center justify-center">{unread}</span>}
             </button>
           );

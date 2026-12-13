@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MessagesSquare } from "lucide-react";
+import { Home, Package, ScanLine, BarChart3, MoreHorizontal, ArrowLeftRight, MapPin, Settings, ChevronRight, LogIn, LogOut, ShoppingBag, Sparkles, Truck, MessagesSquare, CircleCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Navigate, Screen } from "../types";
 import { useInventory } from "../state/inventoryContext";
@@ -8,6 +8,7 @@ import { useAuth } from "../state/authContext";
 import { useSignOut } from "../lib/useSignOut";
 import Modal from "./Modal";
 import { useTeamChat } from "../state/teamChatContext";
+import { useNewTeamMessages, useTeamMessages } from "../lib/teamMessages";
 
 // Phone tab bar (the installable web app). "More" holds the rest of the computer sidebar.
 const TABS: { key: Screen; label: string; icon: LucideIcon; also?: Screen[] }[] = [
@@ -33,9 +34,13 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
   const { signOut, dialog: signOutDialog } = useSignOut();
   const routerNavigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const unread = useTeamChat()?.unread ?? 0;
+  const chat = useTeamChat();
+  const unread = chat?.unread ?? 0;
+  const teamMessages = useTeamMessages();
+  const fresh = useNewTeamMessages(chat);
+  const more = MORE.filter((m) => m.key !== "messages" || teamMessages.on);
   const tabs = TABS.filter((t) => t.key !== "reports" || can("viewReports"));
-  const moreActive = MORE.some((m) => m.key === active);
+  const moreActive = more.some((m) => m.key === active);
   const tabClass = (on: boolean) =>
     `flex flex-col items-center justify-center gap-1 min-h-13 text-xs cursor-pointer ${on ? "text-accent font-bold" : "text-muted font-semibold"}`;
 
@@ -63,6 +68,7 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
         <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={tabClass(moreActive || open)}>
           <span className="relative">
             <MoreHorizontal className="w-[22px] h-[22px]" />
+            {fresh && !unread && <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-accent" aria-label="New: Messages" />}
             {unread > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-white text-[11px] font-bold flex items-center justify-center" aria-label={`${unread} unread messages`}>{unread}</span>}
           </span>
           More
@@ -72,7 +78,16 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
       {open && (
         <Modal title="More" onClose={() => setOpen(false)} maxWidth="sm:max-w-md">
           <div className="flex flex-col px-5 pt-1 pb-[max(16px,env(safe-area-inset-bottom))]">
-            {MORE.map(({ key, label, hint, icon: Icon }) => (
+            {fresh && (
+              <div role="status" className="flex gap-3 rounded-[14px] bg-success-100 px-3.5 py-3 mb-1.5 text-[14px] leading-snug">
+                <CircleCheck className="w-[22px] h-[22px] shrink-0 text-success" aria-hidden="true" />
+                <span>
+                  <b className="block">{fresh.title}</b>
+                  You can now message your team here. Free, no extra charge.
+                </span>
+              </div>
+            )}
+            {more.map(({ key, label, hint, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
@@ -87,6 +102,7 @@ export default function BottomNav({ active, onNavigate }: { active: Screen; onNa
                   <span className="block font-semibold text-[16px]">{label}</span>
                   <span className="block text-[13px] text-muted">{hint}</span>
                 </span>
+                {key === "messages" && fresh && !unread && <span className="px-2 py-0.5 rounded-full bg-accent text-white text-[12px] font-bold">New</span>}
                 {key === "messages" && unread > 0 && <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-accent text-white text-[12px] font-bold flex items-center justify-center">{unread}</span>}
                 <ChevronRight className="w-5 h-5 text-muted" aria-hidden="true" />
               </button>

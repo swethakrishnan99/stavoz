@@ -264,6 +264,8 @@ export interface Business {
   labelPaper?: "4x6" | "letter";
   /** How often each device checks the cloud for the team's changes, in seconds; 0 is manual (missing: 5 minutes) */
   syncEvery?: SyncEvery;
+  /** Team Messages: "on" or "off" when chosen; missing means it's on once someone else has joined the team */
+  teamMessages?: "on" | "off";
 }
 
 export type SyncEvery = 0 | 30 | 60 | 300;

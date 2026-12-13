@@ -4,6 +4,7 @@ import { useAuth } from "./authContext";
 import { isEmbedded } from "../lib/embedded";
 import { ChatSocket, canPush, chatUrl, newCid, subscribePush, type ChatStatus, type ServerData } from "../lib/supportChat";
 import { TEAM } from "../lib/sampleData";
+import { useTeamMessages } from "../lib/teamMessages";
 import { Ctx, dmId, type Member, type TeamChat, type TeamConv, type TeamMsg } from "./teamChatContext";
 
 // Team Messages for the whole app: one live connection (worker/team.ts) while signed in to your own business,
@@ -57,7 +58,9 @@ function demoChats(now: number) {
 export default function TeamChatProvider({ children }: { children: ReactNode }) {
   const { mode, cloud } = useInventory();
   const auth = useAuth();
-  const live = mode === "own" && !!cloud.businessId && auth.status === "signedIn" && !isEmbedded();
+  // Only for businesses with Team Messages on (a shop with staff): no connection for a one-person shop
+  const { on } = useTeamMessages();
+  const live = on && mode === "own" && !!cloud.businessId && auth.status === "signedIn" && !isEmbedded();
   const demo = mode === "demo";
   const [status, setStatus] = useState<ChatStatus>("connecting");
   const [me, setMe] = useState("");
