@@ -175,6 +175,9 @@ export interface SaleReturn {
   /** Refunded from Stavoz (what went back to the customer), or left to do in Shopify */
   refunded?: number;
   refundLater?: boolean;
+  /** A return label bought in Stavoz and sent with the return, and who pays for it (the customer: off their refund) */
+  label?: ShippingLabel;
+  labelPaidBy?: "customer" | "shop";
 }
 
 /** What Stavoz tells Shopify about an order */

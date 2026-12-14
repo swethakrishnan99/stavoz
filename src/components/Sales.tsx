@@ -6,6 +6,7 @@ import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
 import ReturnCard, { type RefundActions } from "./ReturnCard";
+import ReturnLabel, { type SentLabel } from "./ReturnLabel";
 import RecordChat from "./RecordChat";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
@@ -77,6 +78,7 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<SalesOrder | null>(null);
   const [returning, setReturning] = useState<{ order: SalesOrder; ret?: SaleReturn } | null>(null);
+  const [approving, setApproving] = useState<{ order: SalesOrder; ret: SaleReturn } | null>(null);
   const [answering, setAnswering] = useState("");
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -186,6 +188,31 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
     }
   }
 
+  /** Approves a return (from its dialog, maybe with a return label): in Shopify first, then on the order. Throws, for the dialog to show. */
+  async function approveReturn(o: SalesOrder, ret: SaleReturn, sent?: SentLabel) {
+    let labelProblem = "";
+    if (mode === "own" && fromShopify(o)) {
+      try {
+        const token = await auth.accessToken().catch(() => null);
+        if (!token || !cloud.businessId) throw new Error("Sign in again to continue.");
+        const r = await shopifyAnswerReturn(cloud.businessId, ret.id, "approve", token, "", o.number, sent && { url: sent.label.url, tracking: sent.label.tracking, ...(sent.label.trackingUrl && { trackingUrl: sent.label.trackingUrl }) });
+        labelProblem = r.labelProblem ?? "";
+      } catch (e) {
+        const text = (e as Error).message;
+        throw new Error(/failed to fetch|network|load failed/i.test(text) ? "No internet connection. Try again when you're back online." : `The return wasn't approved. ${text}`, { cause: e });
+      }
+    }
+    answerReturn(o.id, ret.id, "approved", "", sent);
+    setApproving(null);
+    setNotice(
+      sent
+        ? labelProblem
+          ? `Order ${o.number}: return approved, but Shopify didn't take the label (${labelProblem}). Print it from the return and send it to the customer.`
+          : `Order ${o.number}: return approved. Shopify emailed the customer the ${sent.label.carrier} label. ${sent.paidBy === "customer" ? `${money(sent.label.cost)} comes off their refund.` : "You pay the label."}`
+        : `Order ${o.number}: return approved. Shopify emailed the customer. When the items arrive, check them here.`
+    );
+  }
+
   /** Approves or declines a return request: in Shopify first (it emails the customer), then on the order */
   async function answer(o: SalesOrder, ret: SaleReturn, status: "approved" | "declined", note = "") {
     setProblem("");
@@ -239,11 +266,11 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
           throw offline(e);
         }
       },
-      refund: async (shipping) => {
-        let amount = real ? 0 : demoQuote().items + (shipping ? demoQuote().shipping : 0);
+      refund: async (shipping, deduct) => {
+        let amount = real ? 0 : Math.max(0, Math.round((demoQuote().items + (shipping ? demoQuote().shipping : 0) - deduct) * 100) / 100);
         if (real) {
           try {
-            const r = await shopifyRefundReturn(cloud.businessId!, ret.id, shipping, await token(), o.number);
+            const r = await shopifyRefundReturn(cloud.businessId!, ret.id, shipping, await token(), o.number, deduct);
             amount = r.amount;
           } catch (e) {
             throw offline(e);
@@ -442,7 +469,7 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
               order={o}
               ret={r}
               busy={answering === r.id}
-              onApprove={() => void answer(o, r, "approved")}
+              onApprove={() => setApproving({ order: o, ret: r })}
               onDecline={(note) => void answer(o, r, "declined", note)}
               onPutBack={() => setReturning({ order: o, ret: r })}
               onKeepOut={() => (keepReturnOut(o.id, r.id), setNotice(`Order ${o.number}: the returned items stay out of stock.`))}
@@ -807,6 +834,7 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
           onClose={() => setReturning(null)}
         />
       )}
+      {approving && <ReturnLabel order={approving.order} ret={approving.ret} onApprove={(sent) => approveReturn(approving.order, approving.ret, sent)} onClose={() => setApproving(null)} />}
     </main>
   );
 }

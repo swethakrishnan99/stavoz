@@ -10,7 +10,7 @@ import type { RefundQuote } from "../lib/shopifyApi";
 /** Refunding from Stavoz: Shopify works out the amount, then sends it back and closes the return */
 export interface RefundActions {
   quote: () => Promise<RefundQuote>;
-  refund: (shipping: boolean) => Promise<void>;
+  refund: (shipping: boolean, deduct: number) => Promise<void>;
   later: () => void;
 }
 
@@ -83,6 +83,11 @@ export default function ReturnCard({ order, ret, busy, onApprove, onDecline, onP
         ))}
       </ul>
 
+      {ret.label && (
+        <p className="text-[13px]">
+          <span className="font-semibold">Return label sent</span> · {ret.label.carrier} {ret.label.tracking} · {ret.labelPaidBy === "customer" ? `customer pays ${money(ret.label.cost)}` : `shop pays ${money(ret.label.cost)}`}
+        </p>
+      )}
       {ret.status === "declined" && ret.declineNote && <p className="text-[13px] text-muted">You told the customer: “{ret.declineNote}”</p>}
       {ret.checked && (
         <p className="flex items-start gap-1.5 text-[13px] font-semibold text-muted">
@@ -94,7 +99,7 @@ export default function ReturnCard({ order, ret, busy, onApprove, onDecline, onP
         </p>
       )}
 
-      {refunding && <RefundStep actions={refund!} />}
+      {refunding && <RefundStep actions={refund!} labelFee={ret.label && ret.labelPaidBy === "customer" ? ret.label.cost : 0} />}
 
       {waiting &&
         (declining ? (
@@ -164,7 +169,7 @@ export default function ReturnCard({ order, ret, busy, onApprove, onDecline, onP
 }
 
 /** Shopify's refund for the items (and the shipping, if ticked), then one tap sends it back and closes the return */
-function RefundStep({ actions }: { actions: RefundActions }) {
+function RefundStep({ actions, labelFee }: { actions: RefundActions; labelFee: number }) {
   const [quote, setQuote] = useState<RefundQuote | null>(null);
   const [problem, setProblem] = useState("");
   const [shipping, setShipping] = useState(true);
@@ -184,13 +189,15 @@ function RefundStep({ actions }: { actions: RefundActions }) {
   }, [tries]);
 
   const withShip = shipping && !!quote && quote.shipping > 0;
-  const total = quote ? Math.round((quote.items + (withShip ? quote.shipping : 0)) * 100) / 100 : 0;
+  const before = quote ? quote.items + (withShip ? quote.shipping : 0) : 0;
+  const fee = Math.min(labelFee, before); // never more than what's going back
+  const total = Math.max(0, Math.round((before - fee) * 100) / 100);
 
   async function send() {
     setSending(true);
     setProblem("");
     try {
-      await actions.refund(withShip);
+      await actions.refund(withShip, Math.round(fee * 100) / 100);
     } catch (e) {
       setProblem((e as Error).message);
       setSending(false);
@@ -236,12 +243,20 @@ function RefundStep({ actions }: { actions: RefundActions }) {
             <span className={shipping ? "" : "text-muted line-through"}>{cash(quote.shipping, quote.currency)}</span>
           </label>
         )}
+        {fee > 0 && (
+          <div className="flex justify-between gap-3 text-danger">
+            <span>Return label (customer pays)</span>
+            <span>−{cash(fee, quote.currency)}</span>
+          </div>
+        )}
         <div className="flex justify-between gap-3 border-t border-line pt-1.5 mt-0.5 text-sm font-bold">
           <span>Refund</span>
           <span>{cash(total, quote.currency)}</span>
         </div>
       </div>
-      <p className="text-[13px] text-muted">Shopify sends it back to how the customer paid, closes the return and emails them.</p>
+      <p className="text-[13px] text-muted">
+        {total > 0 ? "Shopify sends it back to how the customer paid, closes the return and emails them." : "The return label costs as much as the refund, so nothing goes back. Shopify closes the return."}
+      </p>
       {problem && (
         <p role="alert" className="text-[13px] text-danger">
           The refund didn't go through. {problem}
@@ -249,7 +264,7 @@ function RefundStep({ actions }: { actions: RefundActions }) {
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" className="text-sm px-3.5" disabled={sending} onClick={() => void send()}>
-          {sending ? "Refunding…" : `Refund ${cash(total, quote.currency)}`}
+          {sending ? (total > 0 ? "Refunding…" : "Closing…") : total > 0 ? `Refund ${cash(total, quote.currency)}` : "Close return"}
         </Button>
         <Button className="text-sm px-3.5 bg-white" disabled={sending} onClick={actions.later}>
           Refund later in Shopify

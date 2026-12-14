@@ -67,7 +67,7 @@ export interface Inventory {
   /** Puts returned items back in stock as "Customer return" */
   returnSale: (id: string, back: { productId: string; qty: number }[], note?: string, returnId?: string) => void;
   /** Records the answer given to a return request (Stavoz has told Shopify) */
-  answerReturn: (id: string, returnId: string, status: "approved" | "declined", note?: string) => void;
+  answerReturn: (id: string, returnId: string, status: "approved" | "declined", note?: string, sent?: { label: ShippingLabel; paidBy: "customer" | "shop" }) => void;
   /** The returned items were checked and don't go back in stock (damaged, not resellable) */
   keepReturnOut: (id: string, returnId: string, note?: string) => void;
   markReturnRefunded: (id: string, returnId: string, amount: number | null, words?: string) => void;

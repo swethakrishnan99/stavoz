@@ -196,12 +196,14 @@ async function disconnect(env: Env, request: Request) {
 
 /** POST /api/shipping/rates { businessId, from, to, parcel, reference } → a shipment and its rates */
 async function rates(env: Env, request: Request) {
-  const { businessId, from, to, parcel, reference } = (await request.json()) as { businessId: string; from: ShipAddress; to: ShipAddress; parcel: Parcel; reference?: string };
+  const { businessId, from, to, parcel, reference, returning } = (await request.json()) as { businessId: string; from: ShipAddress; to: ShipAddress; parcel: Parcel; reference?: string; returning?: boolean };
   const c = await usable(env, request, businessId);
   const f = clean(from);
   const t = clean(to);
-  if (missing(f).length) return json({ error: `Your ship-from address needs a ${missing(f).join(", ")}. Add it in Settings → Connected apps → Shipping labels.` }, 400);
-  if (missing(t).length) return json({ error: `The customer's address needs a ${missing(t).join(", ")}.` }, 400);
+  // A return label goes the other way: from the customer back to the shop
+  const [shop, customer] = returning ? [t, f] : [f, t];
+  if (missing(shop).length) return json({ error: `Your ship-from address needs a ${missing(shop).join(", ")}. Add it in Settings → Connected apps → Shipping labels.` }, 400);
+  if (missing(customer).length) return json({ error: `The customer's address needs a ${missing(customer).join(", ")}.` }, 400);
   if (![parcel?.length, parcel?.width, parcel?.height, parcel?.weight].every((n) => Number(n) > 0)) return json({ error: "Enter the box size and weight." }, 400);
   const shipment = await easyPost<{ id: string; rates: EasyPostRate[]; messages?: { carrier?: string; message?: string }[] }>(c.api_key, "POST", "/shipments", {
     shipment: { from_address: f, to_address: t, parcel: parcelFor(parcel), options: { label_format: "PNG", label_size: "4x6" }, ...(reference && { reference: String(reference).slice(0, 50) }) },
