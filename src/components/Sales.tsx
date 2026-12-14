@@ -5,7 +5,7 @@ import Button from "./Button";
 import PageHeader from "./PageHeader";
 import StatCard from "./StatCard";
 import { NewSale, ReturnSale, ShipSale } from "./SaleDialogs";
-import ReturnCard from "./ReturnCard";
+import ReturnCard, { type RefundActions } from "./ReturnCard";
 import RecordChat from "./RecordChat";
 import { money } from "../lib/sampleData";
 import { clockTime, dayLabel, todayISO } from "../lib/dates";
@@ -16,7 +16,7 @@ import { PAGE_SIZES, pageOf } from "../lib/paging";
 import ListTools, { StepDots } from "./ListTools";
 import TablePager from "./TablePager";
 import { pickOrder } from "../lib/pickOrder";
-import { shopifyAnswerReturn, shopifyFulfil } from "../lib/shopifyApi";
+import { shopifyAnswerReturn, shopifyFulfil, shopifyRefundQuote, shopifyRefundReturn } from "../lib/shopifyApi";
 import { voidLabel } from "../lib/shippingApi";
 import { printLabel } from "../lib/labelPrint";
 import { useInventory } from "../state/inventoryContext";
@@ -59,7 +59,7 @@ const chip = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border bor
 
 /** Customer orders: pack them, ship them, and take returns */
 export default function Sales({ initialQuery = "" }: { initialQuery?: string }) {
-  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, noteShopify, markLabelVoided, answerReturn, keepReturnOut, cloud, mode } = useInventory();
+  const { sales, products, business, reserved, locationNames, packSale, unpackSale, shipSale, cancelSale, markDelivered, markPaid, noteShopify, markLabelVoided, answerReturn, keepReturnOut, markReturnRefunded, cloud, mode } = useInventory();
   const [voiding, setVoiding] = useState<string | null>(null);
   const [labelBusy, setLabelBusy] = useState("");
   const auth = useAuth();
@@ -210,6 +210,53 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
     } finally {
       setAnswering("");
     }
+  }
+
+  /** Refunding a store's return from here: Shopify works out the amount, sends it back and closes the return. The demo's orders aren't in a real store, so there it's worked out from the order. */
+  function refundActions(o: SalesOrder, ret: SaleReturn): RefundActions | undefined {
+    const real = mode === "own";
+    if (o.channel !== "Shopify" || (real && !fromShopify(o))) return undefined;
+    const token = async () => {
+      const t = await auth.accessToken().catch(() => null);
+      if (!t || !cloud.businessId) throw new Error("Sign in again to continue.");
+      return t;
+    };
+    const offline = (e: unknown) => {
+      const text = (e as Error).message;
+      return new Error(/failed to fetch|network|load failed/i.test(text) ? "No internet connection. Try again when you're back online." : text);
+    };
+    const demoQuote = () => {
+      const items = ret.lines.reduce((n, l) => n + (o.lines.find((x) => (l.uid ? x.uid === l.uid : x.productId === l.productId))?.price ?? 0) * l.qty, 0);
+      return { items: Math.round(items * 100) / 100, shipping: o.shipping?.charged ?? 0, currency: "CAD" };
+    };
+    return {
+      quote: async () => {
+        if (!real) return demoQuote();
+        try {
+          const { items, shipping, currency } = await shopifyRefundQuote(cloud.businessId!, ret.id, await token());
+          return { items, shipping, currency };
+        } catch (e) {
+          throw offline(e);
+        }
+      },
+      refund: async (shipping) => {
+        let amount = real ? 0 : demoQuote().items + (shipping ? demoQuote().shipping : 0);
+        if (real) {
+          try {
+            const r = await shopifyRefundReturn(cloud.businessId!, ret.id, shipping, await token(), o.number);
+            amount = r.amount;
+          } catch (e) {
+            throw offline(e);
+          }
+        }
+        markReturnRefunded(o.id, ret.id, amount, money(amount));
+        setNotice(amount > 0 ? `Order ${o.number}: refunded ${money(amount)}. Shopify closed the return and emailed the customer.` : `Order ${o.number}: return closed in Shopify.`);
+      },
+      later: () => {
+        markReturnRefunded(o.id, ret.id, null);
+        setNotice(`Order ${o.number}: refund it in Shopify (Orders, then the order, then Process and refund).`);
+      },
+    };
   }
 
   /** The full order card: items, steps, history and every action (Cards view, and a List row opened up) */
@@ -399,6 +446,7 @@ export default function Sales({ initialQuery = "" }: { initialQuery?: string }) 
               onDecline={(note) => void answer(o, r, "declined", note)}
               onPutBack={() => setReturning({ order: o, ret: r })}
               onKeepOut={() => (keepReturnOut(o.id, r.id), setNotice(`Order ${o.number}: the returned items stay out of stock.`))}
+              refund={refundActions(o, r)}
             />
           ))}
         {o.shopify && !o.shopify.ok && (

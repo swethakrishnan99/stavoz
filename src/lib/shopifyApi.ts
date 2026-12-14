@@ -17,7 +17,7 @@ export interface ShopifyStatus {
   ordersRefused?: boolean; // Shopify won't send orders: the app lacks protected customer data access
 }
 
-async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil" | "log" | "return", body: Record<string, string | boolean>, token: string): Promise<T> {
+async function call<T>(action: "status" | "connect" | "disconnect" | "push" | "installed" | "products" | "link" | "locations" | "location" | "fulfil" | "log" | "return", body: Record<string, string | boolean | undefined>, token: string): Promise<T> {
   const res = await fetch(`/api/shopify/${action}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -141,3 +141,14 @@ export function shouldRetryLaunch(now = Date.now()) {
 /** Approves or declines a return the customer asked for in Shopify; Shopify emails the customer either way */
 export const shopifyAnswerReturn = (businessId: string, returnId: string, answer: "approve" | "decline", token: string, note = "", number?: string) =>
   call<{ ok: true }>("return", { businessId, returnId, answer, ...(note.trim() && { note: note.trim() }), ...(number && { number }) }, token);
+
+/** What refunding a return gives back, as Shopify works it out (tax and discounts included) */
+export interface RefundQuote {
+  items: number;
+  shipping: number; // on top, if the shipping is refunded too
+  currency: string;
+}
+export const shopifyRefundQuote = (businessId: string, returnId: string, token: string) => call<RefundQuote & { ok: true }>("return", { businessId, returnId, answer: "quote" }, token);
+/** Refunds a return in Shopify (to the customer's payment, with an email) and closes it */
+export const shopifyRefundReturn = (businessId: string, returnId: string, shipping: boolean, token: string, number?: string) =>
+  call<{ ok: true; amount: number; currency?: string; already?: boolean }>("return", { businessId, returnId, answer: "refund", shipping, number }, token);

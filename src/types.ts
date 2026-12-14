@@ -172,6 +172,9 @@ export interface SaleReturn {
   declineNote?: string; // what the customer was told when it was declined
   /** The shop checked what came back: put back in stock, or kept out (damaged, not resellable) */
   checked?: "restocked" | "keptOut";
+  /** Refunded from Stavoz (what went back to the customer), or left to do in Shopify */
+  refunded?: number;
+  refundLater?: boolean;
 }
 
 /** What Stavoz tells Shopify about an order */

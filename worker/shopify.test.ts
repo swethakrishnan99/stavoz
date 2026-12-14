@@ -349,6 +349,41 @@ describe("Shopify webhooks and connecting", () => {
     expect((await ask({ returnId: "77", answer: "approve" })).status).toBe(400);
   });
 
+  it("works out a return's refund in Shopify, then refunds it and closes the return", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const biz = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+    const m = (amount: string) => ({ presentmentMoney: { amount, currencyCode: "CAD" } });
+    const outcome = (amount: string) => ({ financialTransfer: { amount: m(amount), suggestedTransactions: [{ amountSet: m(amount), parentTransaction: { id: "gid://shopify/OrderTransaction/9" } }] } });
+    let status = "OPEN";
+    const shopify = withShopify(calls, null, (b) => {
+      if (b.query.includes("returnProcess")) return { returnProcess: { return: { id: "r", status: "OPEN" }, userErrors: [] } };
+      if (b.query.includes("returnClose")) return ((status = "CLOSED"), { returnClose: { return: { id: "r", status }, userErrors: [] } });
+      if (b.query.includes("suggestedFinancialOutcome")) return { return: { withShipping: outcome("28.98"), itemsOnly: outcome("18.98") } };
+      return { return: { status, returnLineItems: { nodes: [{ id: "gid://shopify/ReturnLineItem/5", quantity: 2 }] } } };
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (String(input).endsWith("/rpc/my_role") ? new Response(JSON.stringify("Owner")) : shopify(input, init))));
+    const ask = async (body: Record<string, unknown>) =>
+      handleShopify(new Request("https://stavoz.app/api/shopify/return", { method: "POST", body: JSON.stringify({ businessId: biz, returnId: "gid://shopify/Return/77", ...body }), headers: { Authorization: "Bearer t" } }), env);
+    expect(await (await ask({ answer: "quote" })).json()).toEqual({ ok: true, items: 18.98, shipping: 10, currency: "CAD" });
+    const asked = calls.filter((c) => c.url.includes("/graphql.json")).at(-1)!.body as { variables: { lines: unknown } };
+    expect(asked.variables.lines).toEqual([{ returnLineItemId: "gid://shopify/ReturnLineItem/5", quantity: 2 }]);
+
+    expect(await (await ask({ answer: "refund", shipping: false, number: "#1011" })).json()).toEqual({ ok: true, amount: 18.98, currency: "CAD" });
+    const processed = calls.find((c) => (c.body as { query?: string })?.query?.includes("returnProcess"))!.body as { variables: { input: unknown } };
+    expect(processed.variables.input).toEqual({
+      returnId: "gid://shopify/Return/77",
+      returnLineItems: [{ id: "gid://shopify/ReturnLineItem/5", quantity: 2 }],
+      refundShipping: { fullRefund: false },
+      notifyCustomer: true,
+      financialTransfer: { issueRefund: { orderTransactions: [{ parentId: "gid://shopify/OrderTransaction/9", transactionAmount: { amount: "18.98", currencyCode: "CAD" } }] } },
+    });
+    expect(calls.some((c) => (c.body as { query?: string })?.query?.includes("returnClose"))).toBe(true);
+    // Already processed in Shopify: nothing is refunded twice
+    const before = calls.length;
+    expect(await (await ask({ answer: "refund", shipping: true })).json()).toEqual({ ok: true, amount: 0, already: true });
+    expect(calls.slice(before).some((c) => (c.body as { query?: string })?.query?.includes("returnProcess"))).toBe(false);
+  });
+
   it("leaves an order alone that was already shipped from Stavoz", async () => {
     const calls: { url: string; method: string; body?: unknown }[] = [];
     const { sale } = salesOrderFrom(order, products, "America/Toronto");

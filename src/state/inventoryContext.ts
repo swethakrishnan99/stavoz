@@ -70,6 +70,7 @@ export interface Inventory {
   answerReturn: (id: string, returnId: string, status: "approved" | "declined", note?: string) => void;
   /** The returned items were checked and don't go back in stock (damaged, not resellable) */
   keepReturnOut: (id: string, returnId: string, note?: string) => void;
+  markReturnRefunded: (id: string, returnId: string, amount: number | null, words?: string) => void;
 
   /** Adds a line to every product's history on one purchase order (e.g. "Emailed to orders@…") */
   notePo: (po: number, what: string) => void;

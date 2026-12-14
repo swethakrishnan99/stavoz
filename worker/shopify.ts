@@ -1161,6 +1161,8 @@ export interface ReturnRecord {
   lines: { uid?: string; productId: string; name: string; qty: number; reason?: string; note?: string }[];
   declineNote?: string;
   checked?: "restocked" | "keptOut";
+  refunded?: number;
+  refundLater?: boolean;
 }
 
 export interface ShopifyReturnNode {
@@ -1223,7 +1225,7 @@ export function withReturn<T extends { returns?: ReturnRecord[]; events?: SaleEv
   const old = list.find((r) => r.id === ret.id);
   // Shopify repeats webhooks, and a change made in Stavoz comes back from Shopify too: recorded already
   if (old && old.status === ret.status) return null;
-  const merged: ReturnRecord = { ...ret, at: old?.at ?? ret.at, ...(old?.checked && { checked: old.checked }) };
+  const merged: ReturnRecord = { ...ret, at: old?.at ?? ret.at, ...(old?.checked && { checked: old.checked }), ...(old?.refunded !== undefined && { refunded: old.refunded }), ...(old?.refundLater && { refundLater: true }) };
   return {
     ...sale,
     returns: old ? list.map((r) => (r.id === ret.id ? merged : r)) : [...list, merged],
@@ -1266,20 +1268,103 @@ const RETURNS_RECONNECT = "Shopify hasn't allowed Stavoz to see and answer retur
 const APPROVE_RETURN = `mutation($input: ReturnApproveRequestInput!) { returnApproveRequest(input: $input) { return { id status } userErrors { message } } }`;
 const DECLINE_RETURN = `mutation($input: ReturnDeclineRequestInput!) { returnDeclineRequest(input: $input) { return { id status } userErrors { message } } }`;
 
+const ITEMS_OF_RETURN = `query($id: ID!) { return(id: $id) { status returnLineItems(first: 50) { nodes { id quantity } } } }`;
+const MONEY = `presentmentMoney { amount currencyCode }`;
+const OUTCOME = `financialTransfer { ... on RefundReturnOutcome { amount { ${MONEY} } suggestedTransactions { amountSet { ${MONEY} } parentTransaction { id } } } }`;
+const SUGGESTED_REFUND = `query($id: ID!, $lines: [SuggestedOutcomeReturnLineItemInput!]!) { return(id: $id) {
+  withShipping: suggestedFinancialOutcome(returnLineItems: $lines, exchangeLineItems: [], refundShipping: { fullRefund: true }) { ${OUTCOME} }
+  itemsOnly: suggestedFinancialOutcome(returnLineItems: $lines, exchangeLineItems: [], refundShipping: { fullRefund: false }) { ${OUTCOME} }
+} }`;
+const PROCESS_RETURN = `mutation($input: ReturnProcessInput!) { returnProcess(input: $input) { return { id status } userErrors { message } } }`;
+const CLOSE_RETURN = `mutation($id: ID!) { returnClose(id: $id) { return { id status } userErrors { message } } }`;
+
+type Money = { amount: string; currencyCode: string };
+interface Outcome {
+  financialTransfer?: { amount?: { presentmentMoney: Money }; suggestedTransactions?: { amountSet: { presentmentMoney: Money }; parentTransaction?: { id: string } | null }[] } | null;
+}
+const amountOf = (o: Outcome) => Number(o.financialTransfer?.amount?.presentmentMoney.amount ?? 0);
+
+/** What refunding a return gives back, worked out by Shopify (tax and discounts included): the items, and the shipping on top */
+export function refundQuote(withShipping: Outcome, itemsOnly: Outcome) {
+  const items = amountOf(itemsOnly);
+  const all = amountOf(withShipping);
+  const currency = withShipping.financialTransfer?.amount?.presentmentMoney.currencyCode ?? itemsOnly.financialTransfer?.amount?.presentmentMoney.currencyCode ?? "";
+  return { items, shipping: Math.max(0, Math.round((all - items) * 100) / 100), currency };
+}
+
+/** The money to send back, on the payments the customer made (as Shopify suggests) */
+export function refundTransactions(o: Outcome) {
+  return (o.financialTransfer?.suggestedTransactions ?? []).flatMap((t) =>
+    t.parentTransaction?.id && Number(t.amountSet.presentmentMoney.amount) > 0 ? [{ parentId: t.parentTransaction.id, transactionAmount: { amount: t.amountSet.presentmentMoney.amount, currencyCode: t.amountSet.presentmentMoney.currencyCode } }] : []
+  );
+}
+
+/** The return's items and Shopify's suggested refund for them, with and without the shipping */
+async function suggestRefund(shop: string, token: string, returnId: string) {
+  const ret = (await gql<{ return: { status: string; returnLineItems: { nodes: { id: string; quantity: number }[] } } | null }>(shop, token, ITEMS_OF_RETURN, { id: returnId })).return;
+  if (!ret) throw new Error("Shopify can't find this return any more.");
+  const lines = ret.returnLineItems.nodes.filter((n) => n.quantity > 0).map((n) => ({ id: n.id, quantity: n.quantity }));
+  const outcome = (
+    await gql<{ return: { withShipping: Outcome; itemsOnly: Outcome } }>(shop, token, SUGGESTED_REFUND, { id: returnId, lines: lines.map((l) => ({ returnLineItemId: l.id, quantity: l.quantity })) })
+  ).return;
+  return { status: ret.status, lines, ...outcome };
+}
+
+type Answer = "approve" | "decline" | "quote" | "refund";
+
 /**
- * POST /api/shopify/return { businessId, returnId, answer: "approve" | "decline", note?, number? } → answers a
- * return request in Shopify. Shopify emails the customer either way (a decline with the note, if any).
+ * POST /api/shopify/return { businessId, returnId, answer, note?, number?, shipping? }, about a return the customer asked for in Shopify:
+ * approve or decline it (Shopify emails the customer either way, a decline with the note, if any); quote what refunding it
+ * gives back; or refund it (with the shipping, or not), which also closes it in Shopify. Stock stays Stavoz's business:
+ * nothing is restocked in Shopify, the shop puts items back in Stavoz and Stavoz sends the counts.
  */
 async function answerReturn(env: Env, request: Request) {
-  const { businessId, returnId, answer, note = "", number } = (await request.json()) as { businessId: string; returnId: string; answer: string; note?: string; number?: string };
+  const { businessId, returnId, answer, note = "", number, shipping = false } = (await request.json()) as { businessId: string; returnId: string; answer: Answer; note?: string; number?: string; shipping?: boolean };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
-  if (!/^gid:\/\/shopify\/Return\/\d+$/.test(String(returnId)) || (answer !== "approve" && answer !== "decline")) return json({ error: "Not a Shopify return" }, 400);
+  if (!/^gid:\/\/shopify\/Return\/\d+$/.test(String(returnId)) || !["approve", "decline", "quote", "refund"].includes(answer)) return json({ error: "Not a Shopify return" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
   if (!conn) return json({ error: "Shopify isn't connected" }, 404);
-  const what = answer === "approve" ? "Return approved" : `Return declined${note.trim() ? ` · ${note.trim().slice(0, 100)}` : ""}`;
-  const log = (ok: boolean, text: string) => logShopify(env, businessId, { direction: "out", kind: `return ${answer}`, order: number, what, ok, answer: text });
+  const what =
+    answer === "approve" ? "Return approved" : answer === "decline" ? `Return declined${note.trim() ? ` · ${note.trim().slice(0, 100)}` : ""}` : answer === "refund" ? `Return refunded${shipping ? " with shipping" : ""}` : "";
+  const log = (ok: boolean, text: string) => (what ? logShopify(env, businessId, { direction: "out", kind: `return ${answer}`, order: number, what, ok, answer: text }) : Promise.resolve());
+  const refused = async (errors: { message: string }[]) => {
+    const message = /access|scope|permission/i.test(errors[0].message) ? RETURNS_RECONNECT : `Shopify said: ${errors[0].message}`;
+    await log(false, message);
+    return json({ error: message }, 409);
+  };
   try {
     const token = await freshToken(env, conn);
+    if (answer === "quote") {
+      const s = await suggestRefund(conn.shop, token, returnId);
+      return json({ ok: true, ...refundQuote(s.withShipping, s.itemsOnly) });
+    }
+    if (answer === "refund") {
+      const s = await suggestRefund(conn.shop, token, returnId);
+      if (s.status === "CLOSED") return json({ ok: true, amount: 0, already: true }); // processed in Shopify already
+      const outcome = shipping ? s.withShipping : s.itemsOnly;
+      const transactions = refundTransactions(outcome);
+      const done = (
+        await gql<{ returnProcess: { return: { status: string } | null; userErrors: { message: string }[] } }>(conn.shop, token, PROCESS_RETURN, {
+          input: {
+            returnId,
+            returnLineItems: s.lines,
+            refundShipping: { fullRefund: shipping },
+            notifyCustomer: true,
+            ...(transactions.length && { financialTransfer: { issueRefund: { orderTransactions: transactions } } }),
+          },
+        })
+      ).returnProcess;
+      if (done.userErrors.length) return await refused(done.userErrors);
+      // Processing every item closes the return; if Shopify left it open, close it
+      if (done.return?.status !== "CLOSED") {
+        const closed = (await gql<{ returnClose: { userErrors: { message: string }[] } }>(conn.shop, token, CLOSE_RETURN, { id: returnId })).returnClose;
+        if (closed.userErrors.length) console.error("shopify returnClose", closed.userErrors);
+      }
+      const amount = amountOf(outcome);
+      const currency = outcome.financialTransfer?.amount?.presentmentMoney.currencyCode ?? "";
+      await log(true, `Refunded ${amount.toFixed(2)} ${currency} in Shopify, return closed, customer emailed`.replace("  ", " "));
+      return json({ ok: true, amount, currency });
+    }
     const errors =
       answer === "approve"
         ? (await gql<{ returnApproveRequest: { userErrors: { message: string }[] } }>(conn.shop, token, APPROVE_RETURN, { input: { id: returnId, notifyCustomer: true } })).returnApproveRequest.userErrors
@@ -1288,11 +1373,7 @@ async function answerReturn(env: Env, request: Request) {
               input: { id: returnId, declineReason: "OTHER", notifyCustomer: true, ...(note.trim() && { declineNote: note.trim().slice(0, 500) }) },
             })
           ).returnDeclineRequest.userErrors;
-    if (errors.length) {
-      const message = /access|scope|permission/i.test(errors[0].message) ? RETURNS_RECONNECT : `Shopify said: ${errors[0].message}`;
-      await log(false, message);
-      return json({ error: message }, 409);
-    }
+    if (errors.length) return await refused(errors);
     await log(true, answer === "approve" ? "Approved in Shopify, customer emailed" : "Declined in Shopify, customer emailed");
     return json({ ok: true });
   } catch (e) {
@@ -1300,7 +1381,9 @@ async function answerReturn(env: Env, request: Request) {
       await log(false, RETURNS_RECONNECT);
       return json({ error: RETURNS_RECONNECT }, 409);
     }
-    await log(false, `Couldn't reach Shopify: ${String((e as Error).message ?? e).slice(0, 200)}`);
+    const text = String((e as Error).message ?? e).slice(0, 200);
+    await log(false, `Couldn't reach Shopify: ${text}`);
+    if (answer === "quote" || answer === "refund") return json({ error: `Shopify didn't answer: ${text.replace(/^Shopify GraphQL:? ?/, "")}` }, 502);
     throw e;
   }
 }
