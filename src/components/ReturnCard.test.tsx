@@ -49,4 +49,28 @@ describe("a return on an order", () => {
     expect(screen.getByText("Checked, kept out of stock")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Put back in stock" })).toBeNull();
   });
+
+  it("refunds the customer once the items are checked, with the shipping unless it's unticked", async () => {
+    const h = handlers();
+    const refund = { quote: vi.fn(async () => ({ items: 18.98, shipping: 10, currency: "CAD" })), refund: vi.fn(async () => {}), later: vi.fn() };
+    const { rerender } = render(<ReturnCard order={order} ret={ret("approved", "keptOut")} busy={false} {...h} refund={refund} />);
+    expect(await screen.findByRole("button", { name: "Refund $28.98" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Shipping/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Refund later in Shopify" }));
+    expect(refund.later).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Refund $18.98" }));
+    expect(refund.refund).toHaveBeenCalledWith(false);
+    rerender(<ReturnCard order={order} ret={{ ...ret("closed", "keptOut"), refunded: 28.98 }} busy={false} {...h} refund={refund} />);
+    expect(screen.getByText("Checked, kept out of stock · Refunded $28.98 · Return closed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Refund \$/ })).toBeNull();
+  });
+
+  it("says when Shopify can't work out the refund, and lets the shop try again", async () => {
+    const refund = { quote: vi.fn().mockRejectedValueOnce(new Error("Shopify didn't answer.")).mockResolvedValueOnce({ items: 6, shipping: 0, currency: "CAD" }), refund: vi.fn(), later: vi.fn() };
+    render(<ReturnCard order={order} ret={ret("approved", "restocked")} busy={false} {...handlers()} refund={refund} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't work out the refund. Shopify didn't answer.");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Refund $6.00" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });
