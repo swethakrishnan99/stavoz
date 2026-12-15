@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { availableNow, flattenProducts, handleShopify, refundChanges, returnFrom, withReturn, type ReturnRecord, type SaleLine, type ShopifyReturnNode, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
+import { availableNow, flattenProducts, handleShopify, refundChanges, refundTransactions, returnFrom, withReturn, type ReturnRecord, type SaleLine, type ShopifyReturnNode, isPickup, paymentMethod, shippingOf, withDeliveryUpdate, pushPlan, pushStock, type Connection, salesOrderFrom, shippedMovements, shopDomain, verifyCallback, verifyWebhook, type ShopifyOrder, type StockProduct } from "./shopify";
 import { makeState, type Env } from "./shared";
 
 // These tests are about paid plans, which start once the free beta is over
@@ -382,6 +382,36 @@ describe("Shopify webhooks and connecting", () => {
     const before = calls.length;
     expect(await (await ask({ answer: "refund", shipping: true })).json()).toEqual({ ok: true, amount: 0, already: true });
     expect(calls.slice(before).some((c) => (c.body as { query?: string })?.query?.includes("returnProcess"))).toBe(false);
+  });
+
+  it("puts a return label bought in Stavoz on the approved return, and takes what the customer pays off the refund", async () => {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const biz = "6d6a1bc3-afd8-4761-bc5a-54ed7ce46b89";
+    const shopify = withShopify(calls, null, (b) => {
+      if (b.query.includes("returnApproveRequest")) return { returnApproveRequest: { userErrors: [] } };
+      if (b.query.includes("reverseFulfillmentOrders")) return { return: { reverseFulfillmentOrders: { nodes: [{ id: "gid://shopify/ReverseFulfillmentOrder/3" }] } } };
+      return { reverseDeliveryCreateWithShipping: { reverseDelivery: { id: "d" }, userErrors: [] } };
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (String(input).endsWith("/rpc/my_role") ? new Response(JSON.stringify("Owner")) : shopify(input, init))));
+    const res = await handleShopify(
+      new Request("https://stavoz.app/api/shopify/return", {
+        method: "POST",
+        body: JSON.stringify({ businessId: biz, returnId: "gid://shopify/Return/77", answer: "approve", label: { url: "https://easypost-files.s3.amazonaws.com/l.png", tracking: "7023", trackingUrl: "https://track.easypost.com/x" } }),
+        headers: { Authorization: "Bearer t" },
+      }),
+      env
+    );
+    expect(await res.json()).toEqual({ ok: true, labelSent: true });
+    const sent = calls.filter((c) => c.url.includes("/graphql.json")).at(-1)!.body as { variables: unknown };
+    expect(sent.variables).toEqual({ rfo: "gid://shopify/ReverseFulfillmentOrder/3", label: { fileUrl: "https://easypost-files.s3.amazonaws.com/l.png" }, tracking: { number: "7023", url: "https://track.easypost.com/x" } });
+  });
+
+  it("takes the customer's label off the last payment first, never below nothing", () => {
+    const m = (amount: string) => ({ presentmentMoney: { amount, currencyCode: "CAD" } });
+    const outcome = { financialTransfer: { amount: m("28.98"), suggestedTransactions: [{ amountSet: m("20.00"), parentTransaction: { id: "a" } }, { amountSet: m("8.98"), parentTransaction: { id: "b" } }] } };
+    expect(refundTransactions(outcome, 12.4).map((t) => [t.parentId, t.transactionAmount.amount])).toEqual([["a", "16.58"]]);
+    expect(refundTransactions(outcome, 5).map((t) => [t.parentId, t.transactionAmount.amount])).toEqual([["a", "20.00"], ["b", "3.98"]]);
+    expect(refundTransactions(outcome, 50)).toEqual([]);
   });
 
   it("leaves an order alone that was already shipped from Stavoz", async () => {

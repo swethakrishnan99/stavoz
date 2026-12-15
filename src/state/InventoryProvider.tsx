@@ -662,13 +662,19 @@ export default function InventoryProvider({ children }: { children: ReactNode })
   );
 
   const answerReturn = useCallback(
-    (id: string, returnId: string, status: "approved" | "declined", note = "") => {
+    (id: string, returnId: string, status: "approved" | "declined", note = "", sent?: { label: ShippingLabel; paidBy: "customer" | "shop" }) => {
       const order = sales.find((o) => o.id === id);
       if (!order?.returns?.some((r) => r.id === returnId)) return;
       stepSale(
         id,
-        { returns: order.returns.map((r) => (r.id === returnId ? { ...r, status, ...(status === "declined" && note.trim() && { declineNote: note.trim() }) } : r)) },
-        status === "approved" ? "Return approved" : `Return declined${note.trim() ? ` · ${note.trim()}` : ""}`
+        {
+          returns: order.returns.map((r) =>
+            r.id === returnId ? { ...r, status, ...(status === "declined" && note.trim() && { declineNote: note.trim() }), ...(sent && { label: sent.label, labelPaidBy: sent.paidBy }) } : r
+          ),
+        },
+        status === "approved"
+          ? `Return approved${sent ? ` · return label sent (${sent.label.carrier}, ${sent.label.tracking}), ${sent.paidBy === "customer" ? "customer pays it" : "shop pays it"}` : ""}`
+          : `Return declined${note.trim() ? ` · ${note.trim()}` : ""}`
       );
     },
     [sales, stepSale]

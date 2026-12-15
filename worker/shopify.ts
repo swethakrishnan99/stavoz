@@ -1163,6 +1163,8 @@ export interface ReturnRecord {
   checked?: "restocked" | "keptOut";
   refunded?: number;
   refundLater?: boolean;
+  label?: Record<string, unknown>; // a return label bought in Stavoz
+  labelPaidBy?: "customer" | "shop";
 }
 
 export interface ShopifyReturnNode {
@@ -1225,7 +1227,7 @@ export function withReturn<T extends { returns?: ReturnRecord[]; events?: SaleEv
   const old = list.find((r) => r.id === ret.id);
   // Shopify repeats webhooks, and a change made in Stavoz comes back from Shopify too: recorded already
   if (old && old.status === ret.status) return null;
-  const merged: ReturnRecord = { ...ret, at: old?.at ?? ret.at, ...(old?.checked && { checked: old.checked }), ...(old?.refunded !== undefined && { refunded: old.refunded }), ...(old?.refundLater && { refundLater: true }) };
+  const merged: ReturnRecord = { ...ret, at: old?.at ?? ret.at, ...(old?.checked && { checked: old.checked }), ...(old?.refunded !== undefined && { refunded: old.refunded }), ...(old?.refundLater && { refundLater: true }), ...(old?.label && { label: old.label, ...(old.labelPaidBy && { labelPaidBy: old.labelPaidBy }) }) };
   return {
     ...sale,
     returns: old ? list.map((r) => (r.id === ret.id ? merged : r)) : [...list, merged],
@@ -1275,6 +1277,10 @@ const SUGGESTED_REFUND = `query($id: ID!, $lines: [SuggestedOutcomeReturnLineIte
   withShipping: suggestedFinancialOutcome(returnLineItems: $lines, exchangeLineItems: [], refundShipping: { fullRefund: true }) { ${OUTCOME} }
   itemsOnly: suggestedFinancialOutcome(returnLineItems: $lines, exchangeLineItems: [], refundShipping: { fullRefund: false }) { ${OUTCOME} }
 } }`;
+const REVERSE_ORDERS = `query($id: ID!) { return(id: $id) { reverseFulfillmentOrders(first: 5) { nodes { id } } } }`;
+const SEND_RETURN_LABEL = `mutation($rfo: ID!, $label: ReverseDeliveryLabelInput, $tracking: ReverseDeliveryTrackingInput) {
+  reverseDeliveryCreateWithShipping(reverseFulfillmentOrderId: $rfo, reverseDeliveryLineItems: [], labelInput: $label, trackingInput: $tracking, notifyCustomer: true) { reverseDelivery { id } userErrors { message } }
+}`;
 const PROCESS_RETURN = `mutation($input: ReturnProcessInput!) { returnProcess(input: $input) { return { id status } userErrors { message } } }`;
 const CLOSE_RETURN = `mutation($id: ID!) { returnClose(id: $id) { return { id status } userErrors { message } } }`;
 
@@ -1292,11 +1298,35 @@ export function refundQuote(withShipping: Outcome, itemsOnly: Outcome) {
   return { items, shipping: Math.max(0, Math.round((all - items) * 100) / 100), currency };
 }
 
-/** The money to send back, on the payments the customer made (as Shopify suggests) */
-export function refundTransactions(o: Outcome) {
-  return (o.financialTransfer?.suggestedTransactions ?? []).flatMap((t) =>
-    t.parentTransaction?.id && Number(t.amountSet.presentmentMoney.amount) > 0 ? [{ parentId: t.parentTransaction.id, transactionAmount: { amount: t.amountSet.presentmentMoney.amount, currencyCode: t.amountSet.presentmentMoney.currencyCode } }] : []
+/**
+ * The money to send back, on the payments the customer made (as Shopify suggests), less what the customer
+ * pays for their return label (taken off the last payments first, never below nothing)
+ */
+export function refundTransactions(o: Outcome, deduct = 0) {
+  const list = (o.financialTransfer?.suggestedTransactions ?? []).flatMap((t) =>
+    t.parentTransaction?.id && Number(t.amountSet.presentmentMoney.amount) > 0 ? [{ parentId: t.parentTransaction.id, amount: Number(t.amountSet.presentmentMoney.amount), currencyCode: t.amountSet.presentmentMoney.currencyCode }] : []
   );
+  let left = Math.max(0, Math.round(deduct * 100) / 100);
+  for (let i = list.length - 1; i >= 0 && left > 0; i--) {
+    const off = Math.min(list[i].amount, left);
+    list[i].amount = Math.round((list[i].amount - off) * 100) / 100;
+    left = Math.round((left - off) * 100) / 100;
+  }
+  return list.filter((t) => t.amount > 0).map((t) => ({ parentId: t.parentId, transactionAmount: { amount: t.amount.toFixed(2), currencyCode: t.currencyCode } }));
+}
+
+/** Gives the customer the return label bought in Stavoz: Shopify emails it with the return's instructions */
+async function sendReturnLabel(shop: string, token: string, returnId: string, label: { url: string; tracking?: string; trackingUrl?: string }) {
+  const rfo = (await gql<{ return: { reverseFulfillmentOrders: { nodes: { id: string }[] } } | null }>(shop, token, REVERSE_ORDERS, { id: returnId })).return?.reverseFulfillmentOrders.nodes[0]?.id;
+  if (!rfo) return "Shopify hasn't opened the return for shipping yet.";
+  const sent = (
+    await gql<{ reverseDeliveryCreateWithShipping: { userErrors: { message: string }[] } }>(shop, token, SEND_RETURN_LABEL, {
+      rfo,
+      label: { fileUrl: label.url },
+      ...(label.tracking && { tracking: { number: label.tracking, ...(label.trackingUrl && { url: label.trackingUrl }) } }),
+    })
+  ).reverseDeliveryCreateWithShipping;
+  return sent.userErrors[0]?.message ?? "";
 }
 
 /** The return's items and Shopify's suggested refund for them, with and without the shipping */
@@ -1319,7 +1349,16 @@ type Answer = "approve" | "decline" | "quote" | "refund";
  * nothing is restocked in Shopify, the shop puts items back in Stavoz and Stavoz sends the counts.
  */
 async function answerReturn(env: Env, request: Request) {
-  const { businessId, returnId, answer, note = "", number, shipping = false } = (await request.json()) as { businessId: string; returnId: string; answer: Answer; note?: string; number?: string; shipping?: boolean };
+  const { businessId, returnId, answer, note = "", number, shipping = false, deduct = 0, label } = (await request.json()) as {
+    businessId: string;
+    returnId: string;
+    answer: Answer;
+    note?: string;
+    number?: string;
+    shipping?: boolean;
+    deduct?: number;
+    label?: { url: string; tracking?: string; trackingUrl?: string };
+  };
   if (!(await roleOf(env, request, businessId))) return json({ error: "Not allowed" }, 403);
   if (!/^gid:\/\/shopify\/Return\/\d+$/.test(String(returnId)) || !["approve", "decline", "quote", "refund"].includes(answer)) return json({ error: "Not a Shopify return" }, 400);
   const conn = await connectionWhere(env, `business_id=eq.${businessId}`);
@@ -1342,7 +1381,8 @@ async function answerReturn(env: Env, request: Request) {
       const s = await suggestRefund(conn.shop, token, returnId);
       if (s.status === "CLOSED") return json({ ok: true, amount: 0, already: true }); // processed in Shopify already
       const outcome = shipping ? s.withShipping : s.itemsOnly;
-      const transactions = refundTransactions(outcome);
+      const off = Math.min(Math.max(0, Number(deduct) || 0), amountOf(outcome));
+      const transactions = refundTransactions(outcome, off);
       const done = (
         await gql<{ returnProcess: { return: { status: string } | null; userErrors: { message: string }[] } }>(conn.shop, token, PROCESS_RETURN, {
           input: {
@@ -1360,7 +1400,7 @@ async function answerReturn(env: Env, request: Request) {
         const closed = (await gql<{ returnClose: { userErrors: { message: string }[] } }>(conn.shop, token, CLOSE_RETURN, { id: returnId })).returnClose;
         if (closed.userErrors.length) console.error("shopify returnClose", closed.userErrors);
       }
-      const amount = amountOf(outcome);
+      const amount = Math.round((amountOf(outcome) - off) * 100) / 100;
       const currency = outcome.financialTransfer?.amount?.presentmentMoney.currencyCode ?? "";
       await log(true, `Refunded ${amount.toFixed(2)} ${currency} in Shopify, return closed, customer emailed`.replace("  ", " "));
       return json({ ok: true, amount, currency });
@@ -1374,6 +1414,17 @@ async function answerReturn(env: Env, request: Request) {
             })
           ).returnDeclineRequest.userErrors;
     if (errors.length) return await refused(errors);
+    // A return label bought in Stavoz goes on the return, and Shopify emails it to the customer
+    if (answer === "approve" && label && /^https:\/\//.test(String(label.url))) {
+      let problem = "";
+      try {
+        problem = await sendReturnLabel(conn.shop, token, returnId, label);
+      } catch (e) {
+        problem = String((e as Error).message ?? e).slice(0, 200);
+      }
+      await log(!problem, problem ? `Approved in Shopify, but the label didn't go on the return: ${problem}` : "Approved in Shopify, return label emailed to the customer");
+      return json({ ok: true, labelSent: !problem, ...(problem && { labelProblem: problem }) });
+    }
     await log(true, answer === "approve" ? "Approved in Shopify, customer emailed" : "Declined in Shopify, customer emailed");
     return json({ ok: true });
   } catch (e) {

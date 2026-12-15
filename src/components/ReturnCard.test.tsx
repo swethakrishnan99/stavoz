@@ -59,7 +59,7 @@ describe("a return on an order", () => {
     await userEvent.click(screen.getByRole("button", { name: "Refund later in Shopify" }));
     expect(refund.later).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Refund $18.98" }));
-    expect(refund.refund).toHaveBeenCalledWith(false);
+    expect(refund.refund).toHaveBeenCalledWith(false, 0);
     rerender(<ReturnCard order={order} ret={{ ...ret("closed", "keptOut"), refunded: 28.98 }} busy={false} {...h} refund={refund} />);
     expect(screen.getByText("Checked, kept out of stock · Refunded $28.98 · Return closed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Refund \$/ })).toBeNull();
@@ -72,5 +72,15 @@ describe("a return on an order", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Refund $6.00" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("takes the return label off the refund when the customer pays it", async () => {
+    const label = { shipment: "shp_1", carrier: "Canada Post", service: "Expedited Parcel", tracking: "7023", cost: 12.4, currency: "CAD", url: "https://x", at: "2026-12-14T09:00" };
+    const refund = { quote: vi.fn(async () => ({ items: 18.98, shipping: 10, currency: "CAD" })), refund: vi.fn(async () => {}), later: vi.fn() };
+    render(<ReturnCard order={order} ret={{ ...ret("approved", "restocked"), label, labelPaidBy: "customer" }} busy={false} {...handlers()} refund={refund} />);
+    expect(screen.getByText(/Return label sent/).closest("p")).toHaveTextContent("Return label sent · Canada Post 7023 · customer pays $12.40");
+    expect(await screen.findByText("−$12.40")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refund $16.58" }));
+    expect(refund.refund).toHaveBeenCalledWith(true, 12.4);
   });
 });

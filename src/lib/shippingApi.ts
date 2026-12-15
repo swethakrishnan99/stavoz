@@ -47,7 +47,7 @@ async function call<T>(action: "status" | "connect" | "disconnect" | "rates" | "
 export const shippingStatus = (businessId: string, token: string) => call<ShippingStatus & { unavailable?: boolean }>("status", { businessId }, token);
 export const connectEasyPost = (businessId: string, apiKey: string, token: string) => call<ShippingStatus>("connect", { businessId, apiKey }, token);
 export const disconnectEasyPost = (businessId: string, token: string) => call<ShippingStatus>("disconnect", { businessId }, token);
-export const labelRates = (businessId: string, shipment: { from: Address; to: Address; parcel: Pick<Box, "length" | "width" | "height"> & { weight: number }; reference?: string }, token: string) =>
+export const labelRates = (businessId: string, shipment: { from: Address; to: Address; parcel: Pick<Box, "length" | "width" | "height"> & { weight: number }; reference?: string; returning?: boolean }, token: string) =>
   call<{ shipment: string; rates: Rate[]; mode: "test" | "live" }>("rates", { businessId, ...shipment }, token);
 export const buyLabel = (businessId: string, shipment: string, rate: string, token: string) => call<{ label: BoughtLabel; mode: "test" | "live" }>("buy", { businessId, shipment, rate }, token);
 export const voidLabel = (businessId: string, shipment: string, token: string) => call<{ ok: true; status: string }>("void", { businessId, shipment }, token);
