@@ -8,6 +8,7 @@ import RecentlyDeleted from "./RecentlyDeleted";
 import { keepVariantsTogether } from "../lib/variants";
 import { PAGE_SIZES, pageOf } from "../lib/paging";
 import StatusChip from "./StatusChip";
+import OrderBadge from "./OrderBadge";
 import ProductTile from "./ProductTile";
 import { ALL_CATEGORIES, ALL_LOCATIONS, STATUS_FILTERS, matchesStatus } from "../lib/sampleData";
 import { matchesProduct } from "../lib/inventory";
@@ -17,7 +18,6 @@ import { exportTable, EXPORT_FORMATS , type ExportFormat } from "../lib/exporter
 import { productHeader, productToRow } from "../lib/productCsv";
 import { EMPTY_FILTER, fieldsMatch, matchesFieldFilter } from "../lib/customFields";
 import { useInventory } from "../state/inventoryContext";
-import { shortDate } from "../lib/dates";
 import type { Navigate } from "../types";
 
 /** Status filter value for Recently deleted */
@@ -314,11 +314,13 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
 
       <div hidden={showingDeleted} className="bg-white border border-line rounded-[14px] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-sm">
+          {/* Fixed column widths (on the header cells), and the product name gets the rest. On laptop-size screens Category and
+              Reorder at step aside (the category chips and the Low/Out status say the same); narrow screens scroll sideways. */}
+          <table className="w-full min-w-[860px] table-fixed border-collapse text-sm">
             <thead>
               <tr className="bg-table-head text-left text-muted">
                 {selectable && (
-                  <th scope="col" className="py-3.5 pl-5 w-10">
+                  <th scope="col" className="py-3.5 pl-5 w-12">
                     <input
                       type="checkbox"
                       aria-label={pageAll ? "Untick the products on this page" : "Tick the products on this page"}
@@ -332,15 +334,15 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                   </th>
                 )}
                 <th scope="col" className="py-3.5 px-5 font-semibold">Product</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold">SKU</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold">Category</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold">Location</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold text-right">On hand</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold text-right">Reorder at</th>
-                <th scope="col" className="py-3.5 px-3 font-semibold">Status</th>
-                <th scope="col" className="py-3.5 px-5 font-semibold text-right">Value</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold w-[104px]">SKU</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold w-[120px] hidden 2xl:table-cell">Category</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold w-[104px]">Location</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold text-right w-[92px]">On hand</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold text-right whitespace-nowrap w-[96px] hidden 2xl:table-cell">Reorder at</th>
+                <th scope="col" className="py-3.5 px-3 font-semibold w-[184px]">Status</th>
+                <th scope="col" className="py-3.5 px-5 font-semibold text-right w-[100px]">Value</th>
                 {canEdit && (
-                  <th scope="col" className="py-3.5 pr-5 font-semibold text-right">
+                  <th scope="col" className="py-3.5 pr-5 font-semibold text-right w-[96px]">
                     <span className="sr-only">Actions</span>
                   </th>
                 )}
@@ -359,48 +361,43 @@ export default function Products({ newProductId, onAddProduct, onNavigate, onRec
                       <input type="checkbox" aria-label={`Tick ${r.name}`} checked={ticked.has(r.id)} onChange={() => tick(r.id)} className="w-4 h-4 accent-[#0F1E3D] cursor-pointer align-middle" />
                     </td>
                   )}
-                  <td className="py-3 px-5">
-                    <div className="flex items-center gap-3">
+                  <td className="py-2.5 px-5">
+                    <div className="flex items-center gap-3 min-w-0">
                       <ProductTile initial={r.initial} tint={r.tint} photo={r.photo} />
+                      {/* One line: a long name ends in "…", and shows in full on hover */}
                       <button
                         type="button"
                         onClick={() => onNavigate("product", { id: r.id })}
-                        title={`Open ${r.name}: stock, history and Update stock`}
-                        className="inline-flex items-center gap-1 font-semibold text-left text-accent underline decoration-accent/30 decoration-2 underline-offset-4 group-hover:decoration-accent hover:text-accent-800 cursor-pointer rounded-sm"
+                        title={r.name}
+                        className="inline-flex items-center gap-1 min-w-0 font-semibold text-left text-accent cursor-pointer rounded-sm"
                       >
-                        {r.name}
+                        <span className="truncate underline decoration-accent/30 decoration-2 underline-offset-4 group-hover:decoration-accent hover:text-accent-800">{r.name}</span>
                         <ChevronRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                       </button>
                     </div>
                   </td>
-                  <td className="py-3 px-3 text-muted font-mono text-[13px]">{r.id}</td>
-                  <td className="py-3 px-3">{r.cat}</td>
-                  <td className="py-3 px-3">{r.loc}</td>
-                  <td className="py-3 px-3 text-right font-semibold">
+                  <td className="py-2.5 px-3 text-muted font-mono text-[13px] truncate" title={r.id}>
+                    {r.id}
+                  </td>
+                  <td className="py-2.5 px-3 truncate hidden 2xl:table-cell" title={r.cat}>
+                    {r.cat}
+                  </td>
+                  <td className="py-2.5 px-3 truncate" title={r.loc}>
+                    {r.loc}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">
                     {r.qty} {r.unit}
                   </td>
-                  <td className="py-3 px-3 text-right text-muted">{r.reorder}</td>
-                  <td className="py-3 px-3">
-                    <StatusChip status={r.status} />
-                    {orders[r.id] && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted whitespace-nowrap">
-                        <span>
-                          {orders[r.id].shippedAt ? "On the way" : "On order"} · PO #{orders[r.id].po} · {orders[r.id].qty} {orders[r.id].unit} due {shortDate(orders[r.id].due)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onReceive(r.id)}
-                          aria-label={`Receive PO #${orders[r.id].po} for ${r.name}`}
-                          className="font-semibold text-navy-700 hover:underline cursor-pointer"
-                        >
-                          Receive
-                        </button>
-                      </div>
-                    )}
+                  <td className="py-2.5 px-3 text-right text-muted hidden 2xl:table-cell">{r.reorder}</td>
+                  <td className="py-2.5 px-3">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      <StatusChip status={r.status} />
+                      {orders[r.id] && <OrderBadge order={orders[r.id]} product={r.name} onReceive={() => onReceive(r.id)} onView={() => onNavigate("deliveries")} />}
+                    </div>
                   </td>
-                  <td className="py-3 px-5 text-right">{r.value}</td>
+                  <td className="py-2.5 px-5 text-right whitespace-nowrap">{r.value}</td>
                   {canEdit && (
-                    <td className="py-3 pr-5 text-right whitespace-nowrap">
+                    <td className="py-2.5 pr-5 text-right whitespace-nowrap">
                       <button type="button" onClick={() => setEditingId(r.id)} aria-label={`Edit ${r.name}`} className="w-9 h-9 inline-grid place-items-center rounded-lg text-muted hover:bg-cream hover:text-ink cursor-pointer">
                         <Pencil className="w-4 h-4" />
                       </button>

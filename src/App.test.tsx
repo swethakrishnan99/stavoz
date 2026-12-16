@@ -33,13 +33,17 @@ describe("App", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /On order/ }));
     expect(screen.getByText(/Showing 1–5 of 5 \(52/)).toBeInTheDocument(); // with the demo's 3 orders
-    expect(screen.getByText(/On order · PO #1046 · 52 blocks due/)).toBeInTheDocument();
-    expect(screen.getByText(/On order · PO #1047 · 6 bottles due/)).toBeInTheDocument();
+    // One short badge per order; the details open in a popup
+    expect(screen.getByRole("button", { name: "On order: PO #1047 for Vanilla extract, 500 ml" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "On order: PO #1046 for Unsalted butter, 454 g" }));
+    const details = screen.getByRole("dialog", { name: "PO #1046 for Unsalted butter, 454 g" });
+    expect(details).toHaveTextContent("Ordered52 blocks");
+    expect(details).toHaveTextContent("Dairyland Foods");
 
-    await userEvent.click(screen.getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
+    await userEvent.click(within(details).getByRole("button", { name: "Receive PO #1046 for Unsalted butter, 454 g" }));
     await userEvent.click(screen.getByRole("button", { name: "Mark as received" }));
     expect(screen.getByText(/Showing 1–4 of 4 \(52/)).toBeInTheDocument();
-    expect(screen.queryByText(/On order · PO #1046/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /PO #1046/ })).not.toBeInTheDocument();
   });
 
   it("deletes a product and brings it back with Undo", async () => {
