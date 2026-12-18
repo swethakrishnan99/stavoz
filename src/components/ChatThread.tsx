@@ -55,7 +55,10 @@ interface Props {
   safeBottom?: boolean;
 }
 
-/** Messages like a chat app (mine on the right, with ticks), and the box to write in. Enter sends. */
+/** Phones and tablets: the keyboard's return key makes a new line, and the send button sends (as in WhatsApp) */
+const touch = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
+/** Messages like a chat app (mine on the right, with ticks), and the box to write in. Enter sends on a computer; on a phone it's a new line. */
 export default function ChatThread({ msgs, me, otherRead, typing, typingName, onSend, onTyping, placeholder, empty, disabled, names, renderText, seen, suggest, safeBottom }: Props) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
@@ -167,7 +170,8 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
         </ul>
       )}
       <form
-        className={`shrink-0 flex items-end gap-2 px-3 pt-2.5 border-t border-line bg-white ${safeBottom ? "pb-[max(10px,env(safe-area-inset-bottom))]" : "pb-2.5"}`}
+        // The space for the phone's home bar is only needed while the keyboard is closed (typing = it's open)
+        className={`shrink-0 flex items-end gap-2 px-2.5 pt-2 border-t border-line bg-white ${safeBottom ? "pb-[max(8px,env(safe-area-inset-bottom))] focus-within:pb-2" : "pb-2"}`}
         onSubmit={(e) => {
           e.preventDefault();
           send();
@@ -190,17 +194,18 @@ export default function ChatThread({ msgs, me, otherRead, typing, typingName, on
               onTyping();
             }
           }}
+          enterKeyHint={touch() ? "enter" : "send"}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch()) {
               e.preventDefault();
               if (options.length) pick(options[0]);
               else send();
             }
           }}
-          className="flex-1 resize-none rounded-[20px] border border-line bg-page px-4 py-2.5 text-[16px] leading-snug max-h-[132px] focus:outline-none focus:border-navy"
+          className="flex-1 resize-none rounded-[20px] border border-line bg-page px-3.5 py-[7px] text-[16px] leading-snug max-h-[124px] focus:outline-none focus:border-navy"
         />
-        <button type="submit" aria-label="Send" disabled={!text.trim() || disabled} className="shrink-0 w-11 h-11 rounded-full bg-accent hover:bg-accent-800 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer">
-          <SendHorizontal className="w-5 h-5" />
+        <button type="submit" aria-label="Send" disabled={!text.trim() || disabled} className="shrink-0 w-[38px] h-[38px] rounded-full bg-accent hover:bg-accent-800 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer">
+          <SendHorizontal className="w-[18px] h-[18px]" />
         </button>
       </form>
     </div>

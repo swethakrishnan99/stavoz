@@ -17,7 +17,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- The page never zooms (iPhone zooms in on a text box and could leave it zoomed out after, with white showing at the side): the viewport is locked at 1 and text boxes are 16px -->
     <!-- The page never scrolls (only the messages do), so nothing slides under the top bar or off the bottom -->
-    <style>html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #0F1E3D !important; } body { position: fixed; inset: 0; }</style>
+    <!-- Navy behind the top (under the clock), white behind the bottom: around the keyboard, only white shows, as the message box -->
+    <style>html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: linear-gradient(#0F1E3D 50%, #fff 50%) !important; } body { position: fixed; inset: 0; }</style>
     <link rel="manifest" href="/support.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />

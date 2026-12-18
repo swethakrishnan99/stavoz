@@ -32,6 +32,20 @@ describe("a chat thread", () => {
     expect(box).toHaveValue("");
   });
 
+  it("on a phone, the keyboard's return key starts a new line and the send button sends", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener() {}, removeEventListener() {} }));
+    const onSend = vi.fn();
+    render(<ChatThread msgs={[]} me="owner" otherRead={0} typing={false} typingName="" onSend={onSend} onTyping={() => {}} placeholder="Write a message" />);
+    const box = screen.getByRole("textbox", { name: "Message" });
+    expect(box).toHaveAttribute("enterkeyhint", "enter");
+    await userEvent.type(box, "Line one{Enter}line two");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(box).toHaveValue("Line one\nline two");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenCalledWith("Line one\nline two");
+    vi.unstubAllGlobals();
+  });
+
   it("leaves names out of a one-to-one chat, and cuts long messages with Show more", async () => {
     const at = new Date(2026, 11, 12, 13, 26).getTime();
     const pasted = ["Dashboard", ...Array.from({ length: 20 }, (_, i) => `Line ${i}`)].join("\n");
